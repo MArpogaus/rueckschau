@@ -80,16 +80,29 @@ class Bridge {
 			throw new RuntimeException('cannot create ' . $dir);
 		}
 		if ($this->busy()) {
-			throw new RuntimeException('a run is requested or running');
+			throw new BusyException('a run is requested or running');
 		}
-		$tmp = tempnam($dir, 'request.');
-		if ($tmp === false || file_put_contents($tmp, $target . "\n") === false) {
-			throw new RuntimeException('cannot write the request');
+		$tmp = @tempnam($dir, 'request.');
+		if ($tmp === false) {
+			throw new RuntimeException('cannot write in ' . $dir);
 		}
-		$published = @link($tmp, $dir . '/request');
-		unlink($tmp);
-		if (!$published) {
-			throw new RuntimeException('a run is requested or running');
+		try {
+			if (realpath(dirname($tmp)) !== realpath($dir)
+				|| file_put_contents($tmp, $target . "\n") === false) {
+				throw new RuntimeException('cannot write in ' . $dir);
+			}
+			if (!@link($tmp, $dir . '/request')) {
+				throw new BusyException('a run is requested or running');
+			}
+		} finally {
+			unlink($tmp);
+		}
+	}
+
+	public function withdraw(): void {
+		$path = $this->dir() . '/request';
+		if (is_file($path) && !unlink($path) && is_file($path)) {
+			throw new RuntimeException('cannot withdraw the request');
 		}
 	}
 }

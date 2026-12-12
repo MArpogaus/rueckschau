@@ -36,6 +36,7 @@ class Admin implements ISettings {
 			'reports' => $reports,
 			'year' => (string)((int)date('Y') - 1),
 			'action' => $this->urls->linkToRoute('photobook.run.run'),
+			'withdraw' => $this->urls->linkToRoute('photobook.run.withdraw'),
 		], '');
 	}
 

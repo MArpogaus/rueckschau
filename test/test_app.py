@@ -106,6 +106,15 @@ def test_concurrent_requests_publish_one(idle):
     assert _bridge("request").stdout in {"1999\n", "evaluate\n"}
 
 
+def test_withdraw_removes_the_request(idle):
+    """A withdrawn request is gone; withdraw needs the CSRF check too."""
+    assert _run("1999") == 303
+    assert _http("/apps/photobook/withdraw", {}, csrf=False)[0] == 412
+    assert _http("/apps/photobook/withdraw", {})[0] == 303
+    assert _bridge("request").returncode == 2
+    assert _run("evaluate") == 303
+
+
 @pytest.mark.parametrize("target", ["", "19999", "2024; reboot", "../x"])
 def test_bad_target_is_refused(idle, target):
     """Anything but a year or evaluate is refused and requests nothing."""

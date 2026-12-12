@@ -137,6 +137,15 @@ def test_condition_skips_while_a_user_run_is_active(
 STOP = _command("nextcloud-photobook@.service", "ExecStopPost", "2024")
 
 
+def test_stop_names_the_inner_units_that_the_run_starts():
+    """ExecStopPost stops exactly the inner units that this instance starts."""
+    start = " ".join(_command("nextcloud-photobook@.service", "ExecStart", "2024"))
+    post = " ".join(_command("nextcloud-photobook@.service", "ExecStartPost", "2024"))
+    assert "--unit=photobook-run-2024 " in start
+    assert "--unit=photobook-apply-2024 " in post
+    assert "stop photobook-run-2024.service photobook-apply-2024.service;" in STOP[2]
+
+
 @pytest.mark.parametrize("result", ["success", "exec-condition"])
 def test_success_or_skip_leaves_the_status(systemd, result):
     """A successful or skipped run stops nothing and writes no status."""
@@ -152,5 +161,5 @@ def test_failure_stops_its_own_inner_units_and_reports(systemd):
     assert calls[0] == f"systemctl --machine=nextcloud@ --user stop {units}"
     assert calls[1].startswith("systemd-run --machine=nextcloud@ --user ")
     assert calls[1].endswith(
-        "/home/nc/bin/photobook-bridge.sh status 2024 failed The unit failed."
+        "/home/nc/bin/photobook-bridge.sh status 2024 failed the unit failed"
     )

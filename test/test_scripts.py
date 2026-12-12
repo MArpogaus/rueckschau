@@ -1,0 +1,99 @@
+"""photobook-run.sh with stand-ins for podman, the engine and the bridge."""
+
+import fcntl
+import os
+import shutil
+import stat
+import subprocess
+
+import pytest
+from conftest import REPO
+
+PODMAN = """#!/bin/bash
+if [[ $1 == exec && $2 == -u ]]; then echo abc123; exit 0; fi
+if [[ $1 == exec ]]; then cat >/dev/null; printf '1\\tx\\n2\\tx\\n'; exit 0; fi
+if [[ " $* " == *" --entrypoint cat "* ]]; then echo "SELECT 1;"; exit "$EXPORT_RC"; fi
+case $ENGINE in
+fail) exit 1 ;;
+year) mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024.txt" ;;
+evaluate)
+	e=$STATE/evaluate && mkdir -p "$e"
+	printf 'table\\nmargin recall@2fav: +0.27: pass\\n' >"$e/moment.txt"
+	printf 'table\\nmargin: fail (only a per-moment variant can pass)\\n' >"$e/topk.txt"
+	;;
+esac
+"""
+
+
+def _executable(path, body):
+    path.write_text(body)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+
+
+@pytest.fixture
+def run(tmp_path):
+    """Return a function that runs a copy of photobook-run.sh with stand-ins."""
+    bin_dir, state = tmp_path / "bin", tmp_path / "state"
+    bin_dir.mkdir()
+    state.mkdir()
+    shutil.copy(REPO / "host" / "photobook-run.sh", bin_dir / "photobook-run.sh")
+    log = tmp_path / "bridge.log"
+    _executable(bin_dir / "photobook-bridge.sh", f'#!/bin/bash\necho "$*" >>{log}\n')
+    _executable(bin_dir / "podman", PODMAN)
+
+    def _run(target, engine, export_rc=0):
+        env = {**os.environ, "PHOTOBOOK_IMAGE": "img", "PHOTOBOOK_USER": "admin",
+               "PHOTOBOOK_STATE": str(state), "PHOTOBOOK_DATA": str(tmp_path),
+               "PHOTOBOOK_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
+               "ENGINE": engine, "EXPORT_RC": str(export_rc)}  # fmt: skip
+        proc = subprocess.run([str(bin_dir / "photobook-run.sh"), target], env=env,
+                              capture_output=True, text=True)  # fmt: skip
+        calls = log.read_text().splitlines() if log.exists() else []
+        return proc, calls, state
+
+    return _run
+
+
+def test_year_reports_running_then_ranked(run):
+    """A year run reports running, then ranked with the count, and nothing else."""
+    proc, calls, _ = run("2024", "year")
+    assert proc.returncode == 0, proc.stderr
+    assert calls == ["status 2024 running", "status 2024 ranked 3 suggestions"]
+
+
+def test_evaluate_reports_the_tables_and_verdicts(run):
+    """The backtest sends each table and reads each verdict from its last line."""
+    proc, calls, state = run("evaluate", "evaluate")
+    assert proc.returncode == 0, proc.stderr
+    assert calls == ["status evaluate running",
+                     f"report moment {state}/evaluate/moment.txt",
+                     f"report topk {state}/evaluate/topk.txt",
+                     "status evaluate done moment pass, topk fail"]  # fmt: skip
+
+
+def test_evaluate_without_tables_reports_done(run):
+    """No table gives done with an empty detail, not a literal glob."""
+    proc, calls, _ = run("evaluate", "none")
+    assert proc.returncode == 0, proc.stderr
+    assert calls == ["status evaluate running", "status evaluate done "]
+
+
+@pytest.mark.parametrize(
+    ("engine", "export_rc"), [("fail", 0), ("year", 1), ("none", 0)]
+)
+def test_failure_reports_failed_once(run, engine, export_rc):
+    """A failed engine, export or count reports failed once, without partial files."""
+    proc, calls, state = run("2024", engine, export_rc)
+    assert proc.returncode != 0
+    assert calls == ["status 2024 running", "status 2024 failed"]
+    assert not (state / "export" / "manifest.tsv.tmp").exists()
+
+
+def test_held_lock_reports_nothing(run, tmp_path):
+    """A second run while the lock is held stops before it reports a status."""
+    (tmp_path / "state").mkdir(exist_ok=True)
+    with open(tmp_path / "state" / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        proc, calls, _ = run("2024", "year")
+    assert proc.returncode == 2 and "another run" in proc.stderr
+    assert calls == []

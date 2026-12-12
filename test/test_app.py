@@ -84,9 +84,12 @@ def idle(enabled):
     assert _bridge("status", "1999", "done").returncode == 0
     yield enabled
     _bridge("request")
-    www('rm -f "$1/report-$2.txt"', enabled, REPORT)
+    www('rm -f "$1/report-$2.txt" "$1/trips-1999.txt"', enabled, REPORT)
     names = www('ls -A "$1"', enabled).stdout.split()
-    assert [n for n in names if n.startswith(("request.", "status.json."))] == []
+    temporary = [
+        n for n in names if n.startswith(("request.", "status.json.")) or ".txt." in n
+    ]
+    assert temporary == []
 
 
 def test_request_reaches_the_bridge_once(idle):
@@ -166,6 +169,15 @@ def test_page_shows_status_and_report(idle, tmp_path):
     assert 'name="requesttoken"' in page
 
 
+def test_page_shows_the_trips(idle, tmp_path):
+    """The trips table of a year run shows, escaped, under its year."""
+    (tmp_path / "trips.txt").write_text("Trips of 1999: 1.\n<Porto & Braga>\n")
+    assert _bridge("trips", "1999", str(tmp_path / "trips.txt")).returncode == 0
+    page = _http("/settings/admin/photobook")[1]
+    assert "Trips in 1999, from the run of" in page
+    assert "&lt;Porto &amp; Braga&gt;" in page
+
+
 @pytest.mark.parametrize(
     "args",
     [
@@ -173,8 +185,10 @@ def test_page_shows_status_and_report(idle, tmp_path):
         ("status", "1999", "paused"),
         ("status", "../x", "done"),
         ("report", "../x", "/dev/null"),
+        ("trips", "evaluate", "/dev/null"),
+        ("trips", "1999", "/nonexistent"),
     ],  # fmt: skip
 )
 def test_bridge_refuses_bad_values(idle, args):
-    """The bridge writes nothing for a bad target, state, detail or variant."""
+    """The bridge writes nothing for a bad target, state, detail, variant or year."""
     assert _bridge(*args).returncode == 2

@@ -49,6 +49,10 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 		</form>
 		<p>The year must be listed in <code>years</code> in params.yaml. A run embeds each listed year that is new or has new photos, 40 to 80 minutes per year; the other years take minutes.</p>
 	<?php endif; ?>
+	<?php foreach ($_['trips'] as $year => $trips): ?>
+		<h3>Trips in <?php p($year); ?>, from the run of <?php p($trips['when']); ?></h3>
+		<pre><?php p($trips['text']); ?></pre>
+	<?php endforeach; ?>
 	<?php foreach ($_['reports'] as $variant => $report): ?>
 		<h3>Backtest of <?php p($report['when']); ?>, variant <?php p($variant); ?></h3>
 		<pre><?php p($report['text']); ?></pre>

@@ -81,6 +81,8 @@ if [[ $target == evaluate ]]; then
 	echo "photobook: done evaluate; results in $state/evaluate/"
 else
 	count=$(wc -l <"$state/select/$target.txt")
+	"$bridge" trips "$target" "$state/select/$target.trips.txt" ||
+		echo "photobook: cannot report the trips" >&2
 	trap - EXIT
 	status ranked "$count suggestions"
 	echo "photobook: done $target; $count suggestions"

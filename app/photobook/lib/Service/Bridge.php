@@ -60,15 +60,26 @@ class Bridge {
 	}
 
 	public function reports(): array {
-		$reports = [];
-		foreach (glob($this->dir() . '/report-*.txt') ?: [] as $path) {
-			$reports[substr(basename($path, '.txt'), 7)] = [
+		$reports = $this->texts('report-');
+		ksort($reports);
+		return $reports;
+	}
+
+	public function trips(): array {
+		$trips = $this->texts('trips-');
+		krsort($trips);
+		return $trips;
+	}
+
+	private function texts(string $prefix): array {
+		$texts = [];
+		foreach (glob($this->dir() . '/' . $prefix . '*.txt') ?: [] as $path) {
+			$texts[substr(basename($path, '.txt'), strlen($prefix))] = [
 				'text' => (string)file_get_contents($path),
 				'time' => (int)filemtime($path),
 			];
 		}
-		ksort($reports);
-		return $reports;
+		return $texts;
 	}
 
 	public function request(string $target): void {

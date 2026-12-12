@@ -15,7 +15,10 @@ if [[ $1 == exec ]]; then cat >/dev/null; printf '1\\tx\\n2\\tx\\n'; exit 0; fi
 if [[ " $* " == *" --entrypoint cat "* ]]; then echo "SELECT 1;"; exit "$EXPORT_RC"; fi
 case $ENGINE in
 fail) exit 1 ;;
-year) mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024.txt" ;;
+year)
+	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024.txt"
+	echo "Trips of 2024: none found." >"$STATE/select/2024.trips.txt"
+	;;
 evaluate)
 	e=$STATE/evaluate && mkdir -p "$e"
 	printf 'table\\nmargin recall@2fav: +0.27: pass\\n' >"$e/moment.txt"
@@ -55,10 +58,12 @@ def run(tmp_path):
 
 
 def test_year_reports_running_then_ranked(run):
-    """A year run reports running, then ranked with the count, and nothing else."""
-    proc, calls, _ = run("2024", "year")
+    """A year run reports running, the trips, then ranked with the count."""
+    proc, calls, state = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
-    assert calls == ["status 2024 running", "status 2024 ranked 3 suggestions"]
+    assert calls == ["status 2024 running",
+                     f"trips 2024 {state}/select/2024.trips.txt",
+                     "status 2024 ranked 3 suggestions"]  # fmt: skip
 
 
 def test_evaluate_reports_the_tables_and_verdicts(run):

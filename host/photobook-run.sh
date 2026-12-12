@@ -50,8 +50,8 @@ echo "photobook: engine $dvc_target"
 "$podman" run --rm "${run_opts[@]}" --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
 	--pids-limit=512 -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
-	-e DVC_NO_ANALYTICS=1 -e DVC_SITE_CACHE_DIR=/tmp/dvc \
-	-v "$previews:/previews:ro" -v "$state:/state:Z" \
+	-e DVC_SITE_CACHE_DIR=/tmp/dvc -v "$previews:/previews:ro" \
+	-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
 	"$image" "$dvc_target"
 
 if [[ $target == evaluate ]]; then

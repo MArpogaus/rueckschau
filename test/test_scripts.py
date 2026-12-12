@@ -199,12 +199,16 @@ def test_cleanup_is_scoped_to_evaluate_tables(run, tmp_path):
     old.mkdir(parents=True)
     (old / "x.txt").write_text("t\n")
     (old / "x.json").write_text("{}")
+    kept = tmp_path / "state" / "select" / "2023.txt"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text("1\n")
     proc, _, _ = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
     assert sorted(p.name for p in old.iterdir()) == ["x.json", "x.txt"]
     proc, _, _ = run("evaluate", "none")
     assert proc.returncode == 0, proc.stderr
     assert sorted(p.name for p in old.iterdir()) == ["x.json"]
+    assert kept.read_text() == "1\n"
 
 
 APPLY_PODMAN = """#!/bin/bash

@@ -8,6 +8,7 @@ and leave no request and no report behind.
 """
 
 import base64
+import concurrent.futures
 import json
 import os
 import subprocess
@@ -17,7 +18,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
-from conftest import REPO
+from conftest import REPO, www
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("PHOTOBOOK_DEVSTACK") != "1", reason="needs PHOTOBOOK_DEVSTACK=1"
@@ -28,11 +29,6 @@ URL = os.environ.get("PHOTOBOOK_URL", "http://localhost").rstrip("/")
 USER = os.environ.get("PHOTOBOOK_TEST_USER", "admin")
 BRIDGE = REPO / "host" / "photobook-bridge.sh"
 REPORT = "zz-test"
-
-
-def _www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
-    cmd = [PODMAN, "exec", "-i", "-u", "www-data", APP, "sh", "-c", script, "sh", *args]
-    return subprocess.run(cmd, input=stdin, capture_output=True, text=True)
 
 
 def _occ(*args: str) -> str:
@@ -73,30 +69,22 @@ def _run(target: str, csrf: bool = True) -> int:
 
 
 @pytest.fixture(scope="module")
-def bridge_dir():
-    """Yield the bridge directory and restore its status file afterwards."""
+def enabled(bridge_dir):
+    """Fail early unless the app is enabled on the stack."""
     apps = json.loads(_occ("app:list", "--output=json"))
     if "photobook" not in apps["enabled"]:
         pytest.fail("enable the app first: occ app:enable photobook")
-    data = _occ("config:system:get", "datadirectory").strip()
-    instanceid = _occ("config:system:get", "instanceid").strip()
-    path = f"{data}/appdata_{instanceid}/photobook"
-    saved = _www('cat "$1/status.json"', path)
-    yield path
-    if saved.returncode == 0:
-        _www('cat >"$1/status.json"', path, stdin=saved.stdout)
-    else:
-        _www('rm -f "$1/status.json"', path)
+    return bridge_dir
 
 
 @pytest.fixture
-def idle(bridge_dir):
+def idle(enabled):
     """Leave a finished run and no request before and after the test."""
     _bridge("request")
     assert _bridge("status", "1999", "done").returncode == 0
-    yield bridge_dir
+    yield enabled
     _bridge("request")
-    _www('rm -f "$1/report-$2.txt"', bridge_dir, REPORT)
+    www('rm -f "$1/report-$2.txt"', enabled, REPORT)
 
 
 def test_request_reaches_the_bridge_once(idle):
@@ -108,6 +96,14 @@ def test_request_reaches_the_bridge_once(idle):
     assert _bridge("request").returncode == 2
     assert _run("evaluate") == 303
     assert _bridge("request").stdout == "evaluate\n"
+
+
+def test_concurrent_requests_publish_one(idle):
+    """Of 2 requests at the same time, exactly one is published whole."""
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        codes = sorted(pool.map(_run, ["1999", "evaluate"]))
+    assert codes == [303, 409]
+    assert _bridge("request").stdout in {"1999\n", "evaluate\n"}
 
 
 @pytest.mark.parametrize("target", ["", "19999", "2024; reboot", "../x"])
@@ -123,24 +119,28 @@ def test_post_needs_the_csrf_check(idle):
     assert _bridge("request").returncode == 2
 
 
-def test_running_refuses_until_stale(idle):
-    """A running run blocks requests; one older than the run limit does not."""
-    assert _bridge("status", "1999", "running").returncode == 0
+@pytest.mark.parametrize("state", ["running", "ranked"])
+def test_working_run_refuses_until_stale(idle, state):
+    """A working run blocks requests; one older than the run limit does not."""
+    assert _bridge("status", "1999", state).returncode == 0
     assert _run("1999") == 409
     old = int(time.time()) - 38 * 3600
-    status = {"target": "1999", "state": "running", "time": old, "detail": ""}
-    _www('cat >"$1/status.json"', idle, stdin=json.dumps(status))
+    status = {"target": "1999", "state": state, "time": old, "detail": ""}
+    www('cat >"$1/status.json"', idle, stdin=json.dumps(status))
+    assert "counts as stale" in _http("/settings/admin/photobook")[1]
     assert _run("1999") == 303
 
 
 def test_page_shows_status_and_report(idle, tmp_path):
     """The settings page shows the last status and the backtest reports."""
-    assert _bridge("status", "1999", "done", "+3 -1, 0 not untagged").returncode == 0
+    assert _bridge("status", "1999", "done", "3 added, 1 removed").returncode == 0
     (tmp_path / "report.txt").write_text("recall@2fav <test & report>\n")
     assert _bridge("report", REPORT, str(tmp_path / "report.txt")).returncode == 0
     code, page = _http("/settings/admin/photobook")
     assert code == 200
-    assert "+3 -1, 0 not untagged" in page
+    assert "3 added, 1 removed" in page
+    assert "photobook-1999</code> holds the suggestions" in page
+    assert f"variant {REPORT}" in page
     assert "recall@2fav &lt;test &amp; report&gt;" in page
     assert 'name="requesttoken"' in page
 

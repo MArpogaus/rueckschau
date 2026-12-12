@@ -20,12 +20,20 @@ class Admin implements ISettings {
 
 	public function getForm(): TemplateResponse {
 		$status = $this->bridge->status();
+		$reports = [];
+		foreach ($this->bridge->reports() as $variant => $report) {
+			$reports[$variant] = [
+				'text' => $report['text'],
+				'when' => $this->dates->formatDateTime($report['time']),
+			];
+		}
 		return new TemplateResponse('photobook', 'admin', [
 			'status' => $status,
 			'when' => $status === null ? '' : $this->dates->formatDateTime($status['time']),
+			'stale' => $this->bridge->stale($status),
 			'pending' => $this->bridge->pending(),
 			'busy' => $this->bridge->busy(),
-			'reports' => $this->bridge->reports(),
+			'reports' => $reports,
 			'year' => (string)((int)date('Y') - 1),
 			'action' => $this->urls->linkToRoute('photobook.run.run'),
 		], '');

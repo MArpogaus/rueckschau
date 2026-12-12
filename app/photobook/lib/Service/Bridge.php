@@ -37,7 +37,7 @@ class Bridge {
 			'target' => $status['target'],
 			'state' => $status['state'],
 			'time' => (int)($status['time'] ?? 0),
-			'detail' => (string)($status['detail'] ?? ''),
+			'detail' => is_string($status['detail'] ?? null) ? $status['detail'] : '',
 		];
 	}
 
@@ -46,16 +46,26 @@ class Bridge {
 		return $raw === false ? null : trim($raw);
 	}
 
+	public function working(?array $status): bool {
+		return $status !== null && in_array($status['state'], ['running', 'ranked'], true);
+	}
+
+	public function stale(?array $status): bool {
+		return $this->working($status) && $status['time'] <= time() - self::STALE;
+	}
+
 	public function busy(): bool {
 		$status = $this->status();
-		return $this->pending() !== null
-			|| ($status !== null && $status['state'] === 'running' && $status['time'] > time() - self::STALE);
+		return $this->pending() !== null || ($this->working($status) && !$this->stale($status));
 	}
 
 	public function reports(): array {
 		$reports = [];
 		foreach (glob($this->dir() . '/report-*.txt') ?: [] as $path) {
-			$reports[substr(basename($path, '.txt'), 7)] = (string)file_get_contents($path);
+			$reports[substr(basename($path, '.txt'), 7)] = [
+				'text' => (string)file_get_contents($path),
+				'time' => (int)filemtime($path),
+			];
 		}
 		ksort($reports);
 		return $reports;
@@ -72,9 +82,14 @@ class Bridge {
 		if ($this->busy()) {
 			throw new RuntimeException('a run is requested or running');
 		}
-		if (file_put_contents($dir . '/request.tmp', $target . "\n") === false
-			|| !rename($dir . '/request.tmp', $dir . '/request')) {
+		$tmp = tempnam($dir, 'request.');
+		if ($tmp === false || file_put_contents($tmp, $target . "\n") === false) {
 			throw new RuntimeException('cannot write the request');
+		}
+		$published = @link($tmp, $dir . '/request');
+		unlink($tmp);
+		if (!$published) {
+			throw new RuntimeException('a run is requested or running');
 		}
 	}
 }

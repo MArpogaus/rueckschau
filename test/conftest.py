@@ -56,7 +56,12 @@ def state(library, tmp_path_factory) -> Path:
     root = tmp_path_factory.mktemp("state")
     manifest = data.read_manifest(lib / "manifest.tsv")
     embedder = features.ThumbEmbedder()
-    feats = {"previews": lib / "previews", "model_sha256": "", "features_version": 1}
+    feats = {
+        "embedder": "thumb",
+        "previews": lib / "previews",
+        "model_sha256": "",
+        "features_version": 1,
+    }
     for year in truth["years"]:
         data.split_year(manifest, year, root / "split")
         run.embed_year(year, root, feats, lambda: embedder)

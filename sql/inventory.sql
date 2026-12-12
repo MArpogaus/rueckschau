@@ -61,10 +61,12 @@ WHERE NOT m.isvideo AND NOT m.orphan
 GROUP BY 1
 ORDER BY 2 DESC;
 
-\echo 'Favorites of the user that Memories has not indexed (not exported)'
+\echo 'Favorite images and videos of the user that Memories has not indexed (not exported)'
 SELECT count(*) AS favorites_not_indexed
 FROM oc_vcategory_to_object o
 JOIN oc_vcategory c ON c.id = o.categoryid
+JOIN oc_filecache fc ON fc.fileid = o.objid
+JOIN oc_mimetypes mp ON mp.id = fc.mimepart AND mp.mimetype IN ('image', 'video')
 LEFT JOIN oc_memories m ON m.fileid = o.objid
 WHERE o.type = 'files' AND c.uid = :'uid' AND c.type = 'files'
 	AND c.category = '_$!<Favorite>!$_' AND m.fileid IS NULL;

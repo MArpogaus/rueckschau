@@ -79,12 +79,14 @@ def enabled(bridge_dir):
 
 @pytest.fixture
 def idle(enabled):
-    """Leave a finished run and no request before and after the test."""
+    """Leave a finished run, no request and no temporary file around the test."""
     _bridge("request")
     assert _bridge("status", "1999", "done").returncode == 0
     yield enabled
     _bridge("request")
     www('rm -f "$1/report-$2.txt"', enabled, REPORT)
+    names = www('ls -A "$1"', enabled).stdout.split()
+    assert [n for n in names if n.startswith(("request.", "status.json."))] == []
 
 
 def test_request_reaches_the_bridge_once(idle):
@@ -119,6 +121,16 @@ def test_withdraw_removes_the_request(idle):
 def test_bad_target_is_refused(idle, target):
     """Anything but a year or evaluate is refused and requests nothing."""
     assert _run(target) == 400
+    assert _bridge("request").returncode == 2
+
+
+def test_unwritable_directory_is_no_busy_run(idle):
+    """A bridge directory that the app cannot write gives 500, not 409."""
+    www('chmod 0550 "$1"', idle)
+    try:
+        assert _run("1999") == 500
+    finally:
+        www('chmod 0750 "$1"', idle)
     assert _bridge("request").returncode == 2
 
 

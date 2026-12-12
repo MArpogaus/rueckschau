@@ -92,6 +92,9 @@ class Bridge {
 				throw new RuntimeException('cannot write in ' . $dir);
 			}
 			if (!@link($tmp, $dir . '/request')) {
+				if (!file_exists($dir . '/request')) {
+					throw new RuntimeException('cannot link the request in ' . $dir);
+				}
 				throw new BusyException('a run is requested or running');
 			}
 		} finally {

@@ -12,15 +12,14 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 		<p>No run has reported yet.</p>
 	<?php else: ?>
 		<p>
-			<strong><?php p($label($status['target'])); ?></strong>: <?php p($status['state']); ?>, <?php p($_['when']); ?>.
-			<?php p(ucfirst($status['detail'])); ?>
+			<strong><?php p($label($status['target'])); ?></strong>: <?php p($status['state']); ?>, <?php p($_['when']); ?><?php if ($status['detail'] !== ''): ?> (<?php p($status['detail']); ?>)<?php endif; ?>.
 		</p>
 		<?php if ($_['stale']): ?>
 			<p>This run reported last more than 37 hours ago and counts as stale: the host stopped it without a report, for example after a power loss.</p>
 		<?php elseif ($status['state'] === 'running'): ?>
-			<p>The engine works on the host.</p>
+			<p>The engine works on the host. Runs are offered again when this one ends.</p>
 		<?php elseif ($status['state'] === 'ranked'): ?>
-			<p>The engine picked the suggestions; the host now sets the tag.</p>
+			<p>The engine picked the suggestions; the host now sets the tag. Runs are offered again when this one ends.</p>
 		<?php elseif ($status['state'] === 'done' && $status['target'] !== 'evaluate'): ?>
 			<p>The tag <code>photobook-<?php p($status['target']); ?></code> holds the suggestions. Review them in Memories, Tags, and mark the photos for the book as favorites.</p>
 		<?php elseif ($status['state'] === 'done'): ?>

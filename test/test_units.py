@@ -28,13 +28,19 @@ def _stub(path, body):
 
 @pytest.fixture
 def systemd(tmp_path):
-    """Return a function that runs a command with logging stand-ins in PATH."""
+    """Return a function that runs a command with logging stand-ins in PATH.
+
+    ``active`` and ``user_active`` are what ``list-units`` prints for the
+    root and the service user's manager; ``list_rc`` is its exit code.
+    """
     log = tmp_path / "calls.log"
 
-    def _run(command, request="", bridge_rc=0, active="", result="success", user_rc=3):
+    def _run(command, request="", bridge_rc=0, active="", user_active="",
+             result="success", list_rc=0):  # fmt: skip
         (tmp_path / "request").write_text(request)
-        listed = (f'[[ $1 == list-units ]] && printf "%s" {active!r}\n'
-                  f"[[ $* == *is-active* ]] && exit {user_rc}")  # fmt: skip
+        user = f'[[ $* == *--user*list-units* ]] && printf "%s" {user_active!r}'
+        root = f'[[ $1 == list-units ]] && printf "%s" {active!r}'
+        listed = f"{user} && exit {list_rc}\n{root} && exit {list_rc}"
         _stub(tmp_path / "systemd-run",
               f'echo "systemd-run $*" >>{log}\ncat {tmp_path / "request"}\n'
               f"exit {bridge_rc}\n")  # fmt: skip
@@ -53,10 +59,15 @@ def systemd(tmp_path):
 
 
 REQUEST = _command("nextcloud-photobook-request.service", "ExecStart")
+LISTING = "list-units --plain --no-legend --state=active,activating,deactivating"
 
 
 def _starts(calls):
     return [c for c in calls if c.startswith("systemctl start")]
+
+
+def _reads(calls):
+    return [c for c in calls if c.startswith("systemd-run")]
 
 
 def test_valid_request_starts_the_run(systemd):
@@ -83,25 +94,44 @@ def test_failed_read_waits_and_starts_nothing(systemd):
     assert "sleep 30" in calls
 
 
-def test_active_run_drops_the_request(systemd):
-    """While a run is active or stopping, a request starts nothing."""
-    proc, calls = systemd(REQUEST, "evaluate",
-                          active="nextcloud-photobook@2024.service loaded")  # fmt: skip
-    assert _starts(calls) == [] and "dropped evaluate" in proc.stdout
-    listing = [c for c in calls if " list-units " in c]
-    assert "--state=active,activating,deactivating" in listing[0]
+@pytest.mark.parametrize(
+    "running",
+    [
+        {"active": "nextcloud-photobook@2024.service loaded"},
+        {"user_active": "photobook-run.service loaded"},
+    ],  # fmt: skip
+)
+def test_active_run_leaves_the_request_waiting(systemd, running):
+    """While a unit run or a run by hand is active, the request stays unread."""
+    proc, calls = systemd(REQUEST, "evaluate", **running)
+    assert proc.returncode == 0
+    assert _starts(calls) == [] and _reads(calls) == [] and "sleep 30" in calls
+    assert f"systemctl {LISTING} nextcloud-photobook@*.service" in calls
 
 
 CONDITION = _command("nextcloud-photobook@.service", "ExecCondition", "2024")
 
 
-@pytest.mark.parametrize(("user_rc", "expect"), [(3, 0), (0, 1)])
-def test_condition_skips_while_the_user_units_run(systemd, user_rc, expect):
-    """The unit skips while photobook-run or photobook-apply is active."""
-    proc, calls = systemd(CONDITION, user_rc=user_rc)
+@pytest.mark.parametrize(
+    ("user_active", "list_rc", "expect"),
+    [
+        ("", 0, 0),
+        ("photobook-run.service loaded", 0, 1),
+        ("photobook-apply-2023.service loaded", 0, 1),
+        ("", 1, 0),
+    ],  # fmt: skip
+)
+def test_condition_skips_while_a_user_run_is_active(
+    systemd, user_active, list_rc, expect
+):
+    """The unit skips (1) while any photobook-* user unit runs; else it runs (0).
+
+    An unreachable user manager lets the unit run; its systemd-run then
+    fails, and ExecStopPost reports the failure.
+    """
+    proc, calls = systemd(CONDITION, user_active=user_active, list_rc=list_rc)
     assert proc.returncode == expect
-    assert calls == ["systemctl --machine=nextcloud@ --user is-active --quiet "
-                     "photobook-run.service photobook-apply.service"]  # fmt: skip
+    assert calls == [f"systemctl --machine=nextcloud@ --user {LISTING} photobook-*"]
 
 
 STOP = _command("nextcloud-photobook@.service", "ExecStopPost", "2024")
@@ -114,13 +144,13 @@ def test_success_or_skip_leaves_the_status(systemd, result):
     assert proc.returncode == 0 and calls == []
 
 
-def test_failure_stops_the_inner_units_and_reports(systemd):
-    """A failed run stops the user units and reports failed to the app."""
+def test_failure_stops_its_own_inner_units_and_reports(systemd):
+    """A failed run stops only its own user units and reports failed."""
     proc, calls = systemd(STOP, result="timeout")
     assert proc.returncode == 0
-    assert calls[0] == ("systemctl --machine=nextcloud@ --user stop "
-                        "photobook-run.service photobook-apply.service")  # fmt: skip
+    units = "photobook-run-2024.service photobook-apply-2024.service"
+    assert calls[0] == f"systemctl --machine=nextcloud@ --user stop {units}"
     assert calls[1].startswith("systemd-run --machine=nextcloud@ --user ")
     assert calls[1].endswith(
-        "/home/nc/bin/photobook-bridge.sh status 2024 failed the unit failed"
+        "/home/nc/bin/photobook-bridge.sh status 2024 failed The unit failed."
     )

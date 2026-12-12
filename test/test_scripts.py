@@ -174,3 +174,15 @@ def test_apply_counts_a_failed_add_and_goes_on(tmp_path):
     assert log.read_text().splitlines() == [
         "status 2024 done 1 added, 1 removed, 1 not changed, 2 suggestions"
     ]
+
+
+def test_evaluate_follows_no_planted_directory_link(run, tmp_path):
+    """A planted evaluate link stops the run before any table is removed."""
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "notes.txt").write_text("keep")
+    (tmp_path / "state" / "evaluate").symlink_to(victim)
+    proc, calls, _ = run("evaluate", "evaluate")
+    assert proc.returncode == 2 and "symlink" in proc.stderr
+    assert (victim / "notes.txt").read_text() == "keep"
+    assert calls == ["status evaluate running", "status evaluate failed"]

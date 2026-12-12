@@ -29,6 +29,11 @@ db_name=${PHOTOBOOK_DB_NAME:-nextcloud}
 exec 9<"$state"
 flock -n 9 || die "another run holds the lock on $state"
 bridge="$(dirname "$0")/photobook-bridge.sh"
+no_links() {
+	local link
+	link=$(find "$state" -type l -print -quit)
+	[[ -z $link ]] || die "a symlink is in the state: $link"
+}
 status() {
 	"$bridge" status "$target" "$@" || echo "photobook: cannot report the status" >&2
 }
@@ -56,6 +61,7 @@ echo "photobook: $(wc -l <"$state/export/manifest.tsv") photos exported"
 run_opts=()
 [[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
 echo "photobook: engine $dvc_target"
+no_links
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
 "$podman" run --rm "${run_opts[@]}" --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
@@ -63,7 +69,7 @@ echo "photobook: engine $dvc_target"
 	-e DVC_SITE_CACHE_DIR=/tmp/dvc -v "$previews:/previews:ro" \
 	-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
 	"$image" "$dvc_target"
-[[ -z $(find "$state" -type l -print -quit) ]] || die "the engine left a symlink in $state"
+no_links
 
 if [[ $target == evaluate ]]; then
 	verdicts=()

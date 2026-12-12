@@ -93,7 +93,19 @@ def test_engine_call_is_locked_down(run, tmp_path, target):
     ]  # fmt: skip
 
 
-@pytest.mark.parametrize("target", ["20245", "2024/..", "", "202"])
+def test_export_call_is_locked_down(run):
+    """The export reads the SQL from the image without network or rights."""
+    proc, _, _ = run("2024", "year")
+    assert proc.returncode == 0, proc.stderr
+    (export,) = [c for c in run.podman_calls() if "--entrypoint cat" in c]
+    assert export.split() == [
+        "run", "--rm", "--network=none", "--cap-drop=all",
+        "--security-opt=no-new-privileges", "--read-only",
+        "--entrypoint", "cat", "img", "/opt/photobook/sql/export.sql",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize("target", ["20245", "2024/..", "", "202", "evaluatex"])
 def test_bad_target_stops_before_podman(run, target):
     """A target that is no year or evaluate exits 2 before any podman call."""
     proc, calls, _ = run(target, "year")

@@ -1,0 +1,16 @@
+# Photobook suggestions for year %i (or %i = evaluate for the backtest).
+# Start: run0 systemctl start --no-block nextcloud-photobook@2026.service
+# Stop:  run0 systemctl stop nextcloud-photobook@2026.service
+# Needs /etc/nextcloud-photobook.env with PHOTOBOOK_SERVICE_USER,
+# PHOTOBOOK_SERVICE_HOME, PHOTOBOOK_IMAGE, PHOTOBOOK_USER, PHOTOBOOK_MEMORY
+# (e.g. 2G) and PHOTOBOOK_CPU (e.g. 300%).
+[Unit]
+Description=Photobook suggestions for %i
+
+[Service]
+Type=oneshot
+TimeoutStartSec=36h
+EnvironmentFile=/etc/nextcloud-photobook.env
+ExecStart=systemd-inhibit --what=shutdown --who=nextcloud-photobook --why="photobook run %i" systemd-run --machine=${PHOTOBOOK_SERVICE_USER}@ --user --unit=photobook-run --wait --pipe --collect -p RuntimeMaxSec=36h -p MemoryMax=${PHOTOBOOK_MEMORY} -p CPUQuota=${PHOTOBOOK_CPU} -p CPUWeight=20 --setenv=PHOTOBOOK_IMAGE=${PHOTOBOOK_IMAGE} --setenv=PHOTOBOOK_USER=${PHOTOBOOK_USER} ${PHOTOBOOK_SERVICE_HOME}/bin/photobook-run.sh %i
+ExecStartPost=systemd-run --machine=${PHOTOBOOK_SERVICE_USER}@ --user --unit=photobook-apply --wait --pipe --collect ${PHOTOBOOK_SERVICE_HOME}/bin/photobook-apply.sh %i
+ExecStopPost=-/usr/bin/bash -c "[ \"$$SERVICE_RESULT\" = success ] || systemctl --machine=\"$$PHOTOBOOK_SERVICE_USER\"@ --user stop photobook-run.service photobook-apply.service"

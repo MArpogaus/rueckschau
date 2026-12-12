@@ -11,7 +11,9 @@ SELECT
 	round(sum(fc.size) FILTER (WHERE p1024.file_id IS NULL) / 1e9, 1)
 		AS no_1024_gb,
 	count(*) FILTER (WHERE m.exif NOT LIKE '%DateTimeOriginal%') AS no_exif_date,
-	count(*) FILTER (WHERE fd.file_id IS NOT NULL) AS with_faces
+	count(*) FILTER (WHERE fd.file_id IS NOT NULL) AS with_faces,
+	count(*) FILTER (WHERE m.lat IS NOT NULL) AS with_gps,
+	count(*) FILTER (WHERE pl.fileid IS NOT NULL) AS with_place
 FROM oc_memories m
 JOIN oc_filecache fc ON fc.fileid = m.fileid
 JOIN oc_storages s ON s.numeric_id = fc.storage
@@ -36,6 +38,12 @@ LEFT JOIN (
 	SELECT DISTINCT file_id FROM oc_recognize_face_detections
 	WHERE user_id = :'uid'
 ) fd ON fd.file_id = m.fileid
+LEFT JOIN (
+	SELECT DISTINCT mp.fileid
+	FROM oc_memories_places mp
+	JOIN oc_memories_planet pp ON pp.osm_id = mp.osm_id
+	WHERE pp.admin_level BETWEEN 2 AND 8
+) pl ON pl.fileid = m.fileid
 WHERE s.id = 'home::' || :'uid'
 	AND fc.path LIKE 'files/%'
 	AND NOT m.isvideo

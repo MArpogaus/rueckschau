@@ -82,6 +82,34 @@ def test_export_parses_and_previews_exist(manifest):
         subprocess.run([PODMAN, "exec", APP, "test", "-f", f"{root}/{rel}"], check=True)
 
 
+def test_export_place_is_the_smallest_named_area(manifest):
+    """Town over country; quarters and time zones never; tabs become spaces."""
+    ids = read_manifest(manifest / "export" / "manifest.tsv")["fileid"].tolist()
+    town, country = ids[:2]
+    sql = (
+        "BEGIN;\n"
+        "INSERT INTO oc_memories_planet (osm_id, name, admin_level) VALUES "
+        "(-901, E'Test\\tland', 2), (-902, 'Test town', 8), "
+        "(-903, 'Test quarter', 10), (-904, 'Europe/Test', -7);\n"
+        "INSERT INTO oc_memories_places (fileid, osm_id) VALUES "
+        f"({town}, -901), ({town}, -902), ({town}, -903), ({town}, -904), "
+        f"({country}, -901), ({country}, -904);\n"
+        + (REPO / "sql" / "export.sql").read_text()
+        + "\nROLLBACK;\n"
+    )
+    cmd = [PODMAN, "exec", "-i", "-u", "postgres", DB, "psql", "-q", "-U",
+           "nextcloud", "-d", "nextcloud", "-At", "-F", "\t", "-v",
+           "ON_ERROR_STOP=1", "-v", f"uid={USER}"]  # fmt: skip
+    out = subprocess.run(cmd, input=sql, capture_output=True, text=True, check=True)
+    path = manifest / "export" / "places.tsv"
+    path.write_text(out.stdout)
+    place = read_manifest(path).set_index("fileid")["place"]
+    assert place[town] == "Test town"
+    assert place[country] == "Test land"
+    assert set(place.drop([town, country])) == {""}
+    assert _psql("SELECT count(*) FROM oc_memories_planet WHERE osm_id < 0;") == "0\n"
+
+
 def test_inventory_runs():
     """inventory.sql runs for the test user."""
     out = _psql((REPO / "sql" / "inventory.sql").read_text(), "-v", f"uid={USER}")

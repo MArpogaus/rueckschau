@@ -20,7 +20,8 @@ SELECT
 	),
 	coalesce(pv.path, ''),
 	coalesce(fd.faces, 0),
-	coalesce(fd.face_max_area, 0)
+	coalesce(fd.face_max_area, 0),
+	coalesce(pl.name, '')
 FROM oc_memories m
 JOIN oc_filecache fc ON fc.fileid = m.fileid
 JOIN oc_storages s ON s.numeric_id = fc.storage
@@ -59,6 +60,14 @@ LEFT JOIN LATERAL (
 	FROM oc_recognize_face_detections d
 	WHERE d.file_id = m.fileid AND d.user_id = :'uid'
 ) fd ON TRUE
+LEFT JOIN LATERAL (
+	SELECT translate(pp.name, E'\t\n\r', '   ') AS name
+	FROM oc_memories_places mp
+	JOIN oc_memories_planet pp ON pp.osm_id = mp.osm_id
+	WHERE mp.fileid = m.fileid AND pp.admin_level BETWEEN 2 AND 8
+	ORDER BY pp.admin_level DESC, pp.osm_id
+	LIMIT 1
+) pl ON TRUE
 WHERE s.id = 'home::' || :'uid'
 	AND fc.path LIKE 'files/%'
 	AND NOT m.isvideo

@@ -10,6 +10,7 @@ import pytest
 from conftest import REPO
 
 PODMAN = """#!/bin/bash
+echo "$*" >>"$CALLS"
 if [[ $1 == exec && $2 == -u ]]; then echo abc123; exit 0; fi
 if [[ $1 == exec ]]; then cat >/dev/null; printf '1\\tx\\n2\\tx\\n'; exit 0; fi
 if [[ " $* " == *" --entrypoint cat "* ]]; then echo "SELECT 1;"; exit "$EXPORT_RC"; fi
@@ -47,18 +48,22 @@ def run(tmp_path):
         f'#!/bin/bash\necho "$*" >>{log}\n[[ $1 != trips ]] || exit "$TRIPS_RC"\n',
     )
     _executable(bin_dir / "podman", PODMAN)
+    calls_log = tmp_path / "podman.log"
 
     def _run(target, engine, export_rc=0, trips_rc=0):
         env = {**os.environ, "PHOTOBOOK_IMAGE": "img", "PHOTOBOOK_USER": "admin",
                "PHOTOBOOK_STATE": str(state), "PHOTOBOOK_DATA": str(tmp_path),
                "PHOTOBOOK_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
-               "TRIPS_RC": str(trips_rc)}  # fmt: skip
+               "TRIPS_RC": str(trips_rc), "CALLS": str(calls_log)}  # fmt: skip
         proc = subprocess.run([str(bin_dir / "photobook-run.sh"), target], env=env,
                               capture_output=True, text=True, check=False)  # fmt: skip
         calls = log.read_text().splitlines() if log.exists() else []
         return proc, calls, state
 
+    _run.podman_calls = lambda: (
+        calls_log.read_text().splitlines() if calls_log.exists() else []
+    )
     return _run
 
 
@@ -69,6 +74,33 @@ def test_year_reports_running_then_ranked(run):
     assert calls == ["status 2024 running",
                      f"trips 2024 {state}/select/2024.trips.txt",
                      "status 2024 ranked 3 suggestions"]  # fmt: skip
+
+
+@pytest.mark.parametrize("target", ["2024", "evaluate"])
+def test_engine_call_is_locked_down(run, tmp_path, target):
+    """The engine runs without network, rights and writable root; target is last."""
+    proc, _, state = run(target, "year" if target == "2024" else "evaluate")
+    assert proc.returncode == 0, proc.stderr
+    (engine,) = [c for c in run.podman_calls() if "--read-only --tmpfs" in c]
+    assert engine.split() == [
+        "run", "--rm", "--cgroups=split", "--network=none", "--cap-drop=all",
+        "--security-opt=no-new-privileges", "--read-only", "--tmpfs",
+        "/tmp:size=256m", "--pids-limit=512", "-e", "OMP_NUM_THREADS=3",
+        "-e", "HOME=/tmp",
+        "-v", f"{tmp_path}/appdata_abc123/preview:/previews:ro",
+        "-v", f"{state}:/state:Z", "-v", f"{state}/export:/state/export:ro",
+        "img", target,
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize("target", ["20245", "2024/..", "", "202"])
+def test_bad_target_stops_before_podman(run, target):
+    """A target that is no year or evaluate exits 2 before any podman call."""
+    proc, calls, _ = run(target, "year")
+    assert proc.returncode == 2
+    assert "usage" in proc.stderr
+    assert run.podman_calls() == []
+    assert calls == []
 
 
 def test_failed_trips_report_keeps_the_run(run):

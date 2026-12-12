@@ -13,6 +13,11 @@ if [[ $year == evaluate ]]; then
 	exit 0
 fi
 [[ $year =~ ^[0-9]{4}$ ]] || die "usage: photobook-apply.sh <year>|evaluate"
+bridge="$(dirname "$0")/photobook-bridge.sh"
+status() {
+	"$bridge" status "$year" "$@" || echo "photobook: cannot report the status" >&2
+}
+trap 'status failed' EXIT
 state=${PHOTOBOOK_STATE:-$HOME/data/photobook}
 podman=${PHOTOBOOK_PODMAN:-podman}
 app=${PHOTOBOOK_APP_CONTAINER:-nextcloud-app}
@@ -72,5 +77,7 @@ for id in "${wanted[@]}"; do
 	occ tag:files:add "$id" "$tag" restricted >/dev/null
 	added=$((added + 1))
 done
-echo "photobook: done apply $tag: +$added -$removed, $failed not untagged," \
-	"${#wanted[@]} suggestions"
+trap - EXIT
+summary="+$added -$removed, $failed not untagged, ${#wanted[@]} suggestions"
+status "done" "$summary"
+echo "photobook: done apply $tag: $summary"

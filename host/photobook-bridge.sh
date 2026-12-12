@@ -55,7 +55,7 @@ cat >"$tmp" && mv -f "$tmp" "$1/report-$2.txt"' sh "$dir" "$variant" <"$file"
 trips)
 	year=${2:-} file=${3:-}
 	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
-	[[ -f $file ]] || die "$file is missing"
+	[[ -f $file && -s $file ]] || die "$file is missing or empty"
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/trips-$2.txt.XXXXXX") &&
 cat >"$tmp" && mv -f "$tmp" "$1/trips-$2.txt"' sh "$dir" "$year" <"$file"
 	;;

@@ -63,7 +63,6 @@ echo "photobook: engine $dvc_target"
 	-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
 	"$image" "$dvc_target"
 
-trap - EXIT
 if [[ $target == evaluate ]]; then
 	verdicts=()
 	shopt -s nullglob
@@ -77,10 +76,12 @@ if [[ $target == evaluate ]]; then
 	done
 	shopt -u nullglob
 	detail=$(printf '%s, ' "${verdicts[@]}")
+	trap - EXIT
 	status "done" "${detail%, }"
 	echo "photobook: done evaluate; results in $state/evaluate/"
 else
 	count=$(wc -l <"$state/select/$target.txt")
+	trap - EXIT
 	status ranked "$count suggestions"
 	echo "photobook: done $target; $count suggestions"
 fi

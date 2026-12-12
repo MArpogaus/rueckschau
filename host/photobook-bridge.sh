@@ -42,15 +42,15 @@ status)
 	[[ $detail =~ ^[A-Za-z0-9\ ,.+_-]*$ ]] || die "bad detail"
 	printf '{"target":"%s","state":"%s","time":%d,"detail":"%s"}\n' \
 		"$target" "$word" "$(date +%s)" "$detail" |
-		www sh -c 'umask 027 && mkdir -p "$1" && cat >"$1/status.json.tmp" &&
-mv -f "$1/status.json.tmp" "$1/status.json"' sh "$dir"
+		www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/status.json.XXXXXX") &&
+cat >"$tmp" && mv -f "$tmp" "$1/status.json"' sh "$dir"
 	;;
 report)
 	variant=${2:-} file=${3:-}
 	[[ $variant =~ ^[a-z0-9_-]+$ ]] || die "bad variant"
 	[[ -f $file ]] || die "$file is missing"
-	www sh -c 'umask 027 && mkdir -p "$1" && cat >"$1/report-$2.txt.tmp" &&
-mv -f "$1/report-$2.txt.tmp" "$1/report-$2.txt"' sh "$dir" "$variant" <"$file"
+	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/report-$2.txt.XXXXXX") &&
+cat >"$tmp" && mv -f "$tmp" "$1/report-$2.txt"' sh "$dir" "$variant" <"$file"
 	;;
 *) die "usage: photobook-bridge.sh request | status <target> <state> [detail] | report <variant> <file>" ;;
 esac

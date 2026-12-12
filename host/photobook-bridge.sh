@@ -39,7 +39,7 @@ status)
 	target=${2:-} word=${3:-} detail=${4:-}
 	[[ $target =~ $target_re ]] || die "bad target"
 	[[ $word =~ ^(running|ranked|done|failed)$ ]] || die "bad state"
-	[[ $detail =~ ^[A-Za-z0-9\ ,.+-]*$ ]] || die "bad detail"
+	[[ $detail =~ ^[A-Za-z0-9\ ,.+_-]*$ ]] || die "bad detail"
 	printf '{"target":"%s","state":"%s","time":%d,"detail":"%s"}\n' \
 		"$target" "$word" "$(date +%s)" "$detail" |
 		www sh -c 'umask 027 && mkdir -p "$1" && cat >"$1/status.json.tmp" &&

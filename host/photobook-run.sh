@@ -66,14 +66,16 @@ echo "photobook: engine $dvc_target"
 trap - EXIT
 if [[ $target == evaluate ]]; then
 	verdicts=()
+	shopt -s nullglob
 	for report in "$state"/evaluate/*.txt; do
 		variant=$(basename "$report" .txt)
 		"$bridge" report "$variant" "$report" ||
 			echo "photobook: cannot report $variant" >&2
 		verdict=fail
-		grep -q '"pass": true' "$state/evaluate/$variant.json" && verdict=pass
+		[[ $(tail -n 1 "$report") == *": pass" ]] && verdict=pass
 		verdicts+=("$variant $verdict")
 	done
+	shopt -u nullglob
 	detail=$(printf '%s, ' "${verdicts[@]}")
 	status "done" "${detail%, }"
 	echo "photobook: done evaluate; results in $state/evaluate/"

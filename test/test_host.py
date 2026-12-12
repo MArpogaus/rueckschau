@@ -4,7 +4,7 @@ Runs only with ``PHOTOBOOK_DEVSTACK=1`` and a running stack. The containers
 and the user come from ``PHOTOBOOK_PODMAN`` (podman), ``PHOTOBOOK_APP_CONTAINER``
 (nextcloud-app), ``PHOTOBOOK_DB_CONTAINER`` (nextcloud-db) and
 ``PHOTOBOOK_TEST_USER`` (admin). The tests add and remove the tag
-``photobook-1999`` and change nothing else.
+``photobook-1999``, restore the status file of the app, and change nothing else.
 """
 
 import os
@@ -88,7 +88,7 @@ def test_inventory_runs():
     assert "Photos of the user per year" in out
 
 
-def test_apply_changes_only_its_tag(manifest):
+def test_apply_changes_only_its_tag(manifest, bridge_dir):
     """Apply sets exactly the suggestions; a rerun and favorites stay unchanged."""
     ids = [line.split("\t")[0] for line in
            (manifest / "export" / "manifest.tsv").read_text().splitlines()]  # fmt: skip
@@ -99,8 +99,9 @@ def test_apply_changes_only_its_tag(manifest):
     apply = [str(REPO / "host" / "photobook-apply.sh"), "1999"]
     before = _snapshot()
     try:
-        for wanted, expect in [(ids[:3], "+3 -0"), (ids[:3], "+0 -0"),
-                               (ids[1:4], "+1 -1")]:  # fmt: skip
+        for wanted, expect in [(ids[:3], "3 added, 0 removed, 3"),
+                               (ids[:3], "0 added, 0 removed, 3"),
+                               (ids[1:4], "1 added, 1 removed, 3")]:  # fmt: skip
             (manifest / "select" / "1999.txt").write_text("\n".join(wanted) + "\n")
             proc = subprocess.run(apply, env=env, capture_output=True, text=True)
             assert proc.returncode == 0, proc.stderr

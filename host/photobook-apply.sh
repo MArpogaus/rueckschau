@@ -78,6 +78,10 @@ for id in "${wanted[@]}"; do
 	added=$((added + 1))
 done
 trap - EXIT
-summary="+$added -$removed, $failed not untagged, ${#wanted[@]} suggestions"
+summary="$added added, $removed removed"
+if ((failed > 0)); then
+	summary+=", $failed not removed"
+fi
+summary+=", ${#wanted[@]} suggestions"
 status "done" "$summary"
 echo "photobook: done apply $tag: $summary"

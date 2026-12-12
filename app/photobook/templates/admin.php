@@ -47,7 +47,7 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 			<input type="hidden" name="target" value="evaluate">
 			<button type="submit">Run the backtest</button>
 		</form>
-		<p>The year must be listed in <code>years</code> in params.yaml. A run embeds each listed year that is new or has new photos, 40 to 80 minutes per year; the other years take minutes.</p>
+		<p>The year must be listed in <code>years</code> in params.yaml. A run embeds only the years that it needs. The first run of a year embeds it in full, 40 to 80 minutes per year. Later runs embed only new or changed photos.</p>
 	<?php endif; ?>
 	<?php foreach ($_['trips'] as $year => $trips): ?>
 		<h3>Trips in <?php p($year); ?>, from the run of <?php p($trips['when']); ?></h3>

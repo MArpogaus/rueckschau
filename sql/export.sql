@@ -1,9 +1,3 @@
--- Manifest of one Nextcloud user's photos for the photobook engine.
--- Run: psql -At -F '<TAB>' -v ON_ERROR_STOP=1 -v uid=<user> in a read-only
--- session. One row per photo, no header, ORDER BY fileid. Columns:
--- fileid, etag, year, datetaken (local), epoch (UTC), w, h, lat, lon,
--- favorite (t/f), preview (path under appdata_<instanceid>/preview, empty
--- without a 1024 preview), faces, face_max_area (Recognize box share).
 SELECT
 	m.fileid,
 	fc.etag,

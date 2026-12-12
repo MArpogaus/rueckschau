@@ -1,9 +1,4 @@
 #!/bin/bash
-# Make the restricted tag photobook-<year> hold exactly the suggestions in
-# $PHOTOBOOK_STATE/select/<year>.txt. Touches no other tag and no favorite.
-# Runs as the Nextcloud service user, after photobook-run.sh.
-#
-# Usage: photobook-apply.sh <year>|evaluate
 set -euo pipefail
 umask 077
 

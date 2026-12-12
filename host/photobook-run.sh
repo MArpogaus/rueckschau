@@ -1,17 +1,4 @@
 #!/bin/bash
-# Export the photo manifest of one Nextcloud user and run the photobook
-# engine on it. Runs as the Nextcloud service user.
-#
-# Usage: photobook-run.sh <year>|evaluate
-#   <year>    suggestions for that year: $PHOTOBOOK_STATE/select/<year>.txt
-#   evaluate  backtest of all variants: $PHOTOBOOK_STATE/evaluate/
-#
-# Environment:
-#   PHOTOBOOK_IMAGE    engine image, pinned by digest (required)
-#   PHOTOBOOK_USER     Nextcloud user id (required)
-#   PHOTOBOOK_STATE    state directory, a 0700 subvolume (~/data/photobook)
-#   PHOTOBOOK_DATA     Nextcloud data directory on the host (~/data/data)
-#   PHOTOBOOK_THREADS  CPU threads of the engine (3)
 set -euo pipefail
 umask 077
 
@@ -47,7 +34,8 @@ previews="$data/appdata_$instanceid/preview"
 
 echo "photobook: export $user"
 mkdir -p "$state/export"
-"$podman" run --rm --network=none --entrypoint cat "$image" \
+"$podman" run --rm --network=none --cap-drop=all \
+	--security-opt=no-new-privileges --read-only --entrypoint cat "$image" \
 	/opt/photobook/sql/export.sql |
 	"$podman" exec -i -u postgres \
 		-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \

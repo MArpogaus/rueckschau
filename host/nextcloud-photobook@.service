@@ -1,9 +1,3 @@
-# Photobook suggestions for year %i (or %i = evaluate for the backtest).
-# Start: run0 systemctl start --no-block nextcloud-photobook@2026.service
-# Stop:  run0 systemctl stop nextcloud-photobook@2026.service
-# Needs /etc/nextcloud-photobook.env with PHOTOBOOK_SERVICE_USER,
-# PHOTOBOOK_SERVICE_HOME, PHOTOBOOK_IMAGE, PHOTOBOOK_USER, PHOTOBOOK_MEMORY
-# (e.g. 2G) and PHOTOBOOK_CPU (e.g. 300%).
 [Unit]
 Description=Photobook suggestions for %i
 

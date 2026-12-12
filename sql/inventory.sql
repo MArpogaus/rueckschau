@@ -1,10 +1,3 @@
--- S1 inventory: what the photobook engine would see, per year, for one user.
--- Run like export.sql (read-only session, -v uid=<user>), with headers:
--- psql -v ON_ERROR_STOP=1 -v uid=<user> -f inventory.sql
--- Compare "favorites" with the sizes of the printed books to find the book
--- years. "no_1024" photos need a preview backfill before a run; their
--- "no_1024_gb" is the size of the originals that the backfill reads.
-
 \echo 'Photos of the user per year (home storage, files/, no videos, no orphans)'
 SELECT
 	extract(YEAR FROM m.datetaken)::int AS year,

@@ -31,9 +31,10 @@ def systemd(tmp_path):
     """Return a function that runs a command with logging stand-ins in PATH."""
     log = tmp_path / "calls.log"
 
-    def _run(command, request="", bridge_rc=0, active="", result="success"):
+    def _run(command, request="", bridge_rc=0, active="", result="success", user_rc=3):
         (tmp_path / "request").write_text(request)
-        listed = f'[[ $1 == list-units ]] && printf "%s" {active!r}'
+        listed = (f'[[ $1 == list-units ]] && printf "%s" {active!r}\n'
+                  f"[[ $* == *is-active* ]] && exit {user_rc}")  # fmt: skip
         _stub(tmp_path / "systemd-run",
               f'echo "systemd-run $*" >>{log}\ncat {tmp_path / "request"}\n'
               f"exit {bridge_rc}\n")  # fmt: skip
@@ -83,18 +84,33 @@ def test_failed_read_waits_and_starts_nothing(systemd):
 
 
 def test_active_run_drops_the_request(systemd):
-    """While a run is active, a request starts nothing."""
+    """While a run is active or stopping, a request starts nothing."""
     proc, calls = systemd(REQUEST, "evaluate",
                           active="nextcloud-photobook@2024.service loaded")  # fmt: skip
     assert _starts(calls) == [] and "dropped evaluate" in proc.stdout
+    listing = [c for c in calls if " list-units " in c]
+    assert "--state=active,activating,deactivating" in listing[0]
+
+
+CONDITION = _command("nextcloud-photobook@.service", "ExecCondition", "2024")
+
+
+@pytest.mark.parametrize(("user_rc", "expect"), [(3, 0), (0, 1)])
+def test_condition_skips_while_the_user_units_run(systemd, user_rc, expect):
+    """The unit skips while photobook-run or photobook-apply is active."""
+    proc, calls = systemd(CONDITION, user_rc=user_rc)
+    assert proc.returncode == expect
+    assert calls == ["systemctl --machine=nextcloud@ --user is-active --quiet "
+                     "photobook-run.service photobook-apply.service"]  # fmt: skip
 
 
 STOP = _command("nextcloud-photobook@.service", "ExecStopPost", "2024")
 
 
-def test_success_leaves_the_status(systemd):
-    """A successful run stops nothing and writes no status."""
-    proc, calls = systemd(STOP)
+@pytest.mark.parametrize("result", ["success", "exec-condition"])
+def test_success_or_skip_leaves_the_status(systemd, result):
+    """A successful or skipped run stops nothing and writes no status."""
+    proc, calls = systemd(STOP, result=result)
     assert proc.returncode == 0 and calls == []
 
 

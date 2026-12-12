@@ -41,14 +41,18 @@ def run(tmp_path):
     state.mkdir()
     shutil.copy(REPO / "host" / "photobook-run.sh", bin_dir / "photobook-run.sh")
     log = tmp_path / "bridge.log"
-    _executable(bin_dir / "photobook-bridge.sh", f'#!/bin/bash\necho "$*" >>{log}\n')
+    _executable(
+        bin_dir / "photobook-bridge.sh",
+        f'#!/bin/bash\necho "$*" >>{log}\n[[ $1 != trips ]] || exit "$TRIPS_RC"\n',
+    )
     _executable(bin_dir / "podman", PODMAN)
 
-    def _run(target, engine, export_rc=0):
+    def _run(target, engine, export_rc=0, trips_rc=0):
         env = {**os.environ, "PHOTOBOOK_IMAGE": "img", "PHOTOBOOK_USER": "admin",
                "PHOTOBOOK_STATE": str(state), "PHOTOBOOK_DATA": str(tmp_path),
                "PHOTOBOOK_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
-               "ENGINE": engine, "EXPORT_RC": str(export_rc)}  # fmt: skip
+               "ENGINE": engine, "EXPORT_RC": str(export_rc),
+               "TRIPS_RC": str(trips_rc)}  # fmt: skip
         proc = subprocess.run([str(bin_dir / "photobook-run.sh"), target], env=env,
                               capture_output=True, text=True)  # fmt: skip
         calls = log.read_text().splitlines() if log.exists() else []
@@ -64,6 +68,14 @@ def test_year_reports_running_then_ranked(run):
     assert calls == ["status 2024 running",
                      f"trips 2024 {state}/select/2024.trips.txt",
                      "status 2024 ranked 3 suggestions"]  # fmt: skip
+
+
+def test_failed_trips_report_keeps_the_run(run):
+    """A bridge that cannot take the trips table leaves the run ranked."""
+    proc, calls, _ = run("2024", "year", trips_rc=2)
+    assert proc.returncode == 0, proc.stderr
+    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert "cannot report the trips" in proc.stderr
 
 
 def test_evaluate_reports_the_tables_and_verdicts(run):

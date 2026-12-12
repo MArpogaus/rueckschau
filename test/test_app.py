@@ -84,7 +84,7 @@ def idle(enabled):
     assert _bridge("status", "1999", "done").returncode == 0
     yield enabled
     _bridge("request")
-    www('rm -f "$1/report-$2.txt" "$1/trips-1999.txt"', enabled, REPORT)
+    www('rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt', enabled, REPORT)
     names = www('ls -A "$1"', enabled).stdout.split()
     temporary = [
         n for n in names if n.startswith(("request.", "status.json.")) or ".txt." in n
@@ -170,12 +170,14 @@ def test_page_shows_status_and_report(idle, tmp_path):
 
 
 def test_page_shows_the_trips(idle, tmp_path):
-    """The trips table of a year run shows, escaped, under its year."""
-    (tmp_path / "trips.txt").write_text("Trips of 1999: 1.\n<Porto & Braga>\n")
-    assert _bridge("trips", "1999", str(tmp_path / "trips.txt")).returncode == 0
+    """The trips tables show escaped under their year, the newest year first."""
+    for year in ("1998", "1999"):
+        (tmp_path / "trips.txt").write_text(f"Trips of {year}: 1.\n<Porto & Braga>\n")
+        assert _bridge("trips", year, str(tmp_path / "trips.txt")).returncode == 0
     page = _http("/settings/admin/photobook")[1]
-    assert "Trips in 1999, from the run of" in page
     assert "&lt;Porto &amp; Braga&gt;" in page
+    newer = page.index("Trips in 1999, from the run of")
+    assert newer < page.index("Trips in 1998, from the run of")
 
 
 @pytest.mark.parametrize(
@@ -187,6 +189,7 @@ def test_page_shows_the_trips(idle, tmp_path):
         ("report", "../x", "/dev/null"),
         ("trips", "evaluate", "/dev/null"),
         ("trips", "1999", "/nonexistent"),
+        ("trips", "1999", "/dev/null"),
     ],  # fmt: skip
 )
 def test_bridge_refuses_bad_values(idle, args):

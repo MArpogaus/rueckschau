@@ -82,32 +82,58 @@ def test_export_parses_and_previews_exist(manifest):
         subprocess.run([PODMAN, "exec", APP, "test", "-f", f"{root}/{rel}"], check=True)
 
 
-def test_export_place_is_the_smallest_named_area(manifest):
-    """Town over country; quarters and time zones never; tabs become spaces."""
-    ids = read_manifest(manifest / "export" / "manifest.tsv")["fileid"].tolist()
-    town, country = ids[:2]
-    sql = (
-        "BEGIN;\n"
+def _rolled_back(setup: str, script: str) -> str:
+    """Run setup and a script of the repo in one transaction, then roll back."""
+    sql = f"BEGIN;\n{setup}\n{(REPO / 'sql' / script).read_text()}\nROLLBACK;\n"
+    cmd = [PODMAN, "exec", "-i", "-u", "postgres", DB, "psql", "-q", "-U",
+           "nextcloud", "-d", "nextcloud", "-At", "-F", "\t", "-v",
+           "ON_ERROR_STOP=1", "-v", f"uid={USER}"]  # fmt: skip
+    out = subprocess.run(cmd, input=sql, capture_output=True, text=True, check=True)
+    assert _psql("SELECT count(*) FROM oc_memories_planet WHERE osm_id < 0;") == "0\n"
+    return out.stdout
+
+
+def _places(town: int, country: int) -> str:
+    return (
         "INSERT INTO oc_memories_planet (osm_id, name, admin_level) VALUES "
         "(-901, E'Test\\tland', 2), (-902, 'Test town', 8), "
         "(-903, 'Test quarter', 10), (-904, 'Europe/Test', -7);\n"
         "INSERT INTO oc_memories_places (fileid, osm_id) VALUES "
         f"({town}, -901), ({town}, -902), ({town}, -903), ({town}, -904), "
         f"({country}, -901), ({country}, -904);\n"
-        + (REPO / "sql" / "export.sql").read_text()
-        + "\nROLLBACK;\n"
     )
-    cmd = [PODMAN, "exec", "-i", "-u", "postgres", DB, "psql", "-q", "-U",
-           "nextcloud", "-d", "nextcloud", "-At", "-F", "\t", "-v",
-           "ON_ERROR_STOP=1", "-v", f"uid={USER}"]  # fmt: skip
-    out = subprocess.run(cmd, input=sql, capture_output=True, text=True, check=True)
+
+
+def test_export_place_is_the_smallest_named_area(manifest):
+    """Town over country; quarters and time zones never; tabs become spaces."""
+    ids = read_manifest(manifest / "export" / "manifest.tsv")["fileid"].tolist()
+    town, country = ids[:2]
     path = manifest / "export" / "places.tsv"
-    path.write_text(out.stdout)
+    path.write_text(_rolled_back(_places(town, country), "export.sql"))
     place = read_manifest(path).set_index("fileid")["place"]
     assert place[town] == "Test town"
     assert place[country] == "Test land"
     assert set(place.drop([town, country])) == {""}
-    assert _psql("SELECT count(*) FROM oc_memories_planet WHERE osm_id < 0;") == "0\n"
+
+
+def test_inventory_counts_gps_and_places(manifest):
+    """with_gps counts photos with a position, with_place those with a place."""
+    df = read_manifest(manifest / "export" / "manifest.tsv").set_index("fileid")
+    town, country = df.index[:2]
+    setup = _places(town, country) + (
+        f"UPDATE oc_memories SET lat = 41.15, lon = -8.61 WHERE fileid = {town};"
+    )
+    rows = [
+        line.split("\t")
+        for line in _rolled_back(setup, "inventory.sql").splitlines()
+        if line[:4].isdigit()
+    ]
+    gps, place = {}, {}
+    for row in rows[: df["year"].nunique()]:
+        gps[int(row[0])], place[int(row[0])] = int(row[-2]), int(row[-1])
+    want_place = df.loc[[town, country], "year"].value_counts().to_dict()
+    assert gps == {y: int(y == df.loc[town, "year"]) for y in gps}
+    assert place == {y: want_place.get(y, 0) for y in place}
 
 
 def test_inventory_runs():

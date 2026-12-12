@@ -193,6 +193,20 @@ def test_evaluate_drops_old_tables(run, tmp_path):
     assert not any("event" in c for c in calls)
 
 
+def test_cleanup_is_scoped_to_evaluate_tables(run, tmp_path):
+    """A year run keeps evaluate files; an evaluate run drops only the txt."""
+    old = tmp_path / "state" / "evaluate"
+    old.mkdir(parents=True)
+    (old / "x.txt").write_text("t\n")
+    (old / "x.json").write_text("{}")
+    proc, _, _ = run("2024", "year")
+    assert proc.returncode == 0, proc.stderr
+    assert sorted(p.name for p in old.iterdir()) == ["x.json", "x.txt"]
+    proc, _, _ = run("evaluate", "none")
+    assert proc.returncode == 0, proc.stderr
+    assert sorted(p.name for p in old.iterdir()) == ["x.json"]
+
+
 APPLY_PODMAN = """#!/bin/bash
 if [[ $* == *psql* ]]; then cat >/dev/null; echo 1; exit 0; fi
 if [[ $* == *tag:files:add* && $* == *" 2 "* ]]; then exit 1; fi

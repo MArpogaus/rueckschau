@@ -189,3 +189,15 @@ def test_evaluate_follows_no_planted_directory_link(run, tmp_path):
     assert "symlink" in proc.stderr
     assert (victim / "notes.txt").read_text() == "keep"
     assert calls == ["status evaluate running", "status evaluate failed"]
+
+
+def test_export_follows_no_planted_link(run, tmp_path):
+    """A planted export link stops the run before the manifest is written."""
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (tmp_path / "state" / "export").symlink_to(victim)
+    proc, calls, _ = run("2024", "year")
+    assert proc.returncode == 2
+    assert "symlink" in proc.stderr
+    assert list(victim.iterdir()) == []
+    assert calls == ["status 2024 running", "status 2024 failed"]

@@ -19,6 +19,7 @@ year)
 	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024.txt"
 	echo "Trips of 2024: none found." >"$STATE/select/2024.trips.txt"
 	;;
+link) mkdir -p "$STATE/select" && ln -s /etc/hostname "$STATE/select/2024.trips.txt" ;;
 evaluate)
 	e=$STATE/evaluate && mkdir -p "$e"
 	printf 'table\\nmargin recall@2fav: +0.27: pass\\n' >"$e/moment.txt"
@@ -109,8 +110,38 @@ def test_failure_reports_failed_once(run, engine, export_rc):
 def test_held_lock_reports_nothing(run, tmp_path):
     """A second run while the lock is held stops before it reports a status."""
     (tmp_path / "state").mkdir(exist_ok=True)
-    with open(tmp_path / "state" / ".lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    fd = os.open(tmp_path / "state", os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
         proc, calls, _ = run("2024", "year")
+    finally:
+        os.close(fd)
     assert proc.returncode == 2 and "another run" in proc.stderr
     assert calls == []
+
+
+def test_lock_follows_no_symlink(run, tmp_path):
+    """A planted .lock symlink is not opened, so its target keeps its bytes."""
+    victim = tmp_path / "victim"
+    victim.write_text("keep")
+    (tmp_path / "state" / ".lock").symlink_to(victim)
+    proc, _, _ = run("2024", "year")
+    assert "symlink" in proc.stderr
+    assert victim.read_text() == "keep"
+
+
+def test_symlink_from_the_engine_fails_the_run(run):
+    """A symlink in the state stops the run before the bridge copies a file."""
+    proc, calls, _ = run("2024", "link")
+    assert proc.returncode == 2 and "symlink" in proc.stderr
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+def test_evaluate_drops_old_tables(run, tmp_path):
+    """A table of a variant that the run no longer makes is not reported."""
+    old = tmp_path / "state" / "evaluate"
+    old.mkdir(parents=True)
+    (old / "event.txt").write_text("table\nmargin: pass\n")
+    proc, calls, _ = run("evaluate", "evaluate")
+    assert proc.returncode == 0, proc.stderr
+    assert not any("event" in c for c in calls)

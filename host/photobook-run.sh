@@ -40,6 +40,7 @@ status() {
 trap 'rm -f "$state/export/manifest.tsv.tmp"; status failed' EXIT
 trap 'exit 143' TERM INT
 status running
+no_links
 
 instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
 	config:system:get instanceid </dev/null)
@@ -61,7 +62,6 @@ echo "photobook: $(wc -l <"$state/export/manifest.tsv") photos exported"
 run_opts=()
 [[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
 echo "photobook: engine $dvc_target"
-no_links
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
 "$podman" run --rm "${run_opts[@]}" --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \

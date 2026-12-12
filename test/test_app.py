@@ -180,6 +180,13 @@ def test_page_shows_the_trips(idle, tmp_path):
     assert newer < page.index("Trips in 1998, from the run of")
 
 
+def test_bridge_refuses_an_empty_trips_table(idle, tmp_path):
+    """An empty trips file writes nothing."""
+    (tmp_path / "empty.txt").write_text("")
+    assert _bridge("trips", "1999", str(tmp_path / "empty.txt")).returncode == 2
+    assert www('test -e "$1/trips-1999.txt"', idle).returncode == 1
+
+
 @pytest.mark.parametrize(
     "args",
     [
@@ -189,7 +196,6 @@ def test_page_shows_the_trips(idle, tmp_path):
         ("report", "../x", "/dev/null"),
         ("trips", "evaluate", "/dev/null"),
         ("trips", "1999", "/nonexistent"),
-        ("trips", "1999", "/dev/null"),
     ],  # fmt: skip
 )
 def test_bridge_refuses_bad_values(idle, args):

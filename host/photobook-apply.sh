@@ -74,13 +74,17 @@ for id in "${current[@]}"; do
 done
 for id in "${wanted[@]}"; do
 	[[ -n ${have[$id]+x} ]] && continue
-	occ tag:files:add "$id" "$tag" restricted >/dev/null
-	added=$((added + 1))
+	if occ tag:files:add "$id" "$tag" restricted >/dev/null; then
+		added=$((added + 1))
+	else
+		echo "photobook: cannot tag $id (deleted file?)" >&2
+		failed=$((failed + 1))
+	fi
 done
 trap - EXIT
 summary="$added added, $removed removed"
 if ((failed > 0)); then
-	summary+=", $failed not removed"
+	summary+=", $failed not changed"
 fi
 summary+=", ${#wanted[@]} suggestions"
 status "done" "$summary"

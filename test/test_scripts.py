@@ -145,3 +145,32 @@ def test_evaluate_drops_old_tables(run, tmp_path):
     proc, calls, _ = run("evaluate", "evaluate")
     assert proc.returncode == 0, proc.stderr
     assert not any("event" in c for c in calls)
+
+
+APPLY_PODMAN = """#!/bin/bash
+if [[ $* == *psql* ]]; then cat >/dev/null; echo 1; exit 0; fi
+if [[ $* == *tag:files:add* && $* == *" 2 "* ]]; then exit 1; fi
+exit 0
+"""
+
+
+def test_apply_counts_a_failed_add_and_goes_on(tmp_path):
+    """A suggestion deleted after the export does not stop the apply."""
+    bin_dir, state = tmp_path / "bin", tmp_path / "state"
+    for d in (bin_dir, state / "export", state / "select"):
+        d.mkdir(parents=True)
+    shutil.copy(REPO / "host" / "photobook-apply.sh", bin_dir / "photobook-apply.sh")
+    log = tmp_path / "bridge.log"
+    _executable(bin_dir / "photobook-bridge.sh", f'#!/bin/bash\necho "$*" >>{log}\n')
+    _executable(bin_dir / "podman", APPLY_PODMAN)
+    (state / "export" / "manifest.tsv").write_text("1\tx\n2\tx\n3\tx\n")
+    (state / "select" / "2024.txt").write_text("2\n3\n")
+    env = {**os.environ, "PHOTOBOOK_STATE": str(state),
+           "PHOTOBOOK_PODMAN": str(bin_dir / "podman")}  # fmt: skip
+    proc = subprocess.run([str(bin_dir / "photobook-apply.sh"), "2024"], env=env,
+                          capture_output=True, text=True)  # fmt: skip
+    assert proc.returncode == 0, proc.stderr
+    assert "cannot tag 2" in proc.stderr
+    assert log.read_text().splitlines() == [
+        "status 2024 done 1 added, 1 removed, 1 not changed, 2 suggestions"
+    ]

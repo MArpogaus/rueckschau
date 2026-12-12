@@ -4,11 +4,10 @@ import os
 import subprocess
 from pathlib import Path
 
-import numpy as np
 import pytest
 import yaml
 
-from photobook import data, features, simulations
+from photobook import data, features, run, simulations
 
 REPO = Path(__file__).resolve().parents[1]
 SEED = 0
@@ -57,15 +56,11 @@ def state(library, tmp_path_factory) -> Path:
     root = tmp_path_factory.mktemp("state")
     manifest = data.read_manifest(lib / "manifest.tsv")
     embedder = features.ThumbEmbedder()
-    for sub in ("quality", "embed"):
-        (root / sub).mkdir()
+    feats = {"previews": lib / "previews", "model_sha256": "", "features_version": 1}
     for year in truth["years"]:
         data.split_year(manifest, year, root / "split")
-        files = data.read_list(root / "split" / f"{year}.list.tsv")
-        table = features.quality_table(files, lib / "previews")
-        table.to_feather(root / "quality" / f"{year}.feather")
-        fileid, emb = features.embed_table(files, lib / "previews", embedder)
-        np.savez(root / "embed" / f"{year}.npz", fileid=fileid, emb=emb)
+        run.embed_year(year, root, feats, lambda: embedder)
+        run.quality_year(year, root, feats)
     return root
 
 

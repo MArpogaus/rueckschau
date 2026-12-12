@@ -9,8 +9,7 @@ die() {
 
 target=${1:-}
 case $target in
-evaluate) dvc_target=evaluate ;;
-[0-9][0-9][0-9][0-9]) dvc_target="select@$target" ;;
+evaluate | [0-9][0-9][0-9][0-9]) ;;
 *) die "usage: photobook-run.sh <year>|evaluate" ;;
 esac
 image=${PHOTOBOOK_IMAGE:?PHOTOBOOK_IMAGE is not set}
@@ -61,14 +60,14 @@ echo "photobook: $(wc -l <"$state/export/manifest.tsv") photos exported"
 
 run_opts=()
 [[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
-echo "photobook: engine $dvc_target"
+echo "photobook: engine $target"
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
 "$podman" run --rm "${run_opts[@]}" --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
 	--pids-limit=512 -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
-	-e DVC_SITE_CACHE_DIR=/tmp/dvc -v "$previews:/previews:ro" \
+	-v "$previews:/previews:ro" \
 	-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
-	"$image" "$dvc_target"
+	"$image" "$target"
 no_links
 
 if [[ $target == evaluate ]]; then

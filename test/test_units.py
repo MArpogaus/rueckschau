@@ -50,7 +50,9 @@ def systemd(tmp_path):
         _stub(tmp_path / "sleep", f'echo "sleep $*" >>{log}\n')
         env = {**os.environ, **ENV, "SERVICE_RESULT": result,
                "PATH": f"{tmp_path}:{os.environ['PATH']}"}  # fmt: skip
-        proc = subprocess.run(command, env=env, capture_output=True, text=True)
+        proc = subprocess.run(
+            command, env=env, capture_output=True, text=True, check=False
+        )
         calls = log.read_text().splitlines() if log.exists() else []
         log.unlink(missing_ok=True)
         return proc, calls
@@ -84,13 +86,15 @@ def test_valid_request_starts_the_run(systemd):
 def test_bad_request_starts_nothing(systemd, request_text):
     """Anything but a year or evaluate starts no unit."""
     proc, calls = systemd(REQUEST, request_text)
-    assert proc.returncode == 2 and _starts(calls) == []
+    assert proc.returncode == 2
+    assert _starts(calls) == []
 
 
 def test_failed_read_waits_and_starts_nothing(systemd):
     """A failed read starts no unit and waits before the path unit retries."""
     proc, calls = systemd(REQUEST, "2024", bridge_rc=2)
-    assert proc.returncode == 0 and _starts(calls) == []
+    assert proc.returncode == 0
+    assert _starts(calls) == []
     assert "sleep 30" in calls
 
 
@@ -99,13 +103,15 @@ def test_failed_read_waits_and_starts_nothing(systemd):
     [
         {"active": "nextcloud-photobook@2024.service loaded"},
         {"user_active": "photobook-run.service loaded"},
-    ],  # fmt: skip
+    ],
 )
 def test_active_run_leaves_the_request_waiting(systemd, running):
     """While a unit run or a run by hand is active, the request stays unread."""
     proc, calls = systemd(REQUEST, "evaluate", **running)
     assert proc.returncode == 0
-    assert _starts(calls) == [] and _reads(calls) == [] and "sleep 30" in calls
+    assert _starts(calls) == []
+    assert _reads(calls) == []
+    assert "sleep 30" in calls
     assert f"systemctl {LISTING} nextcloud-photobook@*.service" in calls
 
 
@@ -119,7 +125,7 @@ CONDITION = _command("nextcloud-photobook@.service", "ExecCondition", "2024")
         ("photobook-run.service loaded", 0, 1),
         ("photobook-apply-2023.service loaded", 0, 1),
         ("", 1, 0),
-    ],  # fmt: skip
+    ],
 )
 def test_condition_skips_while_a_user_run_is_active(
     systemd, user_active, list_rc, expect
@@ -150,7 +156,8 @@ def test_stop_names_the_inner_units_that_the_run_starts():
 def test_success_or_skip_leaves_the_status(systemd, result):
     """A successful or skipped run stops nothing and writes no status."""
     proc, calls = systemd(STOP, result=result)
-    assert proc.returncode == 0 and calls == []
+    assert proc.returncode == 0
+    assert calls == []
 
 
 def test_failure_stops_its_own_inner_units_and_reports(systemd):

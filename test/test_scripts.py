@@ -55,7 +55,7 @@ def run(tmp_path):
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
                "TRIPS_RC": str(trips_rc)}  # fmt: skip
         proc = subprocess.run([str(bin_dir / "photobook-run.sh"), target], env=env,
-                              capture_output=True, text=True)  # fmt: skip
+                              capture_output=True, text=True, check=False)  # fmt: skip
         calls = log.read_text().splitlines() if log.exists() else []
         return proc, calls, state
 
@@ -116,7 +116,8 @@ def test_held_lock_reports_nothing(run, tmp_path):
         proc, calls, _ = run("2024", "year")
     finally:
         os.close(fd)
-    assert proc.returncode == 2 and "another run" in proc.stderr
+    assert proc.returncode == 2
+    assert "another run" in proc.stderr
     assert calls == []
 
 
@@ -133,7 +134,8 @@ def test_lock_follows_no_symlink(run, tmp_path):
 def test_symlink_from_the_engine_fails_the_run(run):
     """A symlink in the state stops the run before the bridge copies a file."""
     proc, calls, _ = run("2024", "link")
-    assert proc.returncode == 2 and "symlink" in proc.stderr
+    assert proc.returncode == 2
+    assert "symlink" in proc.stderr
     assert calls == ["status 2024 running", "status 2024 failed"]
 
 
@@ -168,7 +170,7 @@ def test_apply_counts_a_failed_add_and_goes_on(tmp_path):
     env = {**os.environ, "PHOTOBOOK_STATE": str(state),
            "PHOTOBOOK_PODMAN": str(bin_dir / "podman")}  # fmt: skip
     proc = subprocess.run([str(bin_dir / "photobook-apply.sh"), "2024"], env=env,
-                          capture_output=True, text=True)  # fmt: skip
+                          capture_output=True, text=True, check=False)  # fmt: skip
     assert proc.returncode == 0, proc.stderr
     assert "cannot tag 2" in proc.stderr
     assert log.read_text().splitlines() == [
@@ -183,6 +185,7 @@ def test_evaluate_follows_no_planted_directory_link(run, tmp_path):
     (victim / "notes.txt").write_text("keep")
     (tmp_path / "state" / "evaluate").symlink_to(victim)
     proc, calls, _ = run("evaluate", "evaluate")
-    assert proc.returncode == 2 and "symlink" in proc.stderr
+    assert proc.returncode == 2
+    assert "symlink" in proc.stderr
     assert (victim / "notes.txt").read_text() == "keep"
     assert calls == ["status evaluate running", "status evaluate failed"]

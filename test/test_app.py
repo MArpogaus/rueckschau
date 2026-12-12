@@ -38,7 +38,9 @@ def _occ(*args: str) -> str:
 
 def _bridge(*args: str) -> subprocess.CompletedProcess:
     env = {**os.environ, "PHOTOBOOK_PODMAN": PODMAN, "PHOTOBOOK_APP_CONTAINER": APP}
-    return subprocess.run([str(BRIDGE), *args], env=env, capture_output=True, text=True)
+    return subprocess.run(
+        [str(BRIDGE), *args], env=env, capture_output=True, text=True, check=False
+    )
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -97,7 +99,8 @@ def test_request_reaches_the_bridge_once(idle):
     assert _run("1999") == 303
     assert _run("evaluate") == 409
     read = _bridge("request")
-    assert read.returncode == 0 and read.stdout == "1999\n"
+    assert read.returncode == 0
+    assert read.stdout == "1999\n"
     assert _bridge("request").returncode == 2
     assert _run("evaluate") == 303
     assert _bridge("request").stdout == "evaluate\n"
@@ -196,7 +199,7 @@ def test_bridge_refuses_an_empty_trips_table(idle, tmp_path):
         ("report", "../x", "/dev/null"),
         ("trips", "evaluate", "/dev/null"),
         ("trips", "1999", "/nonexistent"),
-    ],  # fmt: skip
+    ],
 )
 def test_bridge_refuses_bad_values(idle, args):
     """The bridge writes nothing for a bad target, state, detail, variant or year."""

@@ -157,14 +157,19 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
                                (ids[:3], "0 added, 0 removed, 3"),
                                (ids[1:4], "1 added, 1 removed, 3")]:  # fmt: skip
             (manifest / "select" / "1999.txt").write_text("\n".join(wanted) + "\n")
-            proc = subprocess.run(apply, env=env, capture_output=True, text=True)
+            proc = subprocess.run(
+                apply, env=env, capture_output=True, text=True, check=False
+            )
             assert proc.returncode == 0, proc.stderr
             assert expect in proc.stdout
             assert _members() == sorted(wanted)
         assert _snapshot() == before
         (manifest / "select" / "1999.txt").write_text("999999999\n")
-        proc = subprocess.run(apply, env=env, capture_output=True, text=True)
-        assert proc.returncode == 2 and "not in the manifest" in proc.stderr
+        proc = subprocess.run(
+            apply, env=env, capture_output=True, text=True, check=False
+        )
+        assert proc.returncode == 2
+        assert "not in the manifest" in proc.stderr
     finally:
         tags = _psql(f"SELECT id FROM oc_systemtag WHERE name = '{TAG}';").split()
         for tag_id in tags:

@@ -19,7 +19,7 @@ def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess
     podman = os.environ.get("PHOTOBOOK_PODMAN", "podman")
     app = os.environ.get("PHOTOBOOK_APP_CONTAINER", "nextcloud-app")
     cmd = [podman, "exec", "-i", "-u", "www-data", app, "sh", "-c", script, "sh", *args]
-    return subprocess.run(cmd, input=stdin, capture_output=True, text=True)
+    return subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)
 
 
 @pytest.fixture(scope="module")

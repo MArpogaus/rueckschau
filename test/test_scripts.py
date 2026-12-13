@@ -423,17 +423,7 @@ def test_apply_reports_an_empty_selection_as_failed(apply):
     assert bridge == ["status 2024 failed"]
 
 
-COLUMNS = [
-    "fileid",
-    "event",
-    "trip",
-    "moment",
-    "motive",
-    "scene",
-    "score",
-    "slot",
-    "reason",
-]
+COLUMNS = (REPO / "test" / "golden" / "photo_columns.txt").read_text().split()
 PODMAN_BRIDGE = """#!/bin/bash
 if [[ $6 == php ]]; then
 	case $9 in datadirectory) echo "$DATADIR" ;; instanceid) echo abc123 ;; esac
@@ -479,7 +469,7 @@ def test_photos_verb_writes_the_file(photos):
         ("", "2024", "missing or empty"),
         ("fileid\tslot\n1\tkept\n", "2024", "wrong header"),
         ("\t".join(COLUMNS[::-1]) + "\n", "2024", "wrong header"),
-        ("\t".join(COLUMNS) + "\n" + "x" * 16777216, "2024", "too large"),
+        ("\t".join(COLUMNS) + "\n" + "x" * 4194304, "2024", "too large"),
         ("\t".join(COLUMNS) + "\n", "../x", "bad year"),
         ("\t".join(COLUMNS) + "\n", "evaluate", "bad year"),
     ],
@@ -497,3 +487,29 @@ def test_photos_verb_refuses_a_missing_file(photos):
     proc, target = photos("", mkfile=False)
     assert proc.returncode == 2
     assert not target.exists()
+
+
+def test_photos_verb_measures_the_target_of_a_symlink(photos, tmp_path):
+    """A symlink to a file over the cap is refused like the file itself."""
+    big = tmp_path / "big.tsv"
+    big.write_text("\t".join(COLUMNS) + "\n" + "x" * 4194304)
+    link = tmp_path / "link.tsv"
+    link.symlink_to(big)
+    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
+           "DATADIR": str(tmp_path / "data")}  # fmt: skip
+    cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "photos", "2024", str(link)]
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+    assert proc.returncode == 2
+    assert "too large" in proc.stderr
+
+
+def test_photo_columns_match_the_golden_file():
+    """The bridge script, the PHP class and the test list use the engine's header."""
+    golden = (REPO / "test" / "golden" / "photo_columns.txt").read_text().rstrip("\n")
+    script = (REPO / "host" / "rueckschau-bridge.sh").read_text()
+    header = re.search(r"photos_header=\$'([^']*)'", script).group(1)
+    assert header.replace("\\t", "\t") == golden
+    php = (REPO / "app/rueckschau/lib/Service/Bridge.php").read_text()
+    const = re.search(r"PHOTO_COLUMNS = \[([^\]]*)\]", php).group(1)
+    assert "\t".join(re.findall(r"'([^']*)'", const)) == golden
+    assert "\t".join(COLUMNS) == golden

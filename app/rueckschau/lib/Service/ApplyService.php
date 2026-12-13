@@ -228,7 +228,7 @@ class ApplyService {
 	public function trashCopies(string $userId, string $year, int $group, array $ids): array {
 		$found = $this->bridge->copies($year)[$group] ?? null;
 		if ($found === null) {
-			throw new RuntimeException("no group $group in the copies file of $year");
+			throw new MissingGroupException("no group $group in the copies file of $year");
 		}
 		$verdicts = $this->copyVerdicts($userId, [$group => $found], $this->bridge->copiesTime($year))[$group];
 		$home = $this->root->getUserFolder($userId);
@@ -402,13 +402,17 @@ class ApplyService {
 	}
 
 	private function journal(string $tag, array $added, array $removed): void {
-		$folder = $this->appData->get('rueckschau')->getFolder('/');
 		$line = implode("\t", [gmdate('c'), $tag, implode(',', $added), implode(',', $removed)]) . "\n";
 		try {
-			$file = $folder->getFile(self::JOURNAL);
-			$file->putContent($file->getContent() . $line);
-		} catch (NotFoundException) {
-			$folder->newFile(self::JOURNAL, $line);
+			$folder = $this->appData->get('rueckschau')->getFolder('/');
+			try {
+				$file = $folder->getFile(self::JOURNAL);
+				$file->putContent($file->getContent() . $line);
+			} catch (NotFoundException) {
+				$folder->newFile(self::JOURNAL, $line);
+			}
+		} catch (\Throwable $e) {
+			$this->logger->error('rueckschau: the journal line was not written (' . trim($line) . '): ' . $e->getMessage());
 		}
 	}
 }

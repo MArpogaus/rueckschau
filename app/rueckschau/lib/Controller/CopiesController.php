@@ -6,6 +6,7 @@ namespace OCA\Rueckschau\Controller;
 
 use OCA\Rueckschau\Service\ApplyService;
 use OCA\Rueckschau\Service\Bridge;
+use OCA\Rueckschau\Service\MissingGroupException;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
@@ -17,7 +18,6 @@ use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
-use RuntimeException;
 
 class CopiesController extends Controller {
 	public function __construct(
@@ -93,7 +93,7 @@ class CopiesController extends Controller {
 			} else {
 				return new DataResponse(['message' => 'action must be trash or skip'], Http::STATUS_BAD_REQUEST);
 			}
-		} catch (RuntimeException) {
+		} catch (MissingGroupException) {
 			$query = ['stale' => 1];
 		}
 		return new RedirectResponse($this->urls->linkToRoute('rueckschau.copies.index', ['year' => $year] + $query));

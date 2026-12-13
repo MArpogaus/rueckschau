@@ -50,7 +50,8 @@ run0 -u nextcloud chmod 0700 "$NCHOME/data/photosieve"
 ## Parameters
 
 Copy the parameter template of the engine out of the image into the
-state directory:
+state directory. The first command also pulls the image, about 850 MB,
+without progress output.
 
 ```sh
 ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
@@ -127,7 +128,7 @@ run0 systemctl daemon-reload
 run0 test -e /etc/rueckschau.env || {
   run0 cp "$SRC/host/rueckschau.env.example" /etc/rueckschau.env
   run0 sed -i -e "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" -e "s|^RUECKSCHAU_USER=.*|RUECKSCHAU_USER=$NC_USER|" /etc/rueckschau.env; }
-run0 systemctl cat rueckschau@.service rueckschau-request.service rueckschau-request.path
+run0 systemctl --no-pager cat rueckschau@.service rueckschau-request.service rueckschau-request.path
 ```
 
 Read the units. Enable the path unit only after a backtest passed, as

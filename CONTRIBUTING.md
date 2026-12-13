@@ -25,7 +25,9 @@ The host script tests use stand-ins for podman and the bridge. The
 tests of the app and of `export.sql` need a Nextcloud stack with the app
 enabled. They run with `RUECKSCHAU_DEVSTACK=1` and `RUECKSCHAU_IMAGE`, the
 engine image. The docstrings of `test/test_host.py` and
-`test/test_app.py` list their variables. CI runs
+`test/test_app.py` list their variables; the app tests also need
+`RUECKSCHAU_TEST_PASSWORD` of the admin. The host needs Python 3 with
+pytest for them. CI runs
 the tests on Python 3.12, 3.13 and 3.14 and runs `php -l` on the app.
 `test/golden/columns.txt` is a copy of the engine's column list. Copy it
 again when the engine changes the manifest columns.

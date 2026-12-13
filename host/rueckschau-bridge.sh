@@ -63,24 +63,27 @@ trips)
 cat >"$tmp" && mv -f "$tmp" "$1/trips-$2.txt"' sh "$dir" "$year" <"$file"
 	;;
 photos)
-	year=${2:-} file=${3:-}
+	year=${2:-} tsv=${3:-} json=${4:-}
 	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
-	[[ -f $file && -s $file ]] || die "$file is missing or empty"
-	[[ $(wc -c <"$file") -le $photos_max ]] || die "$file is too large"
-	[[ $(head -n 1 -- "$file") == "$photos_header" ]] || die "$file has a wrong header"
-	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/photos-$2.tsv.XXXXXX") &&
-cat >"$tmp" && mv -f "$tmp" "$1/photos-$2.tsv"' sh "$dir" "$year" <"$file"
-	;;
-summary)
-	year=${2:-} file=${3:-}
-	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
-	[[ -f $file && -s $file ]] || die "$file is missing or empty"
-	[[ $(wc -c <"$file") -le $summary_max ]] || die "$file is too large"
+	[[ -f $tsv && -s $tsv ]] || die "$tsv is missing or empty"
+	[[ -f $json && -s $json ]] || die "$json is missing or empty"
+	[[ $(wc -c <"$tsv") -le $photos_max ]] || die "$tsv is too large"
+	[[ $(wc -c <"$json") -le $summary_max ]] || die "$json is too large"
+	[[ $(head -n 1 -- "$tsv") == "$photos_header" ]] || die "$tsv has a wrong header"
 	python3 -I -c 'import json, sys
-sys.exit(not isinstance(json.load(sys.stdin).get("trips"), list))' <"$file" ||
-		die "$file is not a summary with a trips list"
-	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/summary-$2.json.XXXXXX") &&
-cat >"$tmp" && mv -f "$tmp" "$1/summary-$2.json"' sh "$dir" "$year" <"$file"
+sys.exit(not isinstance(json.load(sys.stdin).get("trips"), list))' <"$json" ||
+		die "$json is not a summary with a trips list"
+	stage='umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"'
+	new_tsv=$(www sh -c "$stage" sh "$dir" "photos-$year.tsv" <"$tsv")
+	new_json=$(www sh -c "$stage" sh "$dir" "summary-$year.json" <"$json") || {
+		www rm -f -- "$new_tsv" </dev/null
+		die "cannot copy $json"
+	}
+	www sh -c 'mv -f "$1" "$3/photos-$4.tsv" && mv -f "$2" "$3/summary-$4.json"' sh \
+		"$new_tsv" "$new_json" "$dir" "$year" </dev/null || {
+		www rm -f -- "$new_tsv" "$new_json" </dev/null
+		die "cannot replace the pair"
+	}
 	;;
-*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <file> | summary <year> <file>" ;;
+*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json>" ;;
 esac

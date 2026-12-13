@@ -106,7 +106,8 @@ def idle(enabled):
     _bridge("request")
     www(
         'rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt '
-        '"$1"/photos-199[789].tsv "$1"/photos-999[789].tsv "$1"/summary-199[789].json',
+        '"$1"/photos-199[789].tsv "$1"/photos-999[789].tsv '
+        '"$1"/summary-199[789].json "$1"/summary-999[789].json',
         enabled,
         REPORT,
     )
@@ -247,9 +248,13 @@ PHOTO_ROWS = (
 )
 
 
-def _seed_photos(tmp_path, year="1999", text=PHOTO_HEADER + PHOTO_ROWS):
+def _seed_photos(
+    tmp_path, year="1999", text=PHOTO_HEADER + PHOTO_ROWS, summary='{"trips": []}'
+):
     (tmp_path / "photos.tsv").write_text(text)
-    assert _bridge("photos", year, str(tmp_path / "photos.tsv")).returncode == 0
+    (tmp_path / "summary.json").write_text(summary)
+    pair = (str(tmp_path / "photos.tsv"), str(tmp_path / "summary.json"))
+    assert _bridge("photos", year, *pair).returncode == 0
 
 
 def _previews(page):
@@ -344,8 +349,8 @@ def test_year_page_is_for_admins_only(idle, tmp_path):
         ("report", "../x", "/dev/null"),
         ("trips", "evaluate", "/dev/null"),
         ("trips", "1999", "/nonexistent"),
-        ("photos", "evaluate", "/dev/null"),
-        ("photos", "1999", "/dev/null"),
+        ("photos", "evaluate", "/dev/null", "/dev/null"),
+        ("photos", "1999", "/dev/null", "/dev/null"),
     ],
 )
 def test_bridge_refuses_bad_values(idle, args):
@@ -395,9 +400,7 @@ def _photos_table(rows):
 
 
 def _seed_albums(tmp_path, rows):
-    _seed_photos(tmp_path, "1999", _photos_table(rows))
-    (tmp_path / "summary.json").write_text(SUMMARY)
-    assert _bridge("summary", "1999", str(tmp_path / "summary.json")).returncode == 0
+    _seed_photos(tmp_path, "1999", _photos_table(rows), SUMMARY)
 
 
 def _journal_albums(bridge_dir):

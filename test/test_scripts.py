@@ -60,27 +60,25 @@ def run(tmp_path):
         bin_dir / "rueckschau-bridge.sh",
         f'#!/bin/bash\necho "$*" >>{log}\n'
         '[[ $1 != trips ]] || exit "$TRIPS_RC"\n'
-        '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n'
-        '[[ $1 != summary ]] || exit "$SUMMARY_RC"\n',
+        '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n',
     )
     (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
-    def _env(engine, export_rc=0, trips_rc=0, photos_rc=0, summary_rc=0):
+    def _env(engine, export_rc=0, trips_rc=0, photos_rc=0):
         return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
                "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
                "TRIPS_RC": str(trips_rc), "PHOTOS_RC": str(photos_rc),
-               "SUMMARY_RC": str(summary_rc),
                "CALLS": str(calls_log)}  # fmt: skip
 
     def _bridge_calls():
         return log.read_text().splitlines() if log.exists() else []
 
-    def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0, summary_rc=0):
-        env = _env(engine, export_rc, trips_rc, photos_rc, summary_rc)
+    def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0):
+        env = _env(engine, export_rc, trips_rc, photos_rc)
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
                               capture_output=True, text=True, check=False)  # fmt: skip
         return proc, _bridge_calls(), state
@@ -97,13 +95,13 @@ def run(tmp_path):
 
 
 def test_year_reports_running_then_ranked(run):
-    """A year run reports running, the trips, the photos, the summary, then ranked."""
+    """A year run reports running, the trips, the photos pair, then ranked."""
     proc, calls, state = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
+    pair = f"{state}/select/2024.photos.tsv {state}/select/2024.json"
     assert calls == ["status 2024 running",
                      f"trips 2024 {state}/select/2024.trips.txt",
-                     f"photos 2024 {state}/select/2024.photos.tsv",
-                     f"summary 2024 {state}/select/2024.json",
+                     f"photos 2024 {pair}",
                      "status 2024 ranked 3 suggestions"]  # fmt: skip
 
 
@@ -210,19 +208,11 @@ def test_failed_trips_report_keeps_the_run(run):
 
 
 def test_failed_photos_report_keeps_the_run(run):
-    """A bridge that cannot take the photos table leaves the run ranked."""
+    """A bridge that cannot take the photos pair leaves the run ranked."""
     proc, calls, _ = run("2024", "year", photos_rc=2)
     assert proc.returncode == 0, proc.stderr
     assert calls[-1] == "status 2024 ranked 3 suggestions"
     assert "cannot report the photos" in proc.stderr
-
-
-def test_failed_summary_report_keeps_the_run(run):
-    """A bridge that cannot take the summary file leaves the run ranked."""
-    proc, calls, _ = run("2024", "year", summary_rc=2)
-    assert proc.returncode == 0, proc.stderr
-    assert calls[-1] == "status 2024 ranked 3 suggestions"
-    assert "cannot report the summary" in proc.stderr
 
 
 def test_evaluate_reports_the_tables_and_verdicts(run):
@@ -471,6 +461,10 @@ exec "$@"
 """
 
 
+SUMMARY = json.dumps({"year": 2024, "trips": [{"start": "2024-06-01"}]})
+TABLE = "\t".join(COLUMNS) + "\n1\t0\t-1\t0\t\t\t0.5\tkept\tfavorite kept\n"
+
+
 @pytest.fixture
 def photos(tmp_path):
     """Return a function that runs the photos verb with a local stand-in podman."""
@@ -479,44 +473,70 @@ def photos(tmp_path):
            "DATADIR": str(tmp_path / "data")}  # fmt: skip
     target = tmp_path / "data" / "appdata_abc123" / "rueckschau"
 
-    def _photos(text, year="2024", mkfile=True):
-        file = tmp_path / "photos.tsv"
+    def _photos(text, summary=SUMMARY, year="2024", mkfile=True, link=None):
+        tsv, json_file = tmp_path / "photos.tsv", tmp_path / "summary.json"
         if mkfile:
-            file.write_text(text)
-        cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "photos", year, str(file)]
+            tsv.write_text(text)
+            json_file.write_text(summary)
+        cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "photos", year,
+               str(link or tsv), str(json_file)]  # fmt: skip
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
         return proc, target
 
     return _photos
 
 
-def test_photos_verb_writes_the_file(photos):
-    """A table with the engine header lands as photos-<year>.tsv, no temp file stays."""
-    text = "\t".join(COLUMNS) + "\n1\t0\t-1\t0\t\t\t0.5\tkept\tfavorite kept\n"
-    proc, target = photos(text)
+def test_photos_verb_writes_the_pair(photos):
+    """The table and the summary land together, no temp file stays."""
+    proc, target = photos(TABLE)
     assert proc.returncode == 0, proc.stderr
-    path = target / "photos-2024.tsv"
-    assert path.read_text() == text
-    assert [p.name for p in target.iterdir()] == ["photos-2024.tsv"]
+    assert (target / "photos-2024.tsv").read_text() == TABLE
+    assert (target / "summary-2024.json").read_text() == SUMMARY
+    assert sorted(p.name for p in target.iterdir()) == [
+        "photos-2024.tsv",
+        "summary-2024.json",
+    ]
+
+
+HEADER = "\t".join(COLUMNS) + "\n"
 
 
 @pytest.mark.parametrize(
-    ("text", "year", "message"),
+    ("text", "summary", "year", "message"),
     [
-        ("", "2024", "missing or empty"),
-        ("fileid\tslot\n1\tkept\n", "2024", "wrong header"),
-        ("\t".join(COLUMNS[::-1]) + "\n", "2024", "wrong header"),
-        ("\t".join(COLUMNS) + "\n" + "x" * 4194304, "2024", "too large"),
-        ("\t".join(COLUMNS) + "\n", "../x", "bad year"),
-        ("\t".join(COLUMNS) + "\n", "evaluate", "bad year"),
+        ("", SUMMARY, "2024", "missing or empty"),
+        (TABLE, "", "2024", "missing or empty"),
+        ("fileid\tslot\n1\tkept\n", SUMMARY, "2024", "wrong header"),
+        ("\t".join(COLUMNS[::-1]) + "\n", SUMMARY, "2024", "wrong header"),
+        (HEADER + "x" * 4194304, SUMMARY, "2024", "too large"),
+        (TABLE, '{"trips": [], "x": "' + "x" * 1048576 + '"}', "2024", "too large"),
+        (TABLE, "not json", "2024", "not a summary"),
+        (TABLE, '{"year": 2024}', "2024", "not a summary"),
+        (TABLE, '{"trips": {"a": 1}}', "2024", "not a summary"),
+        (TABLE, "[]", "2024", "not a summary"),
+        (TABLE, SUMMARY, "../x", "bad year"),
+        (TABLE, SUMMARY, "evaluate", "bad year"),
     ],
 )
-def test_photos_verb_refuses_bad_input(photos, text, year, message):
-    """A wrong header, an empty or large file or a bad year writes nothing."""
-    proc, target = photos(text, year)
+def test_photos_verb_refuses_bad_input(photos, text, summary, year, message):
+    """A bad table or summary or a bad year writes nothing."""
+    proc, target = photos(text, summary, year)
     assert proc.returncode == 2
     assert message in proc.stderr
     assert not target.exists()
+
+
+def test_photos_verb_keeps_the_old_pair_when_one_file_is_bad(photos):
+    """A half pair is refused and the old pair stays."""
+    assert photos(TABLE)[0].returncode == 0
+    proc, target = photos(HEADER + "2\t0\t-1\t0\t\t\t0.5\tkept\tr\n", "not json")
+    assert proc.returncode == 2
+    assert (target / "photos-2024.tsv").read_text() == TABLE
+    assert (target / "summary-2024.json").read_text() == SUMMARY
+    assert sorted(p.name for p in target.iterdir()) == [
+        "photos-2024.tsv",
+        "summary-2024.json",
+    ]
 
 
 def test_photos_verb_refuses_a_missing_file(photos):
@@ -529,13 +549,10 @@ def test_photos_verb_refuses_a_missing_file(photos):
 def test_photos_verb_measures_the_target_of_a_symlink(photos, tmp_path):
     """A symlink to a file over the cap is refused like the file itself."""
     big = tmp_path / "big.tsv"
-    big.write_text("\t".join(COLUMNS) + "\n" + "x" * 4194304)
+    big.write_text(HEADER + "x" * 4194304)
     link = tmp_path / "link.tsv"
     link.symlink_to(big)
-    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
-           "DATADIR": str(tmp_path / "data")}  # fmt: skip
-    cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "photos", "2024", str(link)]
-    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+    proc, _ = photos(TABLE, link=link)
     assert proc.returncode == 2
     assert "too large" in proc.stderr
 
@@ -550,61 +567,3 @@ def test_photo_columns_match_the_golden_file():
     const = re.search(r"PHOTO_COLUMNS = \[([^\]]*)\]", php).group(1)
     assert "\t".join(re.findall(r"'([^']*)'", const)) == golden
     assert "\t".join(COLUMNS) == golden
-
-
-SUMMARY = json.dumps({"year": 2024, "trips": [{"start": "2024-06-01"}]})
-
-
-@pytest.fixture
-def summary(tmp_path):
-    """Return a function that runs the summary verb with a local stand-in podman."""
-    _executable(tmp_path / "podman", PODMAN_BRIDGE)
-    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
-           "DATADIR": str(tmp_path / "data")}  # fmt: skip
-    target = tmp_path / "data" / "appdata_abc123" / "rueckschau"
-
-    def _summary(text, year="2024", mkfile=True):
-        file = tmp_path / "summary.json"
-        if mkfile:
-            file.write_text(text)
-        cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "summary", year, str(file)]
-        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
-        return proc, target
-
-    return _summary
-
-
-def test_summary_verb_writes_the_file(summary):
-    """A JSON with a trips list lands as summary-<year>.json, no temp file stays."""
-    proc, target = summary(SUMMARY)
-    assert proc.returncode == 0, proc.stderr
-    assert (target / "summary-2024.json").read_text() == SUMMARY
-    assert [p.name for p in target.iterdir()] == ["summary-2024.json"]
-
-
-@pytest.mark.parametrize(
-    ("text", "year", "message"),
-    [
-        ("", "2024", "missing or empty"),
-        ("not json", "2024", "not a summary"),
-        ('{"year": 2024}', "2024", "not a summary"),
-        ('{"trips": {"a": 1}}', "2024", "not a summary"),
-        ("[]", "2024", "not a summary"),
-        ('{"trips": [], "x": "' + "x" * 1048576 + '"}', "2024", "too large"),
-        (SUMMARY, "../x", "bad year"),
-        (SUMMARY, "evaluate", "bad year"),
-    ],
-)
-def test_summary_verb_refuses_bad_input(summary, text, year, message):
-    """A bad or large file, a missing trips list or a bad year writes nothing."""
-    proc, target = summary(text, year)
-    assert proc.returncode == 2
-    assert message in proc.stderr
-    assert not target.exists()
-
-
-def test_summary_verb_refuses_a_missing_file(summary):
-    """A path that does not exist writes nothing."""
-    proc, target = summary("", mkfile=False)
-    assert proc.returncode == 2
-    assert not target.exists()

@@ -54,7 +54,7 @@ def library(tmp_path_factory) -> tuple[Path, dict]:
 def merging_motive() -> dict:
     """Variant motive with tau fixed at 0.95, so the events change the motives."""
     config = variant("motive")
-    config["motives"] = {"max_fav_share": 1.0, "grid": {"tau": [0.95]}}
+    config["motives"] = {"tau": 0.95}
     return config
 
 

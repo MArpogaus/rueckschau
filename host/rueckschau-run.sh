@@ -109,6 +109,8 @@ else
 		echo "rueckschau: cannot report the trips" >&2
 	"$bridge" photos "$target" "$state/select/$target.photos.tsv" ||
 		echo "rueckschau: cannot report the photos" >&2
+	"$bridge" summary "$target" "$state/select/$target.json" ||
+		echo "rueckschau: cannot report the summary" >&2
 	trap - EXIT
 	status ranked "$count suggestions"
 	echo "rueckschau: done $target; $count suggestions"

@@ -1,6 +1,7 @@
 """rueckschau-run.sh with stand-ins for podman, the engine and the bridge."""
 
 import fcntl
+import json
 import os
 import re
 import shutil
@@ -59,25 +60,27 @@ def run(tmp_path):
         bin_dir / "rueckschau-bridge.sh",
         f'#!/bin/bash\necho "$*" >>{log}\n'
         '[[ $1 != trips ]] || exit "$TRIPS_RC"\n'
-        '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n',
+        '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n'
+        '[[ $1 != summary ]] || exit "$SUMMARY_RC"\n',
     )
     (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
-    def _env(engine, export_rc=0, trips_rc=0, photos_rc=0):
+    def _env(engine, export_rc=0, trips_rc=0, photos_rc=0, summary_rc=0):
         return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
                "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
                "TRIPS_RC": str(trips_rc), "PHOTOS_RC": str(photos_rc),
+               "SUMMARY_RC": str(summary_rc),
                "CALLS": str(calls_log)}  # fmt: skip
 
     def _bridge_calls():
         return log.read_text().splitlines() if log.exists() else []
 
-    def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0):
-        env = _env(engine, export_rc, trips_rc, photos_rc)
+    def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0, summary_rc=0):
+        env = _env(engine, export_rc, trips_rc, photos_rc, summary_rc)
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
                               capture_output=True, text=True, check=False)  # fmt: skip
         return proc, _bridge_calls(), state
@@ -94,12 +97,13 @@ def run(tmp_path):
 
 
 def test_year_reports_running_then_ranked(run):
-    """A year run reports running, the trips, the photos, then ranked."""
+    """A year run reports running, the trips, the photos, the summary, then ranked."""
     proc, calls, state = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
     assert calls == ["status 2024 running",
                      f"trips 2024 {state}/select/2024.trips.txt",
                      f"photos 2024 {state}/select/2024.photos.tsv",
+                     f"summary 2024 {state}/select/2024.json",
                      "status 2024 ranked 3 suggestions"]  # fmt: skip
 
 
@@ -213,6 +217,14 @@ def test_failed_photos_report_keeps_the_run(run):
     assert "cannot report the photos" in proc.stderr
 
 
+def test_failed_summary_report_keeps_the_run(run):
+    """A bridge that cannot take the summary file leaves the run ranked."""
+    proc, calls, _ = run("2024", "year", summary_rc=2)
+    assert proc.returncode == 0, proc.stderr
+    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert "cannot report the summary" in proc.stderr
+
+
 def test_evaluate_reports_the_tables_and_verdicts(run):
     """The backtest sends each table and reads each verdict from its last line."""
     proc, calls, state = run("evaluate", "evaluate")
@@ -303,6 +315,14 @@ def test_cleanup_is_scoped_to_evaluate_tables(run, tmp_path):
 
 APPLY_PODMAN = """#!/bin/bash
 echo "$*" >>"$CALLS"
+if [[ $7 == rueckschau:albums ]]; then
+	[[ $1 == exec && $2 == -u && $3 == www-data && $5 == php ]] || exit 1
+	[[ $6 == /var/www/html/occ && $7 == rueckschau:albums ]] || exit 1
+	[[ $8 == admin && $9 =~ ^[0-9]{4}$ && $# == 9 ]] || exit 2
+	[[ -z ${ALBUMS_FAIL:-} ]] || { echo "no valid photos and summary files"; exit 2; }
+	echo "3 albums, 5 added, 0 removed, 1 skipped"
+	exit 0
+fi
 [[ $1 == exec && $2 == -i && $3 == -u && $4 == www-data && $6 == php ]] || exit 1
 [[ $7 == /var/www/html/occ && $8 == rueckschau:apply ]] || exit 1
 [[ $9 == admin && ${10} =~ ^rueckschau-[0-9]{4}$ && $# == 10 ]] || exit 2
@@ -330,10 +350,11 @@ def apply(tmp_path):
     _executable(bin_dir / "podman", APPLY_PODMAN)
     (state / "export" / "manifest.tsv").write_text("1\tx\n2\tx\n3\tx\n")
 
-    def _run(selected, user="admin"):
+    def _run(selected, user="admin", albums_fail=""):
         (state / "select" / "2024.txt").write_text(selected)
         env = {**os.environ, "RUECKSCHAU_STATE": str(state), "CALLS": str(calls),
-               "RUECKSCHAU_PODMAN": str(bin_dir / "podman")}  # fmt: skip
+               "RUECKSCHAU_PODMAN": str(bin_dir / "podman"),
+               "ALBUMS_FAIL": albums_fail}  # fmt: skip
         if user:
             env["RUECKSCHAU_USER"] = user
         proc = subprocess.run([str(bin_dir / "rueckschau-apply.sh"), "2024"], env=env,
@@ -348,22 +369,27 @@ def test_apply_makes_one_occ_call_and_counts_not_changed(apply):
     """The whole set goes to one occ call; a skipped id is counted, not fatal."""
     proc, bridge, calls = apply("2\n3\n")
     assert proc.returncode == 0, proc.stderr
-    occ = "php /var/www/html/occ rueckschau:apply admin rueckschau-2024"
-    assert calls == [f"exec -i -u www-data nextcloud-app {occ}"]
-    assert bridge == [
-        "status 2024 done 1 added, 1 removed, 1 not changed, 2 suggestions"
+    occ = "nextcloud-app php /var/www/html/occ"
+    assert calls == [
+        f"exec -i -u www-data {occ} rueckschau:apply admin rueckschau-2024",
+        f"exec -u www-data {occ} rueckschau:albums admin 2024",
     ]
-    assert proc.stdout.strip() == (
-        "rueckschau: done apply rueckschau-2024: "
-        "1 added, 1 removed, 1 not changed, 2 suggestions"
+    summary = (
+        "1 added, 1 removed, 1 not changed, 2 suggestions, "
+        "3 albums, 5 added, 0 removed, 1 skipped"
     )
+    assert bridge == [f"status 2024 done {summary}"]
+    assert proc.stdout.strip().endswith(f"done apply rueckschau-2024: {summary}")
 
 
 def test_apply_without_skips_omits_not_changed(apply):
     """The summary names not changed only when some id was skipped."""
     proc, bridge, _ = apply("1\n3\n")
     assert proc.returncode == 0, proc.stderr
-    assert bridge == ["status 2024 done 2 added, 1 removed, 2 suggestions"]
+    summary = (
+        "2 added, 1 removed, 2 suggestions, 3 albums, 5 added, 0 removed, 1 skipped"
+    )
+    assert bridge == [f"status 2024 done {summary}"]
 
 
 @pytest.mark.parametrize(
@@ -379,6 +405,17 @@ def test_apply_stops_before_occ(apply, selected, user, message):
     assert message in proc.stderr
     assert calls == []
     assert bridge == ["status 2024 failed"]
+
+
+def test_failed_albums_keep_the_tag_and_report_failed(apply):
+    """The albums step runs after the tag; its failure reports failed, once."""
+    proc, bridge, calls = apply("1\n3\n", albums_fail="1")
+    assert proc.returncode == 2
+    assert "the tag is set" in proc.stderr
+    assert "no valid photos and summary files" in proc.stderr
+    assert len(calls) == 2
+    assert bridge == ["status 2024 failed"]
+    assert "done apply" not in proc.stdout
 
 
 def test_apply_reports_failed_when_occ_fails(apply, tmp_path):
@@ -513,3 +550,61 @@ def test_photo_columns_match_the_golden_file():
     const = re.search(r"PHOTO_COLUMNS = \[([^\]]*)\]", php).group(1)
     assert "\t".join(re.findall(r"'([^']*)'", const)) == golden
     assert "\t".join(COLUMNS) == golden
+
+
+SUMMARY = json.dumps({"year": 2024, "trips": [{"start": "2024-06-01"}]})
+
+
+@pytest.fixture
+def summary(tmp_path):
+    """Return a function that runs the summary verb with a local stand-in podman."""
+    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
+           "DATADIR": str(tmp_path / "data")}  # fmt: skip
+    target = tmp_path / "data" / "appdata_abc123" / "rueckschau"
+
+    def _summary(text, year="2024", mkfile=True):
+        file = tmp_path / "summary.json"
+        if mkfile:
+            file.write_text(text)
+        cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "summary", year, str(file)]
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+        return proc, target
+
+    return _summary
+
+
+def test_summary_verb_writes_the_file(summary):
+    """A JSON with a trips list lands as summary-<year>.json, no temp file stays."""
+    proc, target = summary(SUMMARY)
+    assert proc.returncode == 0, proc.stderr
+    assert (target / "summary-2024.json").read_text() == SUMMARY
+    assert [p.name for p in target.iterdir()] == ["summary-2024.json"]
+
+
+@pytest.mark.parametrize(
+    ("text", "year", "message"),
+    [
+        ("", "2024", "missing or empty"),
+        ("not json", "2024", "not a summary"),
+        ('{"year": 2024}', "2024", "not a summary"),
+        ('{"trips": {"a": 1}}', "2024", "not a summary"),
+        ("[]", "2024", "not a summary"),
+        ('{"trips": [], "x": "' + "x" * 1048576 + '"}', "2024", "too large"),
+        (SUMMARY, "../x", "bad year"),
+        (SUMMARY, "evaluate", "bad year"),
+    ],
+)
+def test_summary_verb_refuses_bad_input(summary, text, year, message):
+    """A bad or large file, a missing trips list or a bad year writes nothing."""
+    proc, target = summary(text, year)
+    assert proc.returncode == 2
+    assert message in proc.stderr
+    assert not target.exists()
+
+
+def test_summary_verb_refuses_a_missing_file(summary):
+    """A path that does not exist writes nothing."""
+    proc, target = summary("", mkfile=False)
+    assert proc.returncode == 2
+    assert not target.exists()

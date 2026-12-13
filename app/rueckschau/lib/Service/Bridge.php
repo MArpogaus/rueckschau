@@ -14,6 +14,7 @@ class Bridge {
 	public const STALE = 37 * 3600;
 	public const PHOTO_COLUMNS = ['fileid', 'event', 'trip', 'moment', 'motive', 'scene', 'score', 'slot', 'reason'];
 	public const PHOTOS_MAX = 4 * 1024 * 1024;
+	public const SUMMARY_MAX = 1024 * 1024;
 
 	public function __construct(
 		private IConfig $config,
@@ -114,6 +115,34 @@ class Bridge {
 			$rows[] = $row;
 		}
 		return $rows;
+	}
+
+	/**
+	 * @return list<array{start: string, end: string, place: string}>|null
+	 *   the trips of the year, null when the year has no valid summary
+	 */
+	public function summary(string $year): ?array {
+		if (!preg_match('/^[0-9]{4}$/D', $year)) {
+			return null;
+		}
+		$path = $this->dir() . '/summary-' . $year . '.json';
+		$size = @filesize($path);
+		if ($size === false || $size > self::SUMMARY_MAX) {
+			return null;
+		}
+		$summary = json_decode((string)@file_get_contents($path), true);
+		if (!is_array($summary) || !is_array($summary['trips'] ?? null) || !array_is_list($summary['trips'])) {
+			return null;
+		}
+		$trips = [];
+		foreach ($summary['trips'] as $trip) {
+			$trips[] = [
+				'start' => is_string($trip['start'] ?? null) ? $trip['start'] : '',
+				'end' => is_string($trip['end'] ?? null) ? $trip['end'] : '',
+				'place' => is_string($trip['place'] ?? null) ? $trip['place'] : '',
+			];
+		}
+		return $trips;
 	}
 
 	private function texts(string $prefix): array {

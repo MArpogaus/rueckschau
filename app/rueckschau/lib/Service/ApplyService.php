@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Service;
 
+use OCA\Photos\Album\AlbumMapper;
+use OCA\Photos\Exception\AlreadyInAlbumException;
+use OCP\App\IAppManager;
+use OCP\Config\IUserConfig;
 use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -12,7 +16,11 @@ use OCP\Files\NotFoundException;
 use OCP\SystemTag\ISystemTag;
 use OCP\SystemTag\ISystemTagManager;
 use OCP\SystemTag\ISystemTagObjectMapper;
+use OCP\IUserManager;
 use OCP\SystemTag\TagNotFoundException;
+use Psr\Container\ContainerInterface;
+use Psr\Log\LoggerInterface;
+use RuntimeException;
 
 class ApplyService {
 	public const JOURNAL = 'journal.tsv';
@@ -22,6 +30,12 @@ class ApplyService {
 		private ISystemTagObjectMapper $mapper,
 		private IRootFolder $root,
 		private IAppDataFactory $appData,
+		private Bridge $bridge,
+		private IUserConfig $userConfig,
+		private IUserManager $users,
+		private IAppManager $apps,
+		private ContainerInterface $container,
+		private LoggerInterface $logger,
 	) {
 	}
 
@@ -61,6 +75,117 @@ class ApplyService {
 			$this->journal($tagName, $added, $removed);
 		}
 		return ['added' => count($added), 'removed' => count($removed), 'notChanged' => $notChanged];
+	}
+
+	/**
+	 * Make the albums of the user hold the picks of the year: one album for the
+	 * year and one per trip. Only albums with a stored id change.
+	 *
+	 * @return array{albums: int, added: int, removed: int, skipped: int}
+	 */
+	public function setAlbums(string $userId, string $year): array {
+		$user = $this->users->get($userId);
+		if ($user === null || !$this->apps->isEnabledForUser('photos', $user)) {
+			throw new RuntimeException('the Photos app must be enabled for the user');
+		}
+		$rows = $this->bridge->photos($year);
+		$trips = $this->bridge->summary($year);
+		if ($rows === null || $trips === null) {
+			throw new RuntimeException("no valid photos and summary files for $year");
+		}
+		$wanted = ["Rückschau $year" => []];
+		foreach ($rows as $row) {
+			if ($row['slot'] === 'empty') {
+				continue;
+			}
+			$wanted["Rückschau $year"][] = $row['fileid'];
+			$trip = $trips[$row['trip']] ?? null;
+			if ($trip !== null) {
+				$wanted[$this->tripName($trip)][] = $row['fileid'];
+			}
+		}
+		$mapper = $this->container->get(AlbumMapper::class);
+		$stored = json_decode($this->userConfig->getValueString($userId, 'rueckschau', 'albums'), true);
+		$stored = is_array($stored) ? $stored : [];
+		$names = array_unique([...array_keys($wanted), ...array_filter(
+			array_keys($stored),
+			static fn (string $name): bool => str_starts_with($name, "Reise $year-"),
+		)]);
+		$home = $this->root->getUserFolder($userId);
+		$total = ['albums' => 0, 'added' => 0, 'removed' => 0, 'skipped' => 0];
+		try {
+			foreach ($names as $name) {
+				$ids = array_values(array_unique($wanted[$name] ?? []));
+				$id = $this->album($mapper, $userId, $name, $stored, $ids !== []);
+				if ($id === null) {
+					if ($ids !== []) {
+						$total['skipped']++;
+						$this->logger->warning("rueckschau: the album $name exists and is not made by the app");
+					}
+					continue;
+				}
+				$done = $this->syncAlbum($mapper, $home, $userId, $id, $name, $ids);
+				$total['albums']++;
+				$total['added'] += $done['added'];
+				$total['removed'] += $done['removed'];
+			}
+		} finally {
+			$this->userConfig->setValueString($userId, 'rueckschau', 'albums', json_encode($stored, JSON_UNESCAPED_UNICODE));
+		}
+		return $total;
+	}
+
+	private function tripName(array $trip): string {
+		$clean = static fn (string $text): string => trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $text));
+		$name = 'Reise ' . $clean($trip['start']) . ' bis ' . $clean($trip['end']);
+		$place = mb_substr($clean($trip['place']), 0, 100);
+		return $place === '' ? $name : "$name ($place)";
+	}
+
+	private function album(AlbumMapper $mapper, string $userId, string $name, array &$stored, bool $create): ?int {
+		$known = isset($stored[$name]) ? $mapper->get((int)$stored[$name]) : null;
+		if ($known !== null && $known->getUserId() === $userId) {
+			return $known->getId();
+		}
+		unset($stored[$name]);
+		if (!$create || $mapper->getByName($name, $userId) !== null) {
+			return null;
+		}
+		$stored[$name] = $mapper->create($userId, $name)->getId();
+		return $stored[$name];
+	}
+
+	/**
+	 * @param int[] $ids
+	 * @return array{added: int, removed: int}
+	 */
+	private function syncAlbum(AlbumMapper $mapper, Folder $home, string $userId, int $albumId, string $name, array $ids): array {
+		$have = array_map(
+			static fn ($file): int => $file->getFileId(),
+			$mapper->getForAlbumIdAndUserWithFiles($albumId, $userId, []),
+		);
+		$add = array_filter(array_diff($ids, $have), fn (int $id): bool => $this->owns($home, $userId, $id));
+		$remove = array_values(array_diff($have, $ids));
+		$added = [];
+		$removed = [];
+		try {
+			foreach ($add as $id) {
+				try {
+					$mapper->addFile($albumId, $id, $userId);
+				} catch (AlreadyInAlbumException) {
+				}
+				$added[] = $id;
+			}
+			foreach ($remove as $id) {
+				$mapper->removeFile($albumId, $id);
+				$removed[] = $id;
+			}
+		} finally {
+			if ($added !== [] || $removed !== []) {
+				$this->journal("album:$name", $added, $removed);
+			}
+		}
+		return ['added' => count($added), 'removed' => count($removed)];
 	}
 
 	private function tag(string $name): ISystemTag {

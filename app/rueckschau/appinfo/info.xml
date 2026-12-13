@@ -17,6 +17,7 @@
 	</dependencies>
 	<commands>
 		<command>OCA\Rueckschau\Command\Apply</command>
+		<command>OCA\Rueckschau\Command\Albums</command>
 	</commands>
 	<navigations>
 		<navigation>

@@ -4,7 +4,9 @@ Runs only with ``RUECKSCHAU_DEVSTACK=1``, the app enabled, and
 ``RUECKSCHAU_TEST_PASSWORD`` for the admin ``RUECKSCHAU_TEST_USER`` (admin) at
 ``RUECKSCHAU_URL`` (http://localhost). The containers come from the same
 variables as in test_host.py. The tests restore the status file of the app
-and leave no request, no report and no photos file behind. The 403 test needs
+and leave no request, no report and no photos or summary file behind. The
+album test makes albums of the user with the names of the year 1999 and
+deletes them again; the Photos app must be enabled. The 403 test needs
 ``RUECKSCHAU_TEST_NONADMIN`` and ``RUECKSCHAU_TEST_NONADMIN_PASSWORD`` and skips
 without them. The request tests skip while ``rueckschau-request.path``
 is active, because the path unit takes each request at once.
@@ -24,7 +26,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
-from conftest import REPO, www
+from conftest import REPO, psql, www
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUECKSCHAU_DEVSTACK") != "1", reason="needs RUECKSCHAU_DEVSTACK=1"
@@ -60,16 +62,20 @@ def _http(
     csrf: bool = True,
     user: str = USER,
     password: str | None = None,
+    method: str | None = None,
+    headers: dict | None = None,
 ) -> tuple[int, str]:
     password = password or os.environ.get("RUECKSCHAU_TEST_PASSWORD")
     if not password:
         pytest.fail("set RUECKSCHAU_TEST_PASSWORD for the admin of the stack")
     auth = base64.b64encode(f"{user}:{password}".encode()).decode()
-    headers = {"Authorization": f"Basic {auth}"}
+    headers = {"Authorization": f"Basic {auth}", **(headers or {})}
     if csrf:
         headers["OCS-APIRequest"] = "true"
     body = None if data is None else urllib.parse.urlencode(data).encode()
-    request = urllib.request.Request(URL + path, data=body, headers=headers)
+    request = urllib.request.Request(
+        URL + path, data=body, headers=headers, method=method
+    )
     opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(request, timeout=30) as response:
@@ -100,7 +106,7 @@ def idle(enabled):
     _bridge("request")
     www(
         'rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt '
-        '"$1"/photos-199[789].tsv "$1"/photos-999[789].tsv',
+        '"$1"/photos-199[789].tsv "$1"/photos-999[789].tsv "$1"/summary-199[789].json',
         enabled,
         REPORT,
     )
@@ -108,7 +114,10 @@ def idle(enabled):
     temporary = [
         n
         for n in names
-        if n.startswith(("request.", "status.json.")) or ".txt." in n or ".tsv." in n
+        if n.startswith(("request.", "status.json."))
+        or ".txt." in n
+        or ".tsv." in n
+        or ".json." in n
     ]
     assert temporary == []
 
@@ -342,3 +351,120 @@ def test_year_page_is_for_admins_only(idle, tmp_path):
 def test_bridge_refuses_bad_values(idle, args):
     """The bridge writes nothing for a bad target, state, detail, variant or year."""
     assert _bridge(*args).returncode == 2
+
+
+TRIP = "Reise 1999-05-01 bis 1999-05-03 (Testville)"
+SUMMARY = json.dumps(
+    {"trips": [{"start": "1999-05-01", "end": "1999-05-03", "place": "Testville"}]}
+)
+
+
+def _owned_ids():
+    manifest = psql((REPO / "sql" / "export.sql").read_text(), "-v", f"uid={USER}")
+    return sorted(int(line.split("\t")[0]) for line in manifest.splitlines())
+
+
+def _albums():
+    rows = psql(
+        "SELECT a.album_id, a.name, coalesce(string_agg(f.file_id::text, ',' "
+        "ORDER BY f.file_id), '') FROM oc_photos_albums a "
+        "LEFT JOIN oc_photos_albums_files f USING (album_id) "
+        f"WHERE a.user = '{USER}' AND (a.name = 'Rückschau 1999' "
+        "OR a.name LIKE 'Reise 1999-%' OR a.name LIKE 'zz-test%') GROUP BY 1, 2;"
+    )
+    found = {}
+    for row in rows.splitlines():
+        album_id, name, files = row.split("\t")
+        found[name] = (int(album_id), [int(i) for i in files.split(",") if i])
+    return found
+
+
+def _dav_album(method, name, destination=None):
+    base = f"/remote.php/dav/photos/{USER}/albums/"
+    headers = {}
+    if destination:
+        headers["Destination"] = URL + base + urllib.parse.quote(destination)
+    status, _ = _http(base + urllib.parse.quote(name), method=method, headers=headers)
+    assert status in (201, 204), (method, name, status)
+
+
+def _photos_table(rows):
+    return PHOTO_HEADER + "".join(
+        f"{i}\t1\t{trip}\t0\t\t\t1\t{slot}\tx\n" for i, trip, slot in rows
+    )
+
+
+def _seed_albums(tmp_path, rows):
+    _seed_photos(tmp_path, "1999", _photos_table(rows))
+    (tmp_path / "summary.json").write_text(SUMMARY)
+    assert _bridge("summary", "1999", str(tmp_path / "summary.json")).returncode == 0
+
+
+def _journal_albums(bridge_dir):
+    found = www('cat "$1/journal.tsv" 2>/dev/null || true', bridge_dir)
+    return [
+        row.split("\t")[1:] for row in found.stdout.splitlines() if "\talbum:" in row
+    ]
+
+
+def test_albums_follow_the_picks(idle, tmp_path):
+    """The year album and a trip album hold the picks; the app keeps to its own."""
+    ids = _owned_ids()
+    assert len(ids) >= 4, "the stack needs at least 4 indexed photos"
+    a, b, c, d = ids[:4]
+    year = "Rückschau 1999"
+    albums = lambda: {n: f for n, (_, f) in _albums().items()}  # noqa: E731
+    run = lambda: _occ("rueckschau:albums", USER, "1999").strip()  # noqa: E731
+    _seed_albums(tmp_path, [(a, 0, "kept"), (b, 0, "exploit"), (c, -1, "exploit"),
+                            (d, 0, "empty")])  # fmt: skip
+    try:
+        assert run() == "2 albums, 5 added, 0 removed, 0 skipped"
+        assert albums() == {year: [a, b, c], TRIP: [a, b]}
+        before = _journal_albums(idle)
+        assert run() == "2 albums, 0 added, 0 removed, 0 skipped"
+        assert _journal_albums(idle) == before
+        assert sorted(before[-2:]) == sorted(
+            [[f"album:{year}", f"{a},{b},{c}", ""], [f"album:{TRIP}", f"{a},{b}", ""]]
+        )
+
+        _dav_album("MOVE", TRIP, "zz-test-renamed")
+        _seed_albums(tmp_path, [(a, -1, "empty"), (b, 0, "kept"), (c, -1, "exploit"),
+                                (d, 0, "exploit")])  # fmt: skip
+        assert run() == "2 albums, 2 added, 2 removed, 0 skipped"
+        assert albums() == {year: [b, c, d], "zz-test-renamed": [b, d]}
+
+        old_id = _albums()[year][0]
+        _dav_album("DELETE", year)
+        assert run() == "2 albums, 3 added, 0 removed, 0 skipped"
+        assert _albums()[year][0] != old_id
+        assert albums() == {year: [b, c, d], "zz-test-renamed": [b, d]}
+
+        _seed_albums(tmp_path, [(a, -1, "empty"), (b, -1, "kept"), (c, -1, "exploit"),
+                                (d, -1, "empty")])  # fmt: skip
+        assert run() == "2 albums, 0 added, 3 removed, 0 skipped"
+        assert albums() == {year: [b, c], "zz-test-renamed": []}
+
+        _dav_album("DELETE", "zz-test-renamed")
+        _occ("photos:albums:create", USER, TRIP)
+        _seed_albums(tmp_path, [(a, 0, "kept"), (b, 0, "exploit"), (c, -1, "empty"),
+                                (d, -1, "empty")])  # fmt: skip
+        assert run() == "1 albums, 1 added, 1 removed, 1 skipped"
+        assert albums() == {year: [a, b], TRIP: []}
+    finally:
+        for name in _albums():
+            _dav_album("DELETE", name)
+    assert _albums() == {}
+
+
+@pytest.mark.parametrize(
+    ("year", "message"),
+    [("99", "4 digits"), ("1996", "no valid photos and summary")],
+)
+def test_albums_command_rejects_bad_input(idle, year, message):
+    """A bad year or a year without photos and summary files exits 2."""
+    cmd = [PODMAN, "exec", "-u", "www-data", APP, "php", "/var/www/html/occ",
+           "rueckschau:albums", USER, year]  # fmt: skip
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert proc.returncode == 2
+    assert message in proc.stdout + proc.stderr
+    assert _albums() == {}

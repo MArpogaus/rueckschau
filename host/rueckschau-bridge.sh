@@ -25,6 +25,7 @@ instanceid=$(config instanceid)
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
 dir="$data/appdata_$instanceid/rueckschau"
 photos_max=4194304
+summary_max=1048576
 photos_header=$'fileid\tevent\ttrip\tmoment\tmotive\tscene\tscore\tslot\treason'
 target_re='^([0-9]{4}|evaluate)$'
 
@@ -70,5 +71,16 @@ photos)
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/photos-$2.tsv.XXXXXX") &&
 cat >"$tmp" && mv -f "$tmp" "$1/photos-$2.tsv"' sh "$dir" "$year" <"$file"
 	;;
-*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <file>" ;;
+summary)
+	year=${2:-} file=${3:-}
+	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
+	[[ -f $file && -s $file ]] || die "$file is missing or empty"
+	[[ $(wc -c <"$file") -le $summary_max ]] || die "$file is too large"
+	python3 -I -c 'import json, sys
+sys.exit(not isinstance(json.load(sys.stdin).get("trips"), list))' <"$file" ||
+		die "$file is not a summary with a trips list"
+	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/summary-$2.json.XXXXXX") &&
+cat >"$tmp" && mv -f "$tmp" "$1/summary-$2.json"' sh "$dir" "$year" <"$file"
+	;;
+*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <file> | summary <year> <file>" ;;
 esac

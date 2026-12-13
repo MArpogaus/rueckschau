@@ -13,7 +13,7 @@ import os
 import subprocess
 
 import pytest
-from conftest import MANIFEST_COLUMNS, REPO, www
+from conftest import MANIFEST_COLUMNS, PHOTO_COLUMNS, REPO, psql, www
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUECKSCHAU_DEVSTACK") != "1", reason="needs RUECKSCHAU_DEVSTACK=1"
@@ -25,16 +25,6 @@ USER = os.environ.get("RUECKSCHAU_TEST_USER", "admin")
 TAG = "rueckschau-1999"
 
 
-def _psql(sql: str, *args: str) -> str:
-    cmd = [PODMAN, "exec", "-i", "-u", "postgres", "-e",
-           "PGOPTIONS=-c default_transaction_read_only=on", DB, "psql",
-           "-U", "nextcloud", "-d", "nextcloud", "-At", "-F", "\t",
-           "-v", "ON_ERROR_STOP=1", *args]  # fmt: skip
-    return subprocess.run(
-        cmd, input=sql, capture_output=True, text=True, check=True
-    ).stdout
-
-
 def _occ(*args: str) -> str:
     cmd = [PODMAN, "exec", "-u", "www-data", APP, "php", "/var/www/html/occ", *args]
     return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
@@ -42,11 +32,11 @@ def _occ(*args: str) -> str:
 
 def _snapshot() -> tuple[str, str]:
     """Favorites and all tag assignments except the test tag."""
-    favorites = _psql(
+    favorites = psql(
         "SELECT c.uid, o.objid FROM oc_vcategory_to_object o JOIN oc_vcategory c "
         "ON c.id = o.categoryid ORDER BY 1, 2;"
     )
-    tags = _psql(
+    tags = psql(
         "SELECT t.name, t.visibility, t.editable, m.objectid "
         "FROM oc_systemtag_object_mapping m JOIN oc_systemtag t "
         f"ON t.id = m.systemtagid WHERE t.name <> '{TAG}' ORDER BY 1, 2, 3, 4;"
@@ -55,7 +45,7 @@ def _snapshot() -> tuple[str, str]:
 
 
 def _members() -> list[str]:
-    return _psql(
+    return psql(
         "SELECT m.objectid FROM oc_systemtag_object_mapping m JOIN oc_systemtag t "
         f"ON t.id = m.systemtagid WHERE t.name = '{TAG}' AND t.visibility = 1 "
         "AND t.editable = 0 ORDER BY 1;"
@@ -67,7 +57,7 @@ def manifest(tmp_path_factory):
     """Run export.sql for the test user and write the manifest."""
     state = tmp_path_factory.mktemp("host-state")
     (state / "export").mkdir()
-    out = _psql((REPO / "sql" / "export.sql").read_text(), "-v", f"uid={USER}")
+    out = psql((REPO / "sql" / "export.sql").read_text(), "-v", f"uid={USER}")
     (state / "export" / "manifest.tsv").write_text(out)
     return state
 
@@ -117,7 +107,7 @@ def _rolled_back(setup: str, script: str) -> str:
            "nextcloud", "-d", "nextcloud", "-At", "-F", "\t", "-v",
            "ON_ERROR_STOP=1", "-v", f"uid={USER}"]  # fmt: skip
     out = subprocess.run(cmd, input=sql, capture_output=True, text=True, check=True)
-    assert _psql("SELECT count(*) FROM oc_memories_planet WHERE osm_id < 0;") == "0\n"
+    assert psql("SELECT count(*) FROM oc_memories_planet WHERE osm_id < 0;") == "0\n"
     return out.stdout
 
 
@@ -170,7 +160,7 @@ def test_inventory_counts_gps_and_places(manifest):
 
 def test_inventory_runs():
     """inventory.sql runs for the test user."""
-    out = _psql((REPO / "sql" / "inventory.sql").read_text(), "-v", f"uid={USER}")
+    out = psql((REPO / "sql" / "inventory.sql").read_text(), "-v", f"uid={USER}")
     assert "Photos of the user per year" in out
 
 
@@ -189,6 +179,13 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
            "RUECKSCHAU_APP_CONTAINER": APP, "RUECKSCHAU_USER": USER}  # fmt: skip
     apply = [str(REPO / "host" / "rueckschau-apply.sh"), "1999"]
     before = _snapshot()
+    header = "\t".join(PHOTO_COLUMNS)
+    www(
+        'cat >"$1/photos-1999.tsv"',
+        bridge_dir,
+        stdin=f"{header}\n1\t1\t-1\t0\t\t\t1\tempty\tx\n",
+    )
+    www('cat >"$1/summary-1999.json"', bridge_dir, stdin='{"trips": []}')
     try:
         for wanted, expect in [(ids[:3], "3 added, 0 removed, 3"),
                                (ids[:3], "0 added, 0 removed, 3"),
@@ -199,6 +196,7 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
             )
             assert proc.returncode == 0, proc.stderr
             assert expect in proc.stdout
+            assert "0 albums, 0 added, 0 removed, 0 skipped" in proc.stdout
             assert _members() == sorted(wanted)
         assert _snapshot() == before
         rows = [r for r in _journal(bridge_dir) if r[1] == TAG]
@@ -224,7 +222,8 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
         assert proc.returncode == 2
         assert "not in the manifest" in proc.stderr
     finally:
-        tags = _psql(f"SELECT id FROM oc_systemtag WHERE name = '{TAG}';").split()
+        www('rm -f "$1"/photos-1999.tsv "$1"/summary-1999.json', bridge_dir)
+        tags = psql(f"SELECT id FROM oc_systemtag WHERE name = '{TAG}';").split()
         for tag_id in tags:
             _occ("tag:delete", tag_id)
 

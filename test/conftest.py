@@ -8,6 +8,22 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST_COLUMNS = tuple((REPO / "test" / "golden" / "columns.txt").read_text().split())
+PHOTO_COLUMNS = tuple(
+    (REPO / "test" / "golden" / "photo_columns.txt").read_text().split()
+)
+
+
+def psql(sql: str, *args: str) -> str:
+    """Run SQL in a read-only session of the stack's database; return the rows."""
+    podman = os.environ.get("RUECKSCHAU_PODMAN", "podman")
+    db = os.environ.get("RUECKSCHAU_DB_CONTAINER", "nextcloud-db")
+    cmd = [podman, "exec", "-i", "-u", "postgres", "-e",
+           "PGOPTIONS=-c default_transaction_read_only=on", db, "psql",
+           "-U", "nextcloud", "-d", "nextcloud", "-At", "-F", "\t",
+           "-v", "ON_ERROR_STOP=1", *args]  # fmt: skip
+    return subprocess.run(
+        cmd, input=sql, capture_output=True, text=True, check=True
+    ).stdout
 
 
 def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess:

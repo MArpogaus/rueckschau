@@ -188,7 +188,9 @@ skips while any `rueckschau-*` unit of the service user runs.
 
 `rueckschau-run.sh <year>|evaluate` exports the manifest and runs the
 engine. `rueckschau-apply.sh <year>` makes the tag hold exactly the
-suggestions and touches no other tag and no favorite.
+suggestions with one `occ rueckschau:apply` call, and touches no other
+tag and no favorite. The app writes each run to `journal.tsv` in its
+app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status,
 the backtest reports and the trips tables. All 3 run as the service
 user. The bridge reads and writes the app's files inside `nextcloud-app`
@@ -198,21 +200,21 @@ log that they cannot report the status.
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|
 | `RUECKSCHAU_IMAGE` | required | run | Engine image, pinned by digest |
-| `RUECKSCHAU_USER` | required | run | Nextcloud user id |
+| `RUECKSCHAU_USER` | required | run, apply | Nextcloud user id |
 | `RUECKSCHAU_STATE` | `~/data/photosieve` | run, apply | State directory, a 0700 subvolume |
 | `RUECKSCHAU_DATA` | `~/data/data` | run | Nextcloud data directory on the host |
 | `RUECKSCHAU_THREADS` | 3 | run | CPU threads of the engine |
 | `RUECKSCHAU_PODMAN` | `podman` | run, apply, bridge | Container command |
 | `RUECKSCHAU_APP_CONTAINER` | `nextcloud-app` | run, apply, bridge | Nextcloud container |
-| `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run, apply | Database container |
-| `RUECKSCHAU_DB_USER` | `nextcloud` | run, apply | Database user |
-| `RUECKSCHAU_DB_NAME` | `nextcloud` | run, apply | Database name |
+| `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
+| `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
+| `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_USER`, `RUECKSCHAU_MEMORY` and
 `RUECKSCHAU_CPU` from `/etc/rueckschau.env`. It passes only the
-image and the user to the scripts; the other variables keep their
-defaults. A lower `RUECKSCHAU_CPU` slows the 3 engine threads down. For
+image and the user to the run script and the user to the apply
+script; the other variables keep their defaults. A lower `RUECKSCHAU_CPU` slows the 3 engine threads down. For
 the memory limit, see the peak memory in section 6 of the engine's
 [design](https://github.com/MArpogaus/photosieve/blob/dev/docs/design.md).
 

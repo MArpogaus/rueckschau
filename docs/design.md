@@ -64,7 +64,7 @@ Step 2: yearly run, after the backtest passes
    └─ systemd-run --machine=nextcloud@ --user (limits) rueckschau-run.sh <year>
        1 export : rueckschau-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
        2 engine : podman run --network=none … python -m photosieve.run <year>  -> select/<year>.txt
-   └─ rueckschau-apply.sh <year>: diff, occ tag:files:add/delete         -> tag rueckschau-<year>
+   └─ rueckschau-apply.sh <year>: occ rueckschau:apply (one call)   -> tag rueckschau-<year>
   user: Memories -> Tags -> rueckschau-2026 -> favorite the picks
 ```
 
@@ -153,12 +153,16 @@ host tests on the dev stack (`test/test_host.py`) check them.
 1. Year matches `^[0-9]{4}$`.
 2. `select/<year>.txt`: every line matches `^[0-9]+$`, at most 500
    lines, every id in `export/manifest.tsv`; else stop.
-3. Current members of the restricted tag `rueckschau-<year>`
-   (`visibility = 1 AND editable = 0`) through a read-only psql query.
-4. `occ tag:files:delete <id> rueckschau-<year> restricted` for dropped
-   ids, `tag:files:add` for new ids, in a `for` loop (occ's `exec -i`
-   would eat a `while read` stdin). The tag id stays; re-runs touch only
-   changed files. Favorites are never touched.
+3. One call: `occ rueckschau:apply <user> rueckschau-<year>` with the
+   ids on stdin. The tag name must match `^rueckschau-[0-9]{4}$`; the
+   command takes at most 500 digit-only lines, else it exits 2.
+4. `ApplyService` makes the restricted tag (visible, not assignable by
+   users) hold exactly these ids. It creates the tag when it is missing.
+   An id that is not a file of the user at this time counts as "not
+   changed". The tag id stays; re-runs touch only changed files. No
+   other tag and no favorite change.
+5. The service adds one line per run to `journal.tsv` in the app data
+   (time, tag, added ids, removed ids). Use it to undo a run by hand.
 
 ### 2.4 Host script and run unit
 

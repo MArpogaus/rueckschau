@@ -16,6 +16,7 @@ import html
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 import urllib.error
@@ -115,6 +116,8 @@ def idle(enabled):
 @pytest.fixture
 def unwatched():
     """Skip while rueckschau-request.path is active: it takes each request at once."""
+    if shutil.which("systemctl") is None:
+        return
     watching = subprocess.run(
         ["systemctl", "is-active", "--quiet", "rueckschau-request.path"], check=False
     )

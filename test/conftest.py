@@ -54,7 +54,7 @@ def library(tmp_path_factory) -> tuple[Path, dict]:
 def merging_motive() -> dict:
     """Variant motive with tau fixed at 0.95, so the events change the motives."""
     config = variant("motive")
-    config["motives"] = {"tau": 0.95}
+    config["motives"] = {"tau": 0.95, "copy": 1.0}
     return config
 
 
@@ -69,7 +69,7 @@ def true_inputs(years: dict, year: int, books: list[int], config: dict) -> dict:
     def group(label):
         if tau is None:
             return moment
-        return motives.motives(target.fileid, target.emb, label, tau)
+        return motives.motives(target.fileid, target.emb, label, tau, ranker.copy)
 
     return {
         "ranker": ranker, "target": target, "moment": moment, "score": score,

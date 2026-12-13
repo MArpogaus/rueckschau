@@ -13,10 +13,10 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
+use OCP\IUserManager;
 use OCP\SystemTag\ISystemTag;
 use OCP\SystemTag\ISystemTagManager;
 use OCP\SystemTag\ISystemTagObjectMapper;
-use OCP\IUserManager;
 use OCP\SystemTag\TagNotFoundException;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
@@ -94,25 +94,32 @@ class ApplyService {
 			throw new RuntimeException("no valid photos and summary files for $year");
 		}
 		$wanted = ["Rückschau $year" => []];
+		$bad = [];
 		foreach ($rows as $row) {
 			if ($row['slot'] === 'empty') {
 				continue;
 			}
 			$wanted["Rückschau $year"][] = $row['fileid'];
 			$trip = $trips[$row['trip']] ?? null;
-			if ($trip !== null) {
-				$wanted[$this->tripName($trip)][] = $row['fileid'];
+			if ($trip === null) {
+				continue;
 			}
+			$name = $this->tripName($trip);
+			if ($name === null) {
+				$bad[$row['trip']] = true;
+				continue;
+			}
+			$wanted[$name][] = $row['fileid'];
 		}
 		$mapper = $this->container->get(AlbumMapper::class);
-		$stored = json_decode($this->userConfig->getValueString($userId, 'rueckschau', 'albums'), true);
+		$stored = json_decode($this->userConfig->getValueString($userId, 'rueckschau', 'albums', '', true), true);
 		$stored = is_array($stored) ? $stored : [];
 		$names = array_unique([...array_keys($wanted), ...array_filter(
 			array_keys($stored),
 			static fn (string $name): bool => str_starts_with($name, "Reise $year-"),
 		)]);
 		$home = $this->root->getUserFolder($userId);
-		$total = ['albums' => 0, 'added' => 0, 'removed' => 0, 'skipped' => 0];
+		$total = ['albums' => 0, 'added' => 0, 'removed' => 0, 'skipped' => count($bad)];
 		try {
 			foreach ($names as $name) {
 				$ids = array_values(array_unique($wanted[$name] ?? []));
@@ -130,15 +137,19 @@ class ApplyService {
 				$total['removed'] += $done['removed'];
 			}
 		} finally {
-			$this->userConfig->setValueString($userId, 'rueckschau', 'albums', json_encode($stored, JSON_UNESCAPED_UNICODE));
+			$this->userConfig->setValueString($userId, 'rueckschau', 'albums', json_encode($stored, JSON_UNESCAPED_UNICODE), true);
 		}
 		return $total;
 	}
 
-	private function tripName(array $trip): string {
-		$clean = static fn (string $text): string => trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $text));
-		$name = 'Reise ' . $clean($trip['start']) . ' bis ' . $clean($trip['end']);
-		$place = mb_substr($clean($trip['place']), 0, 100);
+	private function tripName(array $trip): ?string {
+		$date = '/^\d{4}-\d{2}-\d{2}$/D';
+		if (!preg_match($date, $trip['start']) || !preg_match($date, $trip['end'])) {
+			return null;
+		}
+		$clean = static fn (string $text): string => trim(preg_replace('/[\x00-\x1f\x7f\/ ]+/u', ' ', $text));
+		$place = trim(mb_substr($clean($trip['place']), 0, 64));
+		$name = 'Reise ' . $trip['start'] . ' bis ' . $trip['end'];
 		return $place === '' ? $name : "$name ($place)";
 	}
 
@@ -160,21 +171,23 @@ class ApplyService {
 	 * @return array{added: int, removed: int}
 	 */
 	private function syncAlbum(AlbumMapper $mapper, Folder $home, string $userId, int $albumId, string $name, array $ids): array {
-		$have = array_map(
+		$files = $mapper->getForAlbumIdAndUserWithFiles($albumId, $userId, []);
+		$have = array_map(static fn ($file): int => $file->getFileId(), $files);
+		$mine = array_map(
 			static fn ($file): int => $file->getFileId(),
-			$mapper->getForAlbumIdAndUserWithFiles($albumId, $userId, []),
+			array_filter($files, static fn ($file): bool => $file->getOwner() === $userId),
 		);
 		$add = array_filter(array_diff($ids, $have), fn (int $id): bool => $this->owns($home, $userId, $id));
-		$remove = array_values(array_diff($have, $ids));
+		$remove = array_values(array_diff($mine, $ids));
 		$added = [];
 		$removed = [];
 		try {
 			foreach ($add as $id) {
 				try {
 					$mapper->addFile($albumId, $id, $userId);
+					$added[] = $id;
 				} catch (AlreadyInAlbumException) {
 				}
-				$added[] = $id;
 			}
 			foreach ($remove as $id) {
 				$mapper->removeFile($albumId, $id);

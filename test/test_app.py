@@ -93,13 +93,6 @@ def enabled(bridge_dir):
 @pytest.fixture
 def idle(enabled):
     """Leave a finished run, no request and no temporary file around the test."""
-    watching = subprocess.run(
-        ["systemctl", "is-active", "--quiet", "rueckschau-request.path"], check=False
-    )
-    if watching.returncode == 0:
-        pytest.skip(
-            "rueckschau-request.path takes the requests; stop it for these tests"
-        )
     _bridge("request")
     assert _bridge("status", "1999", "done").returncode == 0
     yield enabled
@@ -119,6 +112,19 @@ def idle(enabled):
     assert temporary == []
 
 
+@pytest.fixture
+def unwatched():
+    """Skip while rueckschau-request.path is active: it takes each request at once."""
+    watching = subprocess.run(
+        ["systemctl", "is-active", "--quiet", "rueckschau-request.path"], check=False
+    )
+    if watching.returncode == 0:
+        pytest.skip(
+            "rueckschau-request.path takes the requests; stop it for these tests"
+        )
+
+
+@pytest.mark.usefixtures("unwatched")
 def test_request_reaches_the_bridge_once(idle):
     """A run is requested once; the bridge reads it and removes it."""
     assert _run("1999") == 303
@@ -131,6 +137,7 @@ def test_request_reaches_the_bridge_once(idle):
     assert _bridge("request").stdout == "evaluate\n"
 
 
+@pytest.mark.usefixtures("unwatched")
 def test_concurrent_requests_publish_one(idle):
     """Of 2 requests at the same time, exactly one is published whole."""
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
@@ -139,6 +146,7 @@ def test_concurrent_requests_publish_one(idle):
     assert _bridge("request").stdout in {"1999\n", "evaluate\n"}
 
 
+@pytest.mark.usefixtures("unwatched")
 def test_withdraw_removes_the_request(idle):
     """A withdrawn request is gone; withdraw needs the CSRF check too."""
     assert _run("1999") == 303
@@ -148,6 +156,7 @@ def test_withdraw_removes_the_request(idle):
     assert _run("evaluate") == 303
 
 
+@pytest.mark.usefixtures("unwatched")
 @pytest.mark.parametrize("target", ["", "19999", "2024; reboot", "../x"])
 def test_bad_target_is_refused(idle, target):
     """Anything but a year or evaluate is refused and requests nothing."""
@@ -155,6 +164,7 @@ def test_bad_target_is_refused(idle, target):
     assert _bridge("request").returncode == 2
 
 
+@pytest.mark.usefixtures("unwatched")
 def test_unwritable_directory_is_no_busy_run(idle):
     """A bridge directory that the app cannot write gives 500, not 409."""
     www('chmod 0550 "$1"', idle)
@@ -165,12 +175,14 @@ def test_unwritable_directory_is_no_busy_run(idle):
     assert _bridge("request").returncode == 2
 
 
+@pytest.mark.usefixtures("unwatched")
 def test_post_needs_the_csrf_check(idle):
     """A request without the token or the OCS header is refused."""
     assert _run("1999", csrf=False) == 412
     assert _bridge("request").returncode == 2
 
 
+@pytest.mark.usefixtures("unwatched")
 @pytest.mark.parametrize("state", ["running", "ranked"])
 def test_working_run_refuses_until_stale(idle, state):
     """A working run blocks requests; one older than the run limit does not."""

@@ -30,6 +30,23 @@ def test_bad_rows_are_found():
     ]
 
 
+def test_repeated_fileid_is_found():
+    """The check rejects a fileid that appears in two rows."""
+    good = (REPO / "test" / "golden" / "manifest.tsv").read_text().splitlines()[0]
+    fileid = good.split("\t")[0]
+    assert manifest_problems(f"{good}\n{good}") == [f"row 2: repeated fileid {fileid}"]
+
+
+def test_preview_digest_must_match_the_fileid():
+    """The check rejects a preview path whose digest directories are foreign."""
+    good = (REPO / "test" / "golden" / "manifest.tsv").read_text().splitlines()[0]
+    fields = good.split("\t")
+    fields[10] = ("0/" if fields[10][0] != "0" else "1/") + fields[10][2:]
+    assert manifest_problems("\t".join(fields)) == [
+        "row 1: preview does not match the fileid"
+    ]
+
+
 def test_export_sql_aliases_equal_the_manifest_column_list():
     """The top-level aliases of sql/export.sql are the manifest columns, in order."""
     sql = (REPO / "sql" / "export.sql").read_text()

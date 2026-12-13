@@ -1,5 +1,6 @@
 """Shared helpers: the stack's app status and the manifest format of the golden file."""
 
+import hashlib
 import os
 import re
 import subprocess
@@ -8,10 +9,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-MANIFEST_COLUMNS = (
-    "fileid", "etag", "year", "datetaken", "epoch", "w", "h", "lat", "lon",
-    "favorite", "preview", "faces", "face_max_area", "place",
-)  # fmt: skip
+MANIFEST_COLUMNS = tuple((REPO / "test" / "golden" / "columns.txt").read_text().split())
 FORMATS = {
     "fileid": r"[0-9]+",
     "etag": r"[0-9a-f]{32}",
@@ -30,19 +28,34 @@ FORMATS = {
 }
 
 
+def _preview_ok(fileid: str, preview: str) -> bool:
+    digest = hashlib.md5(fileid.encode()).hexdigest()[:7]
+    return f"/{fileid}/" in preview and preview[:13:2] == digest
+
+
+def _row_problems(number: int, fields: list[str]) -> list[str]:
+    if len(fields) != len(MANIFEST_COLUMNS):
+        return [f"row {number}: {len(fields)} fields"]
+    problems = [
+        f"row {number}: bad {name} {value!r}"
+        for name, value in zip(MANIFEST_COLUMNS, fields, strict=True)
+        if not re.fullmatch(FORMATS[name], value)
+    ]
+    if not _preview_ok(fields[0], fields[10]):
+        problems.append(f"row {number}: preview does not match the fileid")
+    return problems
+
+
 def manifest_problems(text: str) -> list[str]:
     """Return one message per row or field of a manifest that breaks the format."""
     problems = []
+    seen = set()
     for number, line in enumerate(text.splitlines(), 1):
         fields = line.split("\t")
-        if len(fields) != len(MANIFEST_COLUMNS):
-            problems.append(f"row {number}: {len(fields)} fields")
-            continue
-        for name, value in zip(MANIFEST_COLUMNS, fields, strict=True):
-            if not re.fullmatch(FORMATS[name], value):
-                problems.append(f"row {number}: bad {name} {value!r}")
-        if f"/{fields[0]}/" not in fields[10]:
-            problems.append(f"row {number}: preview does not match the fileid")
+        problems += _row_problems(number, fields)
+        if fields[0] in seen:
+            problems.append(f"row {number}: repeated fileid {fields[0]}")
+        seen.add(fields[0])
     return problems
 
 

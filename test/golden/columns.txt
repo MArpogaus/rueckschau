@@ -1,0 +1,14 @@
+fileid
+etag
+year
+datetaken
+epoch
+w
+h
+lat
+lon
+favorite
+preview
+faces
+face_max_area
+place

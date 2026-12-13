@@ -6,13 +6,13 @@ namespace OCA\Rueckschau\Service;
 
 use OCA\Photos\Album\AlbumMapper;
 use OCA\Photos\Exception\AlreadyInAlbumException;
+use OCA\Files_Trashbin\Trashbin;
 use OCP\App\IAppManager;
 use OCP\Config\IUserConfig;
 use OCP\IAppConfig;
 use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\File;
 use OCP\Files\Folder;
-use OCP\Files\IHomeStorage;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\ITagManager;
@@ -190,11 +190,10 @@ class ApplyService {
 				!is_array($favorites) => 'the favorites cannot be read',
 				$member['fileid'] === $keeper['fileid'] => 'is the keeper',
 				$node === null => 'not a file of the user',
-				!$node->getStorage()->instanceOfStorage(IHomeStorage::class) => 'not in the home storage of the user',
 				in_array($member['fileid'], $favorites, true) => 'favorite',
 				$this->isProtected($home->getRelativePath($node->getPath()) ?? '', $folders) => 'protected folder',
 				$keeperGone => 'the keeper is gone',
-				$keeper['w'] * $keeper['h'] < $member['w'] * $member['h'] => 'the keeper has fewer pixels',
+				$member['w'] * $member['h'] >= $keeper['w'] * $keeper['h'] => 'the member has no fewer pixels than the keeper',
 				default => null,
 			};
 		}
@@ -203,7 +202,7 @@ class ApplyService {
 
 	/**
 	 * Move the checked members of one group of the year to the trash of the user.
-	 * Never deletes for good: nothing happens unless the trash app is enabled.
+	 * Never deletes for good: a member stays when the trash move fails.
 	 *
 	 * @param int[] $ids
 	 * @return array{trashed: int[], refused: array<int, string>}
@@ -224,8 +223,11 @@ class ApplyService {
 				} elseif ($verdicts[$id] !== null) {
 					$refused[$id] = $verdicts[$id];
 				} else {
-					$this->file($home, $userId, $id)->delete();
-					$trashed[] = $id;
+					if ($this->moveToTrash($home, $userId, $id)) {
+						$trashed[] = $id;
+					} else {
+						$refused[$id] = 'the trash did not take the file';
+					}
 				}
 			}
 		} finally {
@@ -282,6 +284,21 @@ class ApplyService {
 			}
 		}
 		return false;
+	}
+
+	private function moveToTrash(Folder $home, string $userId, int $id): bool {
+		$node = $this->file($home, $userId, $id);
+		$path = $node === null ? null : $home->getRelativePath($node->getPath());
+		if ($path === null || !class_exists(Trashbin::class)) {
+			return false;
+		}
+		try {
+			$moved = Trashbin::move2trash($path);
+		} catch (\Throwable $e) {
+			$this->logger->warning('rueckschau: the trash move failed: ' . $e->getMessage());
+			return false;
+		}
+		return $moved && $this->file($home, $userId, $id) === null;
 	}
 
 	private function file(Folder $home, string $userId, int $id): ?File {

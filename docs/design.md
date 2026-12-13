@@ -286,23 +286,22 @@ group per user and year in the lazy user value `skipped-<year>`.
 when the user clicks:
 
 - The id is a member of the group in the copies file, and not the keeper.
-- The file exists in the files of the user, the user owns it, and it is
-  in the home storage of the user.
+- The file exists in the files of the user, and the user owns it.
 - The file is not a favorite of the user.
 - The file is not in a protected folder. The admin setting
   `protected_folders` holds them: an app value, a JSON list of path
   prefixes relative to the files of the user, empty by default. The
   comparison ignores case.
-- The keeper file exists, and it has at least the pixels of the member
+- The keeper file exists, and the member has fewer pixels than the keeper
   (width and height from the copies file).
 - The trash app is on for the user. If it is off, the service refuses
   every id and deletes nothing.
 
-A file that passes goes through `Node::delete()` in the folder of the
-user. With the trash app on, Nextcloud moves it to the trash of the
-user, and the user can restore it. The app never deletes for good. If
-the trash app cannot take a file, for example when the trash is full,
-Nextcloud itself deletes the file. The trash retention of the host
+A file that passes goes through `Trashbin::move2trash()` of the trash
+app. The call reports failure. The service counts the file as trashed only
+when the call returns true and the file is gone from the files of the user.
+Otherwise the file stays and the service refuses the id. The user can restore a
+trashed file. The app never deletes for good. The trash retention of the host
 (`trashbin_retention_obligation`) also removes trashed files after its
 time. Each call adds one line to `journal.tsv`: time,
 `trash:<year>:<group>`, the trashed ids and the refused ids.

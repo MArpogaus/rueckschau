@@ -64,7 +64,11 @@ def _trash():
     found = {}
     for item in ET.fromstring(body):
         href = item.findtext("{DAV:}href")
-        where = item.findtext(".//{http://nextcloud.org/ns}trashbin-original-location")
+        where = (
+            item.findtext(".//{http://nextcloud.org/ns}trashbin-original-location")
+            or ""
+        )
+        where = where.lstrip("/")
         if where and where.startswith(FOLDER):
             found[where] = href
     return found
@@ -113,6 +117,7 @@ def _cleanup(enabled):
     www('rm -f "$1/copies-1999.tsv"', enabled)
     _occ("config:app:delete", "rueckschau", "protected_folders")
     _occ("user:setting", USER, "rueckschau", "skipped-1999", "--delete")
+    _occ("user:setting", USER, "files_trashbin", "trashbin_size", "--delete")
 
 
 @pytest.fixture
@@ -186,12 +191,30 @@ def test_protected_folder_member_is_refused(tree):
     assert _http("/apps/rueckschau/protected", {"folders": "/a/../b"})[0] == 400
 
 
-def test_member_with_more_pixels_than_the_keeper_is_refused(tree, tmp_path):
-    """The keeper must have at least the pixels of the member."""
-    _seed(tmp_path, _rows(list(tree.values()), "1600\t1200"))
-    assert "the keeper has fewer pixels" in _http(PAGE)[1]
+@pytest.mark.parametrize("size", ["1600\t1200", "800\t600"])
+def test_member_without_fewer_pixels_than_the_keeper_is_refused(tree, tmp_path, size):
+    """A member with more or equal pixels is shown as refused and stays."""
+    _seed(tmp_path, _rows(list(tree.values()), size))
+    assert "the member has no fewer pixels than the keeper" in _http(PAGE)[1]
     _post(tree["keep.jpg"], "trash", [tree["a.jpg"]])
     assert _exists("a.jpg")
+    assert _trash() == {}
+
+
+def test_a_failed_trash_move_leaves_the_file(tree, bridge_dir):
+    """A trash that takes no file leaves it in place and the id is refused."""
+    _occ("user:setting", USER, "files_trashbin", "trashbin_size", "1")
+    try:
+        _post(tree["keep.jpg"], "trash", [tree["a.jpg"]])
+    finally:
+        _occ("user:setting", USER, "files_trashbin", "trashbin_size", "--delete")
+    assert _exists("a.jpg")
+    assert _trash() == {}
+    assert _journal(bridge_dir)[-1] == [
+        f"trash:1999:{tree['keep.jpg']}",
+        "",
+        str(tree["a.jpg"]),
+    ]
 
 
 def test_the_keeper_and_foreign_ids_are_refused(tree):

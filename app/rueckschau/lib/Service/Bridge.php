@@ -90,7 +90,7 @@ class Bridge {
 	 *   null when the year has no valid file
 	 */
 	public function photos(string $year): ?array {
-		if (!preg_match('/^[0-9]{4}$/', $year)) {
+		if (!preg_match('/^[0-9]{4}$/D', $year)) {
 			return null;
 		}
 		$path = $this->dir() . '/photos-' . $year . '.tsv';

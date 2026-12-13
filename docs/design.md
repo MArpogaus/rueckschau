@@ -94,7 +94,7 @@ bump per NC major. The engine came first; the app builds on it as 0.2.0.
   token (AppFramework defaults). "Withdraw the request" removes a
   waiting request.
 - The year page is a navigation entry for admins. It has 2 routes: `/`
-  shows the newest year that has a file, `/year/{year}` shows one year.
+  shows the newest year whose file is valid, `/year/{year}` shows one year.
   The routes have no `NoAdminRequired`, so a user outside the admin
   group gets 403. A year run copies `select/<year>.photos.tsv` through
   `rueckschau-bridge.sh photos` to `photos-<year>.tsv`. The bridge

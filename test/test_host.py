@@ -149,7 +149,9 @@ def test_inventory_counts_gps_and_places(manifest):
     rows = _rows(manifest / "export" / "manifest.tsv")
     year = {int(r["fileid"]): int(r["year"]) for r in rows}
     town, country = list(year)[:2]
+    ids = ",".join(map(str, year))
     setup = _places(town, country) + (
+        f"UPDATE oc_memories SET lat = NULL, lon = NULL WHERE fileid IN ({ids});"
         f"UPDATE oc_memories SET lat = 41.15, lon = -8.61 WHERE fileid = {town};"
     )
     inventory = [

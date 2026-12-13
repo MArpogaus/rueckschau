@@ -224,7 +224,7 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
         )
         assert proc.returncode == 0, proc.stderr
         assert "0 added, 0 removed, 1 not changed, 4 suggestions" in proc.stdout
-        assert "1 albums, 0 added, 0 removed, 1 skipped" in proc.stdout
+        assert "albums 1, 0 added, 0 removed, 1 skipped" in proc.stdout
         assert _members() == sorted(ids[1:4])
         (manifest / "select" / "1999.txt").write_text("999999998\n")
         seed(["999999998"])

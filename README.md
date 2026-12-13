@@ -20,6 +20,8 @@ photos. This repository connects it to a Nextcloud server.
 - `app/rueckschau` is the Nextcloud app. It shows the last run, its trips
   and the backtest in the administration settings and requests a run.
   Its page for admins lists the photos of a year with slot and reason.
+  A second page shows the strict copies of a year, one group at a time.
+  It moves the checked photos to the trash of the user.
 - `test/golden/columns.txt` lists the manifest columns, a copy of the
   engine's file. The export must keep them.
 

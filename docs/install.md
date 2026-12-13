@@ -141,6 +141,29 @@ describes:
 run0 systemctl enable --now rueckschau-request.path
 ```
 
+## Copies review
+
+The page `Copies` of a year lists groups of strict copies, one group at
+a time. The checked members go to the trash of the user, and the user can
+restore them. The trash app must be on for the user. If it is off, the
+page offers nothing.
+
+Set the protected folders in the administration settings of the app,
+one folder per line, relative to the files of the user, for example
+`/Documents`. The page never offers a file in these folders or below
+them. The list is empty by default. Set it before the first review.
+
+Nextcloud removes files from the trash after the retention time. Check
+the setting of the host before you trust the trash:
+
+```sh
+ncu podman exec -u www-data nextcloud-app php occ config:system:get trashbin_retention_obligation
+```
+
+No output means that the default `auto` is in force: Nextcloud removes
+files when the trash needs space, or after 30 days. Set a longer time,
+for example `30, 365`, if you want to review the trash later.
+
 ## Update
 
 In a new shell, run the first block of "Before you start" again.
@@ -196,8 +219,8 @@ the same ids. The
 user must have the Photos app enabled. The app writes each run to
 `journal.tsv` in its app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status,
-the backtest reports, the trips tables, the photos tables and the
-summaries. All 3 run as the service user. The bridge reads and writes
+the backtest reports, the trips tables, the photos tables, the
+summaries and the copies tables. All 3 run as the service user. The bridge reads and writes
 the app's files inside `nextcloud-app` as `www-data`. Without the
 bridge, the run script works and the apply script sets the tag. The
 albums step then stops, because it needs the photos table and the

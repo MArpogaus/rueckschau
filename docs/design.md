@@ -266,6 +266,47 @@ README lists the new variables: `nextcloud_service_rueckschau_image`,
 the role asserts that their keys equal the containers. A log alert rule
 reports a failed `rueckschau@` unit.
 
+### 2.5 Copies review
+
+The run script copies `select/<year>.copies.tsv` of the engine through
+the bridge verb `copies <year> <file>`. The verb checks the header
+against `test/golden/copies_columns.txt` and accepts at most 4 MiB. It
+replaces `copies-<year>.tsv` in one step. The run script logs a failure
+and the run goes on. The engine lists only members that reach
+`copies.cos` to the keeper.
+
+The page `/copies/<year>` needs an admin. It shows the number of groups
+and the number of photos that can go to the trash. Then it shows the
+first group that the user did not skip: the keeper and its members with
+size and `cos`. The members start checked. "Move to trash" and "Skip
+group" are POST requests with the CSRF token. The app stores a skipped
+group per user and year in the lazy user value `skipped-<year>`.
+
+`ApplyService::trashCopies` is the write path. It checks each id again
+when the user clicks:
+
+- The id is a member of the group in the copies file, and not the keeper.
+- The file exists in the files of the user, the user owns it, and it is
+  in the home storage of the user.
+- The file is not a favorite of the user.
+- The file is not in a protected folder. The admin setting
+  `protected_folders` holds them: an app value, a JSON list of path
+  prefixes relative to the files of the user, empty by default. The
+  comparison ignores case.
+- The keeper file exists, and it has at least the pixels of the member
+  (width and height from the copies file).
+- The trash app is on for the user. If it is off, the service refuses
+  every id and deletes nothing.
+
+A file that passes goes through `Node::delete()` in the folder of the
+user. With the trash app on, Nextcloud moves it to the trash of the
+user, and the user can restore it. The app never deletes for good. If
+the trash app cannot take a file, for example when the trash is full,
+Nextcloud itself deletes the file. The trash retention of the host
+(`trashbin_retention_obligation`) also removes trashed files after its
+time. Each call adds one line to `journal.tsv`: time,
+`trash:<year>:<group>`, the trashed ids and the refused ids.
+
 ## 3. Usability
 
 - Step 1: the agent hands over exact commands. They are `root-gate on
@@ -292,6 +333,11 @@ reports a failed `rueckschau@` unit.
   picks. A second run changes nothing. The app still updates a renamed
   album and makes a deleted album again. It skips an album of the user
   with the same name.
+- Copies review on the dev stack (`test/test_copies.py`): the tests
+  upload files. A trashed member is in the trash and restores. A
+  favorite, a member in a protected folder, a larger member and the
+  keeper stay. A POST without the CSRF header gets refused. "Skip group"
+  hides the group. Nothing goes while the trash app is off.
 - `export.sql` against the dev stack, per NC major.
 - The alias test checks that the aliases of `sql/export.sql` equal
   `test/golden/columns.txt`, the copy of the engine file.
@@ -316,6 +362,8 @@ reports a failed `rueckschau@` unit.
   `www-data` in the container, root checks it by regex and starts only
   `rueckschau@<year|evaluate>`. Status details pass a
   character allowlist. The route needs an admin and the CSRF token.
+- Trash: a file goes only after the checks of 2.5. It goes to the trash
+  of its owner. An admin must click, with the CSRF token.
 - Tags: visible to everyone who can see the file; one activity stream
   entry per assignment and user with access, no mail by default.
 - Host data stays in the 0700 subvolume, out of backups.

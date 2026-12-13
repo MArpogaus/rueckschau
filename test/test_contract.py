@@ -47,6 +47,14 @@ def test_preview_digest_must_match_the_fileid():
     ]
 
 
+def test_empty_preview_is_valid():
+    """A photo without a preview has an empty preview field and passes the check."""
+    good = (REPO / "test" / "golden" / "manifest.tsv").read_text().splitlines()[0]
+    fields = good.split("\t")
+    fields[10] = ""
+    assert manifest_problems("\t".join(fields)) == []
+
+
 def test_export_sql_aliases_equal_the_manifest_column_list():
     """The top-level aliases of sql/export.sql are the manifest columns, in order."""
     sql = (REPO / "sql" / "export.sql").read_text()

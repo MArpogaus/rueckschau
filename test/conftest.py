@@ -21,7 +21,7 @@ FORMATS = {
     "lat": r"(-?[0-9]+\.[0-9]+)?",
     "lon": r"(-?[0-9]+\.[0-9]+)?",
     "favorite": r"[tf]",
-    "preview": r"([0-9a-f]/){7}[0-9]+/[0-9]+-[0-9]+\.(jpg|png|webp)",
+    "preview": r"(([0-9a-f]/){7}[0-9]+/[0-9]+-[0-9]+\.(jpg|png|webp))?",
     "faces": r"[0-9]+",
     "face_max_area": r"[0-9.]+",
     "place": r"[^\t]*",
@@ -41,7 +41,7 @@ def _row_problems(number: int, fields: list[str]) -> list[str]:
         for name, value in zip(MANIFEST_COLUMNS, fields, strict=True)
         if not re.fullmatch(FORMATS[name], value)
     ]
-    if not _preview_ok(fields[0], fields[10]):
+    if fields[10] and not _preview_ok(fields[0], fields[10]):
         problems.append(f"row {number}: preview does not match the fileid")
     return problems
 

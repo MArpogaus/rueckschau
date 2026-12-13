@@ -65,6 +65,7 @@ Step 2: yearly run, after the backtest passes
        1 export : rueckschau-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
        2 engine : podman run --network=none … python -m photosieve.run <year>  -> select/<year>.txt
    └─ rueckschau-apply.sh <year>: occ rueckschau:apply (one call)   -> tag rueckschau-<year>
+                                  occ rueckschau:albums (one call)  -> albums of the picks
   user: Memories -> Tags -> rueckschau-2026 -> favorite the picks
 ```
 
@@ -76,7 +77,7 @@ App (0.2.0): Administration settings -> Rückschau -> Suggest photos
    └─ rueckschau-request.path (root) -> .service:
        rueckschau-bridge.sh request (www-data in nextcloud-app), regex, no active run
        -> systemctl start --no-block rueckschau@<target>.service
-  run and apply scripts -> rueckschau-bridge.sh status|report -> status.json, report-<variant>.txt
+  run and apply scripts -> rueckschau-bridge.sh status|report|trips|photos|summary -> status.json, report-<variant>.txt, ...
 ```
 
 ### 2.1 The app and its bridge
@@ -178,6 +179,33 @@ host tests on the dev stack (`test/test_host.py`) check them.
 5. The service adds one line per run to `journal.tsv` in the app data
    (time, tag, added ids, removed ids), also when a run stops part way.
    Use it to undo a run by hand.
+6. Then the script calls `occ rueckschau:albums <user> <year>` once (see
+   "Albums"). A failure of this step leaves the tag as it is, but the
+   status is `failed`. The status is `done` only when both steps succeed.
+
+#### Albums
+
+After the tag, the app makes albums in the Photos app: `Rückschau
+<year>` holds the picks of the year, the rows of `photos-<year>.tsv`
+with a slot other than `empty`. One album `Reise <start> bis <end>`
+(with ` (<place>)` when the trip has a place) holds the picks of each
+trip that has picks. The run script sends `select/<year>.json` to the
+bridge as `summary-<year>.json`; its `trips` list gives start, end and
+place of the trip numbers in the photos table.
+
+The app uses the album classes of the Photos app in the same process.
+It stops with a message when the user has not enabled the Photos app.
+It stores the id of each album that it made in the user value `albums`
+of the app. It changes only albums with a stored id. If the user renames
+such an album, the app finds it by its id and still updates it. If the
+user deletes it, the app makes it again. If an album with the same name
+exists and has no stored id, the app leaves it alone and logs a warning.
+It counts this album as "skipped".
+The app checks the owner of each new file as `setTag` does.
+A trip album of the year that has no picks any more loses its files and
+stays. The app never deletes an album and never changes a file. Each
+change of an album adds a line to `journal.tsv` (time, `album:<name>`,
+added ids, removed ids).
 
 ### 2.4 Host script and run unit
 
@@ -243,6 +271,10 @@ reports a failed `rueckschau@` unit.
 
 - Apply script on the dev stack: favorites unchanged; only
   `rueckschau-<year>` changes; a second run changes nothing.
+- Albums on the dev stack: the year album and the trip album hold the
+  picks. A second run changes nothing. The app still updates a renamed
+  album and makes a deleted album again. It skips an album of the user
+  with the same name.
 - `export.sql` against the dev stack, per NC major.
 - The alias test checks that the aliases of `sql/export.sql` equal
   `test/golden/columns.txt`, the copy of the engine file.
@@ -261,7 +293,8 @@ reports a failed `rueckschau@` unit.
 ## 6. Security
 
 - DB: read-only session, uid quoted by psql.
-- Apply: validated ids; only `rueckschau-<year>` changes.
+- Apply: validated ids; only `rueckschau-<year>` and the albums with a
+  stored id change.
 - App bridge: the app writes only the target. The host reads it as
   `www-data` in the container, root checks it by regex and starts only
   `rueckschau@<year|evaluate>`. Status details pass a

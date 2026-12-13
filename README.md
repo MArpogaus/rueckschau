@@ -13,7 +13,9 @@ photos. This repository connects it to a Nextcloud server.
   previews per year.
 - `host/rueckschau-run.sh` exports the manifest and runs the engine image.
   `host/rueckschau-apply.sh` sets the restricted tag `rueckschau-<year>`
-  in one `occ` call, journals the change and touches nothing else. `host/rueckschau-bridge.sh` and the
+  in one `occ` call, journals the change and touches nothing else. It
+  also makes the Photos albums of the picks, one for the year and one
+  per trip. `host/rueckschau-bridge.sh` and the
   systemd units connect the app to the host.
 - `app/rueckschau` is the Nextcloud app. It shows the last run, its trips
   and the backtest in the administration settings and requests a run.

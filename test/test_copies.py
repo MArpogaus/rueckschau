@@ -324,6 +324,22 @@ def test_nothing_goes_without_the_trash_app(tree):
     assert _trash() == {}
 
 
+def test_copies_page_is_for_admins_only(tree):
+    """A user outside the admin group gets 403 on the page and on the POST."""
+    user = os.environ.get("RUECKSCHAU_TEST_NONADMIN")
+    password = os.environ.get("RUECKSCHAU_TEST_NONADMIN_PASSWORD")
+    if not (user and password):
+        pytest.skip(
+            "set RUECKSCHAU_TEST_NONADMIN and RUECKSCHAU_TEST_NONADMIN_PASSWORD"
+        )
+    assert _http(PAGE, user=user, password=password)[0] == 403
+    data = {"action": "trash", "ids[]": [str(tree["a.jpg"])]}
+    group = tree["keep.jpg"]
+    status = _http(f"{PAGE}/{group}", data, user=user, password=password)[0]
+    assert status == 403
+    assert _exists("a.jpg")
+
+
 def test_year_without_a_copies_file_is_not_found(bridge_dir):
     """A year with no copies file gives 404."""
     assert _http("/apps/rueckschau/copies/1997")[0] == 404

@@ -243,16 +243,24 @@ def _seed_photos(tmp_path, year="1999", text=PHOTO_HEADER + PHOTO_ROWS):
     assert _bridge("photos", year, str(tmp_path / "photos.tsv")).returncode == 0
 
 
+def _previews(page):
+    return [
+        urllib.parse.parse_qs(urllib.parse.urlparse(html.unescape(u)).query)
+        for u in re.findall(r'src="([^"]*/core/preview\?[^"]*)"', page)
+    ]
+
+
+def _ids(page):
+    return [q["fileId"][0] for q in _previews(page)]
+
+
 def test_year_page_shows_the_photos(idle, tmp_path):
     """The year page lists a thumbnail, slot, score and escaped reason per photo."""
     _seed_photos(tmp_path)
     _seed_photos(tmp_path, "1998")
     code, page = _http("/apps/rueckschau/year/1999")
     assert code == 200
-    previews = [
-        urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
-        for u in re.findall(r'src="([^"]*/core/preview\?[^"]*)"', html.unescape(page))
-    ]
+    previews = _previews(page)
     ids = [q["fileId"][0] for q in previews]
     assert ids == ["12", "11", "13"]
     assert all(
@@ -271,8 +279,8 @@ def test_index_shows_the_newest_valid_year(idle, tmp_path):
     _seed_photos(tmp_path, "9998")
     www('printf "fileid\\tslot\\n1\\tkept\\n" >"$1/photos-9999.tsv"', idle)
     page = _http("/apps/rueckschau/")[1]
-    assert "fileId=11&" in page
-    assert "fileId=21&" not in page
+    assert "11" in _ids(page)
+    assert "21" not in _ids(page)
 
 
 def test_pages_open_without_the_csrf_header(idle, tmp_path):
@@ -287,11 +295,11 @@ def test_slot_filter_keeps_one_slot(idle, tmp_path):
     _seed_photos(tmp_path)
     code, page = _http("/apps/rueckschau/year/1999?slot=exploit")
     assert code == 200
-    assert "fileId=12&" in page
-    assert "fileId=11&" not in page
-    assert "fileId=13&" not in page
+    assert "12" in _ids(page)
+    assert "11" not in _ids(page)
+    assert "13" not in _ids(page)
     assert "kept: 1" in page
-    assert "fileId=" not in _http("/apps/rueckschau/year/1999?slot=nothing")[1]
+    assert _ids(_http("/apps/rueckschau/year/1999?slot=nothing")[1]) == []
 
 
 @pytest.mark.parametrize("year", ["1997", "abc", "19999"])

@@ -10,8 +10,22 @@ summary of the image workflow run in the repository
 [nextcloud-photobook](https://github.com/MArpogaus/nextcloud-photobook),
 under Actions. Always pin the image by digest.
 
+Open the root gate first. It closes after the timer.
+
 ```sh
-SRC=<path of a checkout of this repository on the host>
+root-gate on --timer 1h
+```
+
+Check out this repository on the host:
+
+```sh
+SRC=$HOME/rueckschau
+git clone https://github.com/MArpogaus/rueckschau "$SRC"
+```
+
+Set the variables:
+
+```sh
 NCHOME=/var/services/nextcloud
 IMAGE=ghcr.io/marpogaus/nextcloud-photobook@sha256:<digest>
 NC_USER=<your Nextcloud user id>
@@ -26,6 +40,18 @@ snapshots and backups. The engine writes its manifest and results there.
 ```sh
 run0 -u nextcloud btrfs subvolume create "$NCHOME/data/photobook"
 run0 -u nextcloud chmod 0700 "$NCHOME/data/photobook"
+```
+
+## Parameters
+
+The engine reads `params.yaml` from the state directory. The engine
+repository owns it: copy the template out of the image and edit it as
+described in the section "Parameters" of its
+[operations](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/operations.md).
+
+```sh
+ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
+  > ~/data/photobook/params.yaml' sh "$IMAGE"
 ```
 
 ## Host scripts

@@ -185,7 +185,7 @@ environment file (image, uid, limits). Root unit
 `success`), and reports `failed` to the app on failure. The run
 script holds a `flock` on the state directory, so a manual step 1 run
 and a unit run cannot overlap. The script gives each container a name
-(`rueckschau-export-<pid>`, `rueckschau-<target>-<pid>`) and starts it in the
+(`rueckschau-<target>-<pid>`) and starts it in the
 background. When the unit stops, the script gets TERM and runs
 `podman stop -t 30` on the container. While the stop fails, for example
 before the container exists, it tries again every second. It exits with 143

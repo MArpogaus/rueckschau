@@ -1,28 +1,30 @@
 # Install
 
 The steps put the app, the host scripts and the units on a Nextcloud
-host. The engine image and the one-time state setup are in the engine
-repository, `docs/operations.md`. Run the commands on the host as `core`.
+host. This is the one install guide of the Nextcloud side. Run the
+commands on the host as `core`. They assume the service user `nextcloud`.
 Test each command on the test VM first.
 
 ```sh
 SRC=<path of a checkout of this repository on the host>
-IMAGE=ghcr.io/marpogaus/nextcloud-photobook@sha256:<digest>
+NCHOME=/var/services/nextcloud
 ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
 ```
 
 ## Host scripts
 
-Copy the scripts and the export query into `~/bin` of the service user.
+Create `bin` in the home of the service user, then copy the scripts and
+the export query into it.
 The run script reads `photobook-export.sql` from the folder of the
 script. Each copy replaces its file in one step, so a running script
 keeps its old copy.
 
 ```sh
+run0 -u nextcloud mkdir -p "$NCHOME/bin"
 for f in photobook-run.sh photobook-apply.sh photobook-bridge.sh; do
-  run0 install -o nextcloud -m 0755 "$SRC/host/$f" "/var/services/nextcloud/bin/$f.new" &&
-  run0 mv -f "/var/services/nextcloud/bin/$f.new" "/var/services/nextcloud/bin/$f"; done
-run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" /var/services/nextcloud/bin/photobook-export.sql
+  run0 install -o nextcloud -m 0755 "$SRC/host/$f" "$NCHOME/bin/$f.new" &&
+  run0 mv -f "$NCHOME/bin/$f.new" "$NCHOME/bin/$f"; done
+run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" "$NCHOME/bin/photobook-export.sql"
 ```
 
 ## Inventory

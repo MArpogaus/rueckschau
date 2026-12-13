@@ -19,7 +19,6 @@ The tests are in `test/` and use [pytest](https://docs.pytest.org):
 
 ```
 uv run --no-sync pytest
-uv run --no-sync pytest -m "not slow"
 ```
 
 The host script tests use stand-ins for podman and the bridge. The
@@ -27,7 +26,7 @@ tests of the app and of `export.sql` need a Nextcloud stack with the app
 enabled and run with `PHOTOBOOK_DEVSTACK=1`; the docstrings of
 `test/test_host.py` and `test/test_app.py` list their variables. CI runs
 the tests on Python 3.12, 3.13 and 3.14 and runs `php -l` on the app.
-`test/golden/manifest.tsv` is a copy of the engine's fixture. Copy it
+`test/golden/manifest.tsv` and `columns.txt` are copies of the engine's fixture. Copy them
 again when the engine changes the manifest format.
 
 ## Code conventions

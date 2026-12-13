@@ -38,10 +38,12 @@ status() {
 }
 trap 'rm -f "$state/export/manifest.tsv.tmp"; status failed' EXIT
 cname=
+job=
 stop_all() {
-	if [[ -n $cname ]]; then
-		"$podman" stop -t 30 "$cname" >/dev/null 2>&1 || true
-	fi
+	while [[ -n $cname ]] && kill -0 "$job" 2>/dev/null; do
+		"$podman" stop -t 30 "$cname" >/dev/null 2>&1 || sleep 1
+	done
+	kill "$job" 2>/dev/null || true
 	wait || true
 	exit 143
 }
@@ -64,7 +66,8 @@ cname=photobook-export-$$
 		-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
 		psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
 		-v uid="$user" >"$state/export/manifest.tsv.tmp" &
-wait $!
+job=$!
+wait $job
 cname=
 mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
 echo "photobook: $(wc -l <"$state/export/manifest.tsv") photos exported"
@@ -80,7 +83,8 @@ cname=photobook-$target-$$
 	-v "$previews:/previews:ro" \
 	-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
 	"$image" "$target" &
-wait $!
+job=$!
+wait $job
 cname=
 no_links
 

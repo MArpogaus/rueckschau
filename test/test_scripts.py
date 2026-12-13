@@ -14,12 +14,25 @@ from conftest import REPO
 
 PODMAN = """#!/bin/bash
 echo "$*" >>"$CALLS"
-if [[ $1 == stop ]]; then kill "$(cat "$CALLS.pid")"; exit 0; fi
+if [[ $1 == stop ]]; then
+	[[ -f $CALLS.pid ]] || exit 1
+	[[ -f $CALLS.stopped ]] || kill "$(cat "$CALLS.pid")"
+	touch "$CALLS.stopped"; exit 0
+fi
 if [[ $1 == exec && $2 == -u ]]; then echo abc123; exit 0; fi
 if [[ $1 == exec ]]; then cat >/dev/null; printf '1\\tx\\n2\\tx\\n'; exit 0; fi
-if [[ " $* " == *" --entrypoint cat "* ]]; then echo "SELECT 1;"; exit "$EXPORT_RC"; fi
+if [[ " $* " == *" --entrypoint cat "* ]]; then
+	if [[ $ENGINE == slow ]]; then
+		sleep 60 &
+		trap 'kill $!; sleep 1; echo gone >>"$CALLS.gone"; exit 143' TERM
+		echo $$ >"$CALLS.pid"
+		wait $!
+	fi
+	echo "SELECT 1;"; exit "$EXPORT_RC"
+fi
 case $ENGINE in
 block) echo $$ >"$CALLS.pid"; exec sleep 60 ;;
+late) sleep 1; echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 fail) exit 1 ;;
 exit2) exit 2 ;;
 year)
@@ -111,15 +124,17 @@ def test_engine_call_is_locked_down(run, tmp_path, target):
     ]  # fmt: skip
 
 
-def _term_during_engine(run):
+def _signal_during_engine(
+    run, engine="block", sig=signal.SIGTERM, marker="--read-only --tmpfs"
+):
     started = time.monotonic()
-    proc = run.start("2024", "block")
+    proc = run.start("2024", engine)
     try:
-        while not any("--read-only --tmpfs" in c for c in run.podman_calls()):
-            assert time.monotonic() - started < 10, "engine never started"
+        while not any(marker in c for c in run.podman_calls()):
+            assert time.monotonic() - started < 10, "container never started"
             time.sleep(0.05)
-        proc.send_signal(signal.SIGTERM)
-        proc.communicate(timeout=5)
+        proc.send_signal(sig)
+        proc.wait(timeout=5)
     except subprocess.TimeoutExpired:
         pass
     finally:
@@ -127,15 +142,32 @@ def _term_during_engine(run):
     return proc
 
 
-def test_term_stops_the_named_engine(run):
-    """TERM during the engine stops that container; the run exits 143, failed."""
-    proc = _term_during_engine(run)
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
+def test_signal_stops_the_named_engine(run, sig):
+    """TERM or INT during the engine stops that container; exit 143, failed."""
+    proc = _signal_during_engine(run, sig=sig)
     calls = run.podman_calls()
     (engine,) = [c.split() for c in calls if "--read-only --tmpfs" in c]
     name = engine[engine.index("--name") + 1]
     assert f"stop -t 30 {name}" in calls
     assert proc.returncode == 143
     assert run.bridge_calls() == ["status 2024 running", "status 2024 failed"]
+
+
+def test_term_before_the_container_exists_still_stops_it(run):
+    """A failing stop is retried until the container exists; the run ends at once."""
+    started = time.monotonic()
+    proc = _signal_during_engine(run, "late")
+    assert proc.returncode == 143
+    assert time.monotonic() - started < 10
+    assert len([c for c in run.podman_calls() if c.startswith("stop -t 30")]) > 1
+
+
+def test_run_ends_only_after_the_container_is_gone(run, tmp_path):
+    """The exit, and so the lock, comes after the container has ended."""
+    proc = _signal_during_engine(run, "slow", marker="--entrypoint cat")
+    assert proc.returncode == 143
+    assert (tmp_path / "podman.log.gone").exists()
 
 
 def test_engine_exit_code_still_fails_the_run(run):

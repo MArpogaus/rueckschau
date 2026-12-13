@@ -277,10 +277,11 @@ and the run goes on. The engine lists only members that reach
 
 The page `/copies/<year>` needs an admin. It shows the number of groups
 that have a photo that can go to the trash, and the number of these
-photos. Then it shows the first such group that the user did not skip: the keeper and its members with
-size and `cos`. The members start checked. "Move to trash" and "Skip
-group" are POST requests with the CSRF token. The app stores a skipped
-group per user and year in the lazy user value `skipped-<year>`.
+photos. Then it shows the first such group that the user did not skip:
+the keeper and its members with size and `cos`. The members start
+checked. "Move to trash" and "Skip group" are POST requests with the
+CSRF token. The app stores a skipped group per user and year in the lazy
+user value `skipped-<year>`.
 
 `ApplyService::trashCopies` is the write path. It checks each id again
 when the user clicks:
@@ -301,13 +302,14 @@ when the user clicks:
   every id and deletes nothing.
 
 A file that passes goes through `Trashbin::move2trash()` of the trash
-app. The call reports failure. The service counts the file as trashed only
-when the call returns true and the file is gone from the files of the user.
-Otherwise the file stays and the service refuses the id. The user can restore a
-trashed file. The app never deletes for good. The trash retention of the host
-(`trashbin_retention_obligation`) also removes trashed files after its
-time. Each call adds one line to `journal.tsv`: time,
-`trash:<year>:<group>`, the trashed ids and the refused ids.
+app. The call reports failure. The service counts the file as trashed
+only when the call returns true and the file is gone from the files of
+the user. Otherwise the file stays and the service refuses the id. The
+user can restore a trashed file. The app never deletes for good. The
+trash retention of the host (`trashbin_retention_obligation`) also
+removes trashed files after its time. Each call adds one line to
+`journal.tsv`: time, `trash:<year>:<group>`, the trashed ids and the
+refused ids.
 
 ## 3. Usability
 

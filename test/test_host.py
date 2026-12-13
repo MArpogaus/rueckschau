@@ -13,7 +13,7 @@ import subprocess
 import pytest
 from conftest import REPO
 
-from photobook.data import read_manifest
+from photosieve.data import read_manifest
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("PHOTOBOOK_DEVSTACK") != "1", reason="needs PHOTOBOOK_DEVSTACK=1"

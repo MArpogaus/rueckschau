@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 import yaml
 
-from photobook import data, features, metrics, motives, run, simulations
-from photobook.trips import TripRule, detect, events
+from photosieve import data, features, metrics, motives, run, simulations
+from photosieve.trips import TripRule, detect, events
 
 REPO = Path(__file__).resolve().parents[1]
 SEED = 0

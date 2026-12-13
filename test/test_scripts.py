@@ -187,7 +187,7 @@ def test_export_call_is_locked_down(run):
     assert args == [
         "run", "--name", "--rm", "--network=none", "--cap-drop=all",
         "--security-opt=no-new-privileges", "--read-only",
-        "--entrypoint", "cat", "img", "/opt/photobook/sql/export.sql",
+        "--entrypoint", "cat", "img", "/opt/photosieve/sql/export.sql",
     ]  # fmt: skip
 
 

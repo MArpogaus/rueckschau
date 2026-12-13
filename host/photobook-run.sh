@@ -61,7 +61,7 @@ mkdir -p "$state/export"
 cname=photobook-export-$$
 "$podman" run --name "$cname" --rm --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --entrypoint cat "$image" \
-	/opt/photobook/sql/export.sql |
+	/opt/photosieve/sql/export.sql |
 	"$podman" exec -i -u postgres \
 		-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
 		psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \

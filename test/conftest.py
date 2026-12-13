@@ -60,7 +60,7 @@ def merging_motive() -> dict:
 
 def true_inputs(years: dict, year: int, books: list[int], config: dict) -> dict:
     """Ranker, scores and labels of one year; the ``zero`` labels hold one event."""
-    ranker, moment, score = metrics.blind_rank(years, year, books, config)
+    ranker, moment, score = metrics.blind_rank(years, year, books, [], config)
     target = years[year]
     event = events(target.meta, detect(target.meta, TripRule.from_config(config)))
     zero = np.zeros_like(event)

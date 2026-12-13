@@ -20,15 +20,8 @@ if [[ $1 == stop ]]; then
 	touch "$CALLS.stopped"; exit 0
 fi
 if [[ $1 == exec && $2 == -u ]]; then echo abc123; exit 0; fi
-if [[ $1 == exec ]]; then cat >/dev/null; printf '1\\tx\\n2\\tx\\n'; exit 0; fi
-if [[ " $* " == *" --entrypoint cat "* ]]; then
-	if [[ $ENGINE == slow ]]; then
-		sleep 60 &
-		trap 'kill $!; sleep 1; echo gone >>"$CALLS.gone"; exit 143' TERM
-		echo $$ >"$CALLS.pid"
-		wait $!
-	fi
-	echo "SELECT 1;"; exit "$EXPORT_RC"
+if [[ $1 == exec ]]; then
+	cat >"$CALLS.sql"; printf '1\\tx\\n2\\tx\\n'; exit "$EXPORT_RC"
 fi
 case $ENGINE in
 block) echo $$ >"$CALLS.pid"; exec sleep 60 ;;
@@ -66,6 +59,7 @@ def run(tmp_path):
         bin_dir / "photobook-bridge.sh",
         f'#!/bin/bash\necho "$*" >>{log}\n[[ $1 != trips ]] || exit "$TRIPS_RC"\n',
     )
+    (bin_dir / "photobook-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
@@ -163,13 +157,6 @@ def test_term_before_the_container_exists_still_stops_it(run):
     assert len([c for c in run.podman_calls() if c.startswith("stop -t 30")]) > 1
 
 
-def test_run_ends_only_after_the_container_is_gone(run, tmp_path):
-    """The exit, and so the lock, comes after the container has ended."""
-    proc = _signal_during_engine(run, "slow", marker="--entrypoint cat")
-    assert proc.returncode == 143
-    assert (tmp_path / "podman.log.gone").exists()
-
-
 def test_engine_exit_code_still_fails_the_run(run):
     """An engine that exits 2 ends the run with 2 and reports failed once."""
     proc, calls, _ = run("2024", "exit2")
@@ -177,18 +164,23 @@ def test_engine_exit_code_still_fails_the_run(run):
     assert calls == ["status 2024 running", "status 2024 failed"]
 
 
-def test_export_call_is_locked_down(run):
-    """The export reads the SQL from the image without network or rights."""
+def test_export_feeds_the_sql_next_to_the_script_read_only(run, tmp_path):
+    """The export pipes photobook-export.sql into a read-only psql, no image."""
     proc, _, _ = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
-    (export,) = [c for c in run.podman_calls() if "--entrypoint cat" in c]
-    args = export.split()
-    assert re.fullmatch(r"photobook-export-\d+", args.pop(2))
-    assert args == [
-        "run", "--name", "--rm", "--network=none", "--cap-drop=all",
-        "--security-opt=no-new-privileges", "--read-only",
-        "--entrypoint", "cat", "img", "/opt/photosieve/sql/export.sql",
-    ]  # fmt: skip
+    (export,) = [c for c in run.podman_calls() if c.startswith("exec -i -u postgres")]
+    assert "PGOPTIONS=-c default_transaction_read_only=on" in export
+    assert (tmp_path / "podman.log.sql").read_text() == "SELECT 1;\n"
+
+
+def test_missing_export_sql_stops_before_podman(run, tmp_path):
+    """Without photobook-export.sql next to the script the run exits 2 at once."""
+    (tmp_path / "bin" / "photobook-export.sql").unlink()
+    proc, calls, _ = run("2024", "year")
+    assert proc.returncode == 2
+    assert "photobook-export.sql is missing" in proc.stderr
+    assert run.podman_calls() == []
+    assert calls == []
 
 
 @pytest.mark.parametrize("target", ["20245", "2024/..", "", "202", "evaluatex"])

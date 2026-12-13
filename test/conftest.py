@@ -1,18 +1,49 @@
-"""Shared fixtures: one synthetic library per test worker, the stack's app status."""
+"""Shared helpers: the stack's app status and the manifest format of the golden file."""
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
-import numpy as np
 import pytest
-import yaml
-
-from photosieve import data, features, metrics, motives, run, simulations
-from photosieve.trips import TripRule, detect, events
 
 REPO = Path(__file__).resolve().parents[1]
-SEED = 0
+MANIFEST_COLUMNS = (
+    "fileid", "etag", "year", "datetaken", "epoch", "w", "h", "lat", "lon",
+    "favorite", "preview", "faces", "face_max_area", "place",
+)  # fmt: skip
+FORMATS = {
+    "fileid": r"[0-9]+",
+    "etag": r"[0-9a-f]{32}",
+    "year": r"[0-9]{4}",
+    "datetaken": r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}",
+    "epoch": r"[0-9]+",
+    "w": r"[0-9]+",
+    "h": r"[0-9]+",
+    "lat": r"(-?[0-9]+\.[0-9]+)?",
+    "lon": r"(-?[0-9]+\.[0-9]+)?",
+    "favorite": r"[tf]",
+    "preview": r"([0-9a-f]/){7}[0-9]+/[0-9]+-[0-9]+\.(jpg|png|webp)",
+    "faces": r"[0-9]+",
+    "face_max_area": r"[0-9.]+",
+    "place": r"[^\t]*",
+}
+
+
+def manifest_problems(text: str) -> list[str]:
+    """Return one message per row or field of a manifest that breaks the format."""
+    problems = []
+    for number, line in enumerate(text.splitlines(), 1):
+        fields = line.split("\t")
+        if len(fields) != len(MANIFEST_COLUMNS):
+            problems.append(f"row {number}: {len(fields)} fields")
+            continue
+        for name, value in zip(MANIFEST_COLUMNS, fields, strict=True):
+            if not re.fullmatch(FORMATS[name], value):
+                problems.append(f"row {number}: bad {name} {value!r}")
+        if f"/{fields[0]}/" not in fields[10]:
+            problems.append(f"row {number}: preview does not match the fileid")
+    return problems
 
 
 def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
@@ -36,83 +67,3 @@ def bridge_dir():
         www('cat >"$1/status.json"', path, stdin=saved.stdout)
     else:
         www('rm -f "$1/status.json"', path)
-
-
-def variant(name: str) -> dict:
-    """Load ``params/<name>.yaml`` of the repository."""
-    return yaml.safe_load((REPO / "params" / f"{name}.yaml").read_text())
-
-
-@pytest.fixture(scope="session")
-def library(tmp_path_factory) -> tuple[Path, dict]:
-    """Synthetic library ``warm_taste`` with seed 0 and its truth."""
-    path = tmp_path_factory.mktemp("library")
-    truth = simulations.warm_taste(path, seed=SEED)
-    return path, truth
-
-
-def merging_motive() -> dict:
-    """Variant motive with tau fixed at 0.95, so the events change the motives."""
-    config = variant("motive")
-    config["motives"] = {"tau": 0.95, "copy": 1.0}
-    return config
-
-
-def true_inputs(years: dict, year: int, books: list[int], config: dict) -> dict:
-    """Ranker, scores and labels of one year; the ``zero`` labels hold one event."""
-    ranker, moment, score = metrics.blind_rank(years, year, books, [], config)
-    target = years[year]
-    event = events(target.meta, detect(target.meta, TripRule.from_config(config)))
-    zero = np.zeros_like(event)
-    tau = ranker.tau
-
-    def group(label):
-        if tau is None:
-            return moment
-        return motives.motives(target.fileid, target.emb, label, tau, ranker.copy)
-
-    return {
-        "ranker": ranker, "target": target, "moment": moment, "score": score,
-        "event": event, "group": group(event),
-        "zero": zero, "zero_group": group(zero),
-    }  # fmt: skip
-
-
-def _build_state(lib: Path, truth: dict, root: Path) -> Path:
-    manifest = data.read_manifest(lib / "manifest.tsv")
-    embedder = features.ThumbEmbedder()
-    feats = {"previews": lib / "previews", "model_sha256": "", "features_version": 1}
-    for year in truth["years"]:
-        data.split_year(manifest, year, root / "split")
-        keep = data.year_rows(manifest, year)[run.KEYS]
-        run.embed_year(year, root, feats, lambda: embedder, keep)
-        run.quality_year(year, root, feats, keep)
-    return root
-
-
-@pytest.fixture(scope="session")
-def state(library, tmp_path_factory) -> Path:
-    """Pipeline state with split, quality and thumb embeddings of all years."""
-    lib, truth = library
-    return _build_state(lib, truth, tmp_path_factory.mktemp("state"))
-
-
-@pytest.fixture(scope="session")
-def trip_library(tmp_path_factory) -> tuple[Path, dict]:
-    """Synthetic library with 3 planted trips per year and its truth."""
-    path = tmp_path_factory.mktemp("trip_library")
-    return path, simulations.warm_taste(path, seed=SEED, trips_per_year=3)
-
-
-@pytest.fixture(scope="session")
-def trip_years(trip_library, tmp_path_factory) -> dict[int, data.YearData]:
-    """All years of the library with trips, loaded."""
-    lib, truth = trip_library
-    root = _build_state(lib, truth, tmp_path_factory.mktemp("trip_state"))
-    return {y: data.load_year(root, y) for y in truth["years"]}
-
-
-@pytest.fixture(scope="session")
-def years(state, library) -> dict[int, data.YearData]:
-    """All synthetic years, loaded."""
-    return {y: data.load_year(state, y) for y in library[1]["years"]}

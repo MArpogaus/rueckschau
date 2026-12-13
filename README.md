@@ -1,0 +1,46 @@
+[![](https://img.shields.io/github/actions/workflow/status/MArpogaus/rueckschau/test.yaml.svg?label=test&style=flat-square)](https://github.com/MArpogaus/rueckschau/actions/workflows/test.yaml) [![](https://img.shields.io/badge/pre--commit-enabled-brightgreen.svg?logo=pre-commit&style=flat-square)](https://github.com/MArpogaus/rueckschau/blob/main/.pre-commit-config.yaml)
+
+# rueckschau
+
+## About The Project
+
+The Nextcloud side of the photo book suggestions. The engine
+[photosieve](https://github.com/MArpogaus/nextcloud-photobook) picks the
+photos. This repository connects it to a Nextcloud server.
+
+- `sql/export.sql` exports the photo manifest of one Nextcloud user in a
+  read-only session. `sql/inventory.sql` counts photos, favorites and
+  previews per year.
+- `host/photobook-run.sh` exports the manifest and runs the engine image.
+  `host/photobook-apply.sh` sets the restricted tag `photobook-<year>`
+  with `occ` and touches nothing else. `host/photobook-bridge.sh` and the
+  systemd units connect the app to the host.
+- `app/photobook` is the Nextcloud app. It shows the last run, its trips
+  and the backtest in the administration settings and requests a run.
+- `test/golden/manifest.tsv` is the copy of the engine's manifest
+  fixture. The export must keep its format.
+
+## Getting Started
+
+### Installation
+
+The install steps for the app, the scripts and the units are in
+[docs/install.md](docs/install.md). The development setup is in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Contributing
+
+Commit messages follow Conventional Commits; see
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Use of LLM Coding Tools
+
+This project was developed with the help of LLM coding assistants. The authors reviewed and take responsibility for all content.
+
+## License
+
+Distributed under the [MIT License](LICENSE).
+
+## Contact
+
+[Marcel Arpogaus](https://github.com/MArpogaus)

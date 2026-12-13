@@ -28,6 +28,8 @@ db_name=${PHOTOBOOK_DB_NAME:-nextcloud}
 exec 9<"$state"
 flock -n 9 || die "another run holds the lock on $state"
 bridge="$(dirname "$0")/photobook-bridge.sh"
+export_sql="$(dirname "$0")/photobook-export.sql"
+[[ -f $export_sql ]] || die "$export_sql is missing"
 no_links() {
 	local link
 	link=$(find "$state" -type l -print -quit)
@@ -58,17 +60,12 @@ previews="$data/appdata_$instanceid/preview"
 
 echo "photobook: export $user"
 mkdir -p "$state/export"
-cname=photobook-export-$$
-"$podman" run --name "$cname" --rm --network=none --cap-drop=all \
-	--security-opt=no-new-privileges --read-only --entrypoint cat "$image" \
-	/opt/photosieve/sql/export.sql |
-	"$podman" exec -i -u postgres \
-		-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
-		psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
-		-v uid="$user" >"$state/export/manifest.tsv.tmp" &
+"$podman" exec -i -u postgres \
+	-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
+	psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
+	-v uid="$user" <"$export_sql" >"$state/export/manifest.tsv.tmp" &
 job=$!
 wait $job
-cname=
 job=
 mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
 echo "photobook: $(wc -l <"$state/export/manifest.tsv") photos exported"

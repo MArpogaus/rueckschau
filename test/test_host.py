@@ -11,9 +11,7 @@ import os
 import subprocess
 
 import pytest
-from conftest import REPO
-
-from photosieve.data import read_manifest
+from conftest import MANIFEST_COLUMNS, REPO, manifest_problems
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("PHOTOBOOK_DEVSTACK") != "1", reason="needs PHOTOBOOK_DEVSTACK=1"
@@ -72,14 +70,24 @@ def manifest(tmp_path_factory):
     return state
 
 
+def _rows(path) -> list[list[str]]:
+    return [line.split("\t") for line in path.read_text().splitlines()]
+
+
 def test_export_parses_and_previews_exist(manifest):
-    """export.sql output passes the engine's validation; its previews exist."""
-    df = read_manifest(manifest / "export" / "manifest.tsv")
-    assert len(df) > 0
+    """export.sql output has the golden format; its previews exist."""
+    path = manifest / "export" / "manifest.tsv"
+    rows = _rows(path)
+    assert len(rows) > 0
+    assert manifest_problems(path.read_text()) == []
     instanceid = _occ("config:system:get", "instanceid").strip()
     root = f"/var/www/html/data/appdata_{instanceid}/preview"
-    for rel in df.loc[df["preview"] != "", "preview"]:
-        subprocess.run([PODMAN, "exec", APP, "test", "-f", f"{root}/{rel}"], check=True)
+    for row in rows:
+        rel = row[MANIFEST_COLUMNS.index("preview")]
+        if rel:
+            subprocess.run(
+                [PODMAN, "exec", APP, "test", "-f", f"{root}/{rel}"], check=True
+            )
 
 
 def _rolled_back(setup: str, script: str) -> str:
@@ -106,34 +114,36 @@ def _places(town: int, country: int) -> str:
 
 def test_export_place_is_the_smallest_named_area(manifest):
     """Town over country; quarters and time zones never; tabs become spaces."""
-    ids = read_manifest(manifest / "export" / "manifest.tsv")["fileid"].tolist()
+    ids = [int(r[0]) for r in _rows(manifest / "export" / "manifest.tsv")]
     town, country = ids[:2]
     path = manifest / "export" / "places.tsv"
     path.write_text(_rolled_back(_places(town, country), "export.sql"))
-    place = read_manifest(path).set_index("fileid")["place"]
+    assert manifest_problems(path.read_text()) == []
+    place = {int(r[0]): r[-1] for r in _rows(path)}
     assert place[town] == "Test town"
     assert place[country] == "Test land"
-    assert set(place.drop([town, country])) == {""}
+    assert {v for k, v in place.items() if k not in (town, country)} == {""}
 
 
 def test_inventory_counts_gps_and_places(manifest):
     """with_gps counts photos with a position, with_place those with a place."""
-    df = read_manifest(manifest / "export" / "manifest.tsv").set_index("fileid")
-    town, country = df.index[:2]
+    rows = _rows(manifest / "export" / "manifest.tsv")
+    year = {int(r[0]): int(r[2]) for r in rows}
+    town, country = list(year)[:2]
     setup = _places(town, country) + (
         f"UPDATE oc_memories SET lat = 41.15, lon = -8.61 WHERE fileid = {town};"
     )
-    rows = [
+    inventory = [
         line.split("\t")
         for line in _rolled_back(setup, "inventory.sql").splitlines()
         if line[:4].isdigit()
     ]
     gps, place = {}, {}
-    for row in rows[: df["year"].nunique()]:
+    for row in inventory[: len(set(year.values()))]:
         gps[int(row[0])], place[int(row[0])] = int(row[-2]), int(row[-1])
-    want_place = df.loc[[town, country], "year"].value_counts().to_dict()
-    assert gps == {y: int(y == df.loc[town, "year"]) for y in gps}
-    assert place == {y: want_place.get(y, 0) for y in place}
+    want_place = {y: [year[town], year[country]].count(y) for y in place}
+    assert gps == {y: int(y == year[town]) for y in gps}
+    assert place == want_place
 
 
 def test_inventory_runs():

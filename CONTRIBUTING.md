@@ -1,0 +1,53 @@
+# Contributing guidelines
+
+## Set up
+
+Install the development dependencies, then install the pre-commit hooks
+for all three stages:
+
+```
+uv sync --extra develop
+pre-commit install --install-hooks -t pre-commit -t commit-msg -t pre-push
+```
+
+Plain `pre-commit install` wires up only the `pre-commit` stage. The
+commit message checks (`commitizen`, `commitizen-branch`) then stay off.
+
+## Test
+
+The tests are in `test/` and use [pytest](https://docs.pytest.org):
+
+```
+uv run --no-sync pytest
+uv run --no-sync pytest -m "not slow"
+```
+
+The host script tests use stand-ins for podman and the bridge. The
+tests of the app and of `export.sql` need a Nextcloud stack with the app
+enabled and run with `PHOTOBOOK_DEVSTACK=1`; the docstrings of
+`test/test_host.py` and `test/test_app.py` list their variables. CI runs
+the tests on Python 3.12, 3.13 and 3.14 and runs `php -l` on the app.
+`test/golden/manifest.tsv` is a copy of the engine's fixture. Copy it
+again when the engine changes the manifest format.
+
+## Code conventions
+
+Docstrings follow the numpy convention. The hooks in
+`.pre-commit-config.yaml` guard the code. They check lint, format,
+complexity and spelling. They check the shell scripts,
+the workflows and the lock file. They refuse comments, prose that breaks Simplified Technical English and agent
+attribution. The limits live in that file and in `pyproject.toml`.
+
+```
+pre-commit run --all-files
+```
+
+## Branches and commits
+
+- Work happens on `dev`. `main` holds the root commit and the merge
+  commits of releases.
+- Commit messages follow
+  [Conventional Commits](https://www.conventionalcommits.org/). Keep the
+  subject under 68 characters and body lines under 80 characters.
+- A release is `cz bump` on `dev` (annotated tag `v<version>`), then
+  `git merge --no-ff dev` on `main`. Commitizen writes the changelog.

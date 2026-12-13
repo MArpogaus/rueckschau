@@ -10,7 +10,7 @@ Nextcloud needs the Memories app, installed and indexed: the
 adds the faces.
 
 The engine runs from a container image of the repository
-[nextcloud-photobook](https://github.com/MArpogaus/nextcloud-photobook).
+[photosieve](https://github.com/MArpogaus/photosieve).
 Take its digest from the release notes of the tag of this repository
 that you install. Always pin the image by digest.
 
@@ -23,7 +23,7 @@ closes after the timer. Replace the placeholders in `<>` first.
 root-gate on --timer 1h
 SRC=$HOME/rueckschau
 NCHOME=/var/services/nextcloud
-IMAGE=ghcr.io/marpogaus/nextcloud-photobook@sha256:<digest>
+IMAGE=ghcr.io/marpogaus/photosieve@sha256:<digest>
 NC_USER=<your Nextcloud user id>
 ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
 ```
@@ -58,7 +58,7 @@ ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoin
 ```
 
 The section "Parameters" of the engine
-[operations](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/operations.md)
+[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
 explains each key.
 
 ## Host scripts
@@ -132,7 +132,7 @@ run0 systemctl cat nextcloud-photobook@.service nextcloud-photobook-request.serv
 
 Read the units. Enable the path unit only after a backtest passed, as
 "Step 1" of the engine
-[operations](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/operations.md)
+[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
 describes:
 
 ```sh
@@ -213,10 +213,10 @@ The unit reads `PHOTOBOOK_SERVICE_USER`, `PHOTOBOOK_SERVICE_HOME`,
 image and the user to the scripts; the other variables keep their
 defaults. A lower `PHOTOBOOK_CPU` slows the 3 engine threads down. For
 the memory limit, see the peak memory in section 6 of the engine's
-[design](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/design.md).
+[design](https://github.com/MArpogaus/photosieve/blob/dev/docs/design.md).
 
 ## Backtest and yearly run
 
 The backtest and the yearly run are in the
-[operations](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/operations.md)
+[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
 of the engine.

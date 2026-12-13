@@ -1,7 +1,7 @@
 # Rückschau: design of the Nextcloud side
 
 The engine in the repository
-[nextcloud-photobook](https://github.com/MArpogaus/nextcloud-photobook)
+[photosieve](https://github.com/MArpogaus/photosieve)
 ranks the photos of a year. This repository is its Nextcloud adapter:
 the export query, the host scripts, the units and the app. The contract
 with the engine (manifest columns, preview root, outputs) is in the

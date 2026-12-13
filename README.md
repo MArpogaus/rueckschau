@@ -5,7 +5,7 @@
 ## About The Project
 
 The Nextcloud side of the photo book suggestions. The engine
-[photosieve](https://github.com/MArpogaus/nextcloud-photobook) picks the
+[photosieve](https://github.com/MArpogaus/photosieve) picks the
 photos. This repository connects it to a Nextcloud server.
 
 - `sql/export.sql` exports the photo manifest of one Nextcloud user in a

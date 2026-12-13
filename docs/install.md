@@ -6,8 +6,9 @@ commands on the host as `core`. They assume the service user `nextcloud`.
 Test each command on the test VM first.
 
 Nextcloud needs the Memories app, installed and indexed: the
-`oc_memories` tables hold the photos. The Recognize app is optional and
-adds the faces.
+`oc_memories` tables hold the photos. It also needs the Photos app for
+the albums. The Recognize app is optional and adds the faces. The host
+needs `python3` for the bridge script.
 
 The engine runs from a container image of the repository
 [photosieve](https://github.com/MArpogaus/photosieve).
@@ -169,7 +170,7 @@ The page shows one of 4 states.
 | State | Meaning |
 |---|---|
 | `running` | The engine works. |
-| `ranked` | The run picked the suggestions, and the apply script sets the tag. |
+| `ranked` | The run picked the suggestions, and the apply script sets the tag and the albums. |
 | `done` | The tag and the albums hold the suggestions, or the backtest finished. |
 | `failed` | The journal of `rueckschau@<target>` holds the error. |
 

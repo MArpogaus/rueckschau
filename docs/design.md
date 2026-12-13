@@ -72,7 +72,7 @@ Step 2: yearly run, after the backtest passes
 Step 1 runs the same chain with the target `evaluate` and no apply.
 
 ```
-App (0.2.0): Administration settings -> Rückschau -> Suggest photos
+App (0.1.0): Administration settings -> Rückschau -> Suggest photos
   app writes appdata_<id>/rueckschau/request (target only)
    └─ rueckschau-request.path (root) -> .service:
        rueckschau-bridge.sh request (www-data in nextcloud-app), regex, no active run

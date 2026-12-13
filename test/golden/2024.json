@@ -2,11 +2,12 @@
  "variant": "moment",
  "year": 2024,
  "k": 200,
- "selected": 11,
- "kept_favorites": 2,
- "ranked": 26,
+ "selected": 16,
+ "kept_favorites": 5,
+ "ranked": 44,
  "missing": [],
  "training_years": [
+  2021,
   2022,
   2023
  ],
@@ -15,7 +16,7 @@
   "max_hamming": 4,
   "min_cos": 0.85
  },
- "moments": 11,
+ "moments": 16,
  "alpha": 10.0,
  "exponent": null,
  "trip_rule": {
@@ -27,17 +28,17 @@
  },
  "trips": [
   {
-   "start": "2024-01-25",
-   "end": "2024-01-28",
-   "days": 4,
-   "photos": 20,
-   "suggested": 8,
+   "start": "2024-06-01",
+   "end": "2024-06-08",
+   "days": 8,
+   "photos": 37,
+   "suggested": 13,
    "place": "Trip town 2024-0",
-   "km": 1281
+   "km": 1488
   }
  ],
  "outside_trips": {
-  "photos": 6,
+  "photos": 7,
   "suggested": 3
  }
 }

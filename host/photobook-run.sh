@@ -37,7 +37,15 @@ status() {
 	"$bridge" status "$target" "$@" || echo "photobook: cannot report the status" >&2
 }
 trap 'rm -f "$state/export/manifest.tsv.tmp"; status failed' EXIT
-trap 'exit 143' TERM INT
+cname=
+stop_all() {
+	if [[ -n $cname ]]; then
+		"$podman" stop -t 30 "$cname" >/dev/null 2>&1 || true
+	fi
+	wait || true
+	exit 143
+}
+trap stop_all TERM INT
 status running
 no_links
 
@@ -48,13 +56,16 @@ previews="$data/appdata_$instanceid/preview"
 
 echo "photobook: export $user"
 mkdir -p "$state/export"
-"$podman" run --rm --network=none --cap-drop=all \
+cname=photobook-export-$$
+"$podman" run --name "$cname" --rm --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --entrypoint cat "$image" \
 	/opt/photobook/sql/export.sql |
 	"$podman" exec -i -u postgres \
 		-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
 		psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
-		-v uid="$user" >"$state/export/manifest.tsv.tmp"
+		-v uid="$user" >"$state/export/manifest.tsv.tmp" &
+wait $!
+cname=
 mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
 echo "photobook: $(wc -l <"$state/export/manifest.tsv") photos exported"
 
@@ -62,12 +73,15 @@ run_opts=()
 [[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
 echo "photobook: engine $target"
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
-"$podman" run --rm "${run_opts[@]}" --network=none --cap-drop=all \
+cname=photobook-$target-$$
+"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
 	--pids-limit=512 -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
 	-v "$previews:/previews:ro" \
 	-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
-	"$image" "$target"
+	"$image" "$target" &
+wait $!
+cname=
 no_links
 
 if [[ $target == evaluate ]]; then

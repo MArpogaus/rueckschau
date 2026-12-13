@@ -2,20 +2,26 @@
 
 import fcntl
 import os
+import re
 import shutil
+import signal
 import stat
 import subprocess
+import time
 
 import pytest
 from conftest import REPO
 
 PODMAN = """#!/bin/bash
 echo "$*" >>"$CALLS"
+if [[ $1 == stop ]]; then kill "$(cat "$CALLS.pid")"; exit 0; fi
 if [[ $1 == exec && $2 == -u ]]; then echo abc123; exit 0; fi
 if [[ $1 == exec ]]; then cat >/dev/null; printf '1\\tx\\n2\\tx\\n'; exit 0; fi
 if [[ " $* " == *" --entrypoint cat "* ]]; then echo "SELECT 1;"; exit "$EXPORT_RC"; fi
 case $ENGINE in
+block) echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 fail) exit 1 ;;
+exit2) exit 2 ;;
 year)
 	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024.txt"
 	echo "Trips of 2024: none found." >"$STATE/select/2024.trips.txt"
@@ -50,16 +56,26 @@ def run(tmp_path):
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
-    def _run(target, engine, export_rc=0, trips_rc=0):
-        env = {**os.environ, "PHOTOBOOK_IMAGE": "img", "PHOTOBOOK_USER": "admin",
+    def _env(engine, export_rc=0, trips_rc=0):
+        return {**os.environ, "PHOTOBOOK_IMAGE": "img", "PHOTOBOOK_USER": "admin",
                "PHOTOBOOK_STATE": str(state), "PHOTOBOOK_DATA": str(tmp_path),
                "PHOTOBOOK_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
                "TRIPS_RC": str(trips_rc), "CALLS": str(calls_log)}  # fmt: skip
+
+    def _bridge_calls():
+        return log.read_text().splitlines() if log.exists() else []
+
+    def _run(target, engine, export_rc=0, trips_rc=0):
+        env = _env(engine, export_rc, trips_rc)
         proc = subprocess.run([str(bin_dir / "photobook-run.sh"), target], env=env,
                               capture_output=True, text=True, check=False)  # fmt: skip
-        calls = log.read_text().splitlines() if log.exists() else []
-        return proc, calls, state
+        return proc, _bridge_calls(), state
+
+    _run.bridge_calls = _bridge_calls
+    _run.start = lambda target, engine: subprocess.Popen(
+        [str(bin_dir / "photobook-run.sh"), target], env=_env(engine),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)  # fmt: skip
 
     _run.podman_calls = lambda: (
         calls_log.read_text().splitlines() if calls_log.exists() else []
@@ -82,8 +98,10 @@ def test_engine_call_is_locked_down(run, tmp_path, target):
     proc, _, state = run(target, "year" if target == "2024" else "evaluate")
     assert proc.returncode == 0, proc.stderr
     (engine,) = [c for c in run.podman_calls() if "--read-only --tmpfs" in c]
-    assert engine.split() == [
-        "run", "--rm", "--cgroups=split", "--network=none", "--cap-drop=all",
+    args = engine.split()
+    assert re.fullmatch(rf"photobook-{target}-\d+", args.pop(2))
+    assert args == [
+        "run", "--name", "--rm", "--cgroups=split", "--network=none", "--cap-drop=all",
         "--security-opt=no-new-privileges", "--read-only", "--tmpfs",
         "/tmp:size=256m", "--pids-limit=512", "-e", "OMP_NUM_THREADS=3",
         "-e", "HOME=/tmp",
@@ -93,13 +111,49 @@ def test_engine_call_is_locked_down(run, tmp_path, target):
     ]  # fmt: skip
 
 
+def _term_during_engine(run):
+    started = time.monotonic()
+    proc = run.start("2024", "block")
+    try:
+        while not any("--read-only --tmpfs" in c for c in run.podman_calls()):
+            assert time.monotonic() - started < 10, "engine never started"
+            time.sleep(0.05)
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        proc.kill()
+    return proc
+
+
+def test_term_stops_the_named_engine(run):
+    """TERM during the engine stops that container; the run exits 143, failed."""
+    proc = _term_during_engine(run)
+    calls = run.podman_calls()
+    (engine,) = [c.split() for c in calls if "--read-only --tmpfs" in c]
+    name = engine[engine.index("--name") + 1]
+    assert f"stop -t 30 {name}" in calls
+    assert proc.returncode == 143
+    assert run.bridge_calls() == ["status 2024 running", "status 2024 failed"]
+
+
+def test_engine_exit_code_still_fails_the_run(run):
+    """An engine that exits 2 ends the run with 2 and reports failed once."""
+    proc, calls, _ = run("2024", "exit2")
+    assert proc.returncode == 2
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
 def test_export_call_is_locked_down(run):
     """The export reads the SQL from the image without network or rights."""
     proc, _, _ = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
     (export,) = [c for c in run.podman_calls() if "--entrypoint cat" in c]
-    assert export.split() == [
-        "run", "--rm", "--network=none", "--cap-drop=all",
+    args = export.split()
+    assert re.fullmatch(r"photobook-export-\d+", args.pop(2))
+    assert args == [
+        "run", "--name", "--rm", "--network=none", "--cap-drop=all",
         "--security-opt=no-new-privileges", "--read-only",
         "--entrypoint", "cat", "img", "/opt/photobook/sql/export.sql",
     ]  # fmt: skip

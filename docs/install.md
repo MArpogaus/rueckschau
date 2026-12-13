@@ -5,6 +5,10 @@ host. This is the one install guide of the Nextcloud side. Run the
 commands on the host as `core`. They assume the service user `nextcloud`.
 Test each command on the test VM first.
 
+Nextcloud needs the Memories app, installed and indexed: the
+`oc_memories` tables hold the photos. The Recognize app is optional and
+adds the faces.
+
 The engine runs from a container image. Get its digest from the step
 summary of the image workflow run in the repository
 [nextcloud-photobook](https://github.com/MArpogaus/nextcloud-photobook),
@@ -44,15 +48,10 @@ run0 -u nextcloud chmod 0700 "$NCHOME/data/photobook"
 
 ## Parameters
 
-The engine reads `params.yaml` from the state directory. The engine
-repository owns it: copy the template out of the image and edit it as
-described in the section "Parameters" of its
-[operations](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/operations.md).
-
-```sh
-ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
-  > ~/data/photobook/params.yaml' sh "$IMAGE"
-```
+The engine repository owns `params.yaml` in the state directory. Copy
+the template and edit it as the section "Parameters" of its
+[operations](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/operations.md)
+describes.
 
 ## Host scripts
 
@@ -138,7 +137,7 @@ run0 systemctl list-units --state=active,activating,deactivating 'nextcloud-phot
 run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,deactivating 'photobook-*'
 ```
 
-Pull the new checkout into `SRC` and set `IMAGE` to the new digest.
+Run `git -C "$SRC" pull` and set `IMAGE` to the new digest.
 Copy the scripts again with the block "Host scripts". Run the blocks
 "App" and "Units". Then set the new digest and restart the path unit:
 
@@ -200,3 +199,9 @@ image and the user to the scripts; the other variables keep their
 defaults. A lower `PHOTOBOOK_CPU` slows the 3 engine threads down. For
 the memory limit, see the peak memory in section 6 of the engine's
 [design](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/design.md).
+
+## Backtest and yearly run
+
+The backtest and the yearly run are in the
+[operations](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/operations.md)
+of the engine.

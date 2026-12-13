@@ -112,7 +112,7 @@ bump per NC major. The engine came first; the app builds on it as 0.2.0.
   30 s, so a request that cannot be read (container down) does not spin
   the path unit.
 - The run and apply scripts report `running`, `ranked`, `done` or
-  `failed` and the backtest tables through `photobook-bridge.sh status`
+  `failed` and the backtest tables. They use `photobook-bridge.sh status`
   and `report`, again as `www-data` inside the container (umask 027).
   The status detail passes a character allowlist; the page escapes all
   output. `ExecStopPost` of the run unit reports `failed`, also after a
@@ -121,8 +121,8 @@ bump per NC major. The engine came first; the app builds on it as 0.2.0.
   A manual stop of the run unit ends with result `success`, so
   `ExecStopPost` stops the inner units for every result except a skip.
   `ExecCondition` skips the run unit while any `photobook-*` unit of the
-  service user is active (a backtest started by hand is
-  `photobook-run`), and `ExecStopPost` leaves a skipped run alone.
+  service user is active. A backtest started by hand is `photobook-run`.
+  `ExecStopPost` leaves a skipped run alone.
 - Proven on the dev stack (NC 35, nginx, PHP-FPM): endpoint codes (303,
   400, 409, 412) and the form with its token in a browser. Also proven:
   the stale rule, the page, the bridge, and a backtest and a yearly run
@@ -136,19 +136,16 @@ scripts. The run script pipes it into `psql` in `nextcloud-db` with `PGOPTIONS='
 default_transaction_read_only=on'`, `-v ON_ERROR_STOP=1` and `-v uid=`
 (quoted by psql as `:'uid'`). The read-only session guards against
 mistakes, not against hostile SQL; the installed file is the anchor.
-Output: TSV `fileid, etag, year, datetaken, epoch, w, h, lat, lon,
-favorite, preview, faces, face_max_area, place`, `ORDER BY fileid`. `preview`
-is the F1 path relative to the preview root (extension from the
+Output: TSV with the columns of `test/golden/columns.txt`, `ORDER BY
+fileid`. `preview` is the F1 path relative to the preview root (extension from the
 mimetype), empty when missing. Filters: `home::<uid>`, `files/%`,
 `isvideo = 0`, `orphan = 0`. The script writes to a `.tmp` file and
 moves it; `set -euo pipefail`.
 
-The contract with the engine is the fixture in `test/golden/`, a copy of
-the engine's fixture. `test/golden/columns.txt` names the manifest
-columns in order. The alias test checks that the top-level aliases of
-`sql/export.sql` equal it, and the manifest check of the tests reads it
-too. A change of a column starts in the engine: copy the golden files
-again. The value formats of the SQL output have no offline test: the
+The contract with the engine is `test/golden/columns.txt`, a copy of
+the engine's file. It names the manifest columns in order. The alias test
+checks that the top-level aliases of `sql/export.sql` equal it. A change
+of a column starts in the engine: copy the file again. The value formats of the SQL output have no offline test: the
 host tests on the dev stack (`test/test_host.py`) check them.
 
 ### 2.3 Write-back (`photobook-apply.sh <year>`)
@@ -165,16 +162,16 @@ host tests on the dev stack (`test/test_host.py`) check them.
 
 ### 2.4 Host script and run unit
 
-`photobook-run.sh <year>` (`set -euo pipefail`): export (2.2), then
-`podman run --rm --cgroups=split --network=none --cap-drop=all
---security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m
---pids-limit=512` with `OMP_NUM_THREADS=3`, `HOME=/tmp`, the preview
-root `:ro`, `data/photobook` as `/state:Z` and `data/photobook/export`
-again as `/state/export:ro`. The engine therefore cannot change the
+`photobook-run.sh <year>` (`set -euo pipefail`) does the export (2.2).
+Then it runs `podman run --rm --cgroups=split --network=none
+--cap-drop=all --security-opt=no-new-privileges --read-only
+--tmpfs /tmp:size=256m --pids-limit=512` with `OMP_NUM_THREADS=3`,
+`HOME=/tmp`, the preview root `:ro`, `data/photobook` as `/state:Z` and
+`data/photobook/export` again as `/state/export:ro`. The engine therefore cannot change the
 manifest that the apply script checks the suggestions against. The
 preview root comes from `occ config:system:get
 instanceid`. `data/photobook` is one nested Btrfs subvolume (like
-`custom_apps`), owned by the service user, mode 0700, so manifest,
+`custom_apps`), owned by the service user, mode 0700. So manifest,
 features and results stay out of snapshots and backups.
 
 The host files (`photobook-run.sh`, `photobook-apply.sh`,
@@ -207,10 +204,10 @@ reports a failed `nextcloud-photobook@` unit.
 
 ## 3. Usability
 
-- Step 1: the agent hands over exact commands: `root-gate on --timer
-  1h`, one-time setup, start, stop
+- Step 1: the agent hands over exact commands. They are `root-gate on
+  --timer 1h`, one-time setup, start, stop
   (`run0 systemctl --machine=nextcloud@ --user stop photobook-run`),
-  status, log and result commands. The last log line says "done" and
+  status, log and result. The last log line says "done" and
   the counts. Step 1 has no alert; the user checks the log.
 - Step 2: set the variables and run the playbook once. Each year, add
   the new year to `years`. After the book, add it to `book_years` and

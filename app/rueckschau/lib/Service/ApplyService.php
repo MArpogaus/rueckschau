@@ -27,6 +27,19 @@ use RuntimeException;
 
 class ApplyService {
 	public const JOURNAL = 'journal.tsv';
+	public const WHY = [
+		'trash_off' => 'the trash is not enabled for the user',
+		'favorites_unreadable' => 'the favorites cannot be read',
+		'keeper' => 'is the keeper',
+		'not_file' => 'not a file of the user',
+		'favorite' => 'favorite',
+		'protected' => 'protected folder',
+		'keeper_gone' => 'the keeper is gone',
+		'changed' => 'changed since the run',
+		'pixels' => 'the member has no fewer pixels than the keeper',
+		'not_member' => 'not a member of the group',
+		'trash_failed' => 'the trash did not take the file',
+	];
 
 	public function __construct(
 		private ISystemTagManager $tags,
@@ -168,34 +181,39 @@ class ApplyService {
 	}
 
 	/**
-	 * Check each member of a group of copies. A null value means that the member
-	 * may go to the trash now; a string says why it may not.
+	 * Check each member of the groups of copies. A null value means that the
+	 * member may go to the trash now; a key of WHY says why it may not. A file
+	 * that is newer than $since (the time of the copies file) changed after
+	 * the run and is refused.
 	 *
-	 * @param array{keeper: array{fileid: int, w: int, h: int}, members: list<array{fileid: int, w: int, h: int}>} $group
-	 * @return array<int, ?string>
+	 * @param array<int, array{keeper: array{fileid: int, w: int, h: int}, members: list<array{fileid: int, w: int, h: int}>}> $groups by group id
+	 * @return array<int, array<int, ?string>> by group id, then member file id
 	 */
-	public function copyVerdicts(string $userId, array $group): array {
+	public function copyVerdicts(string $userId, array $groups, int $since): array {
 		$user = $this->users->get($userId);
 		$trash = $user !== null && $this->apps->isEnabledForUser('files_trashbin', $user);
 		$home = $this->root->getUserFolder($userId);
 		$favorites = $this->tagManager->load('files', [], false, $userId)?->getFavorites();
-		$keeper = $group['keeper'];
-		$keeperGone = $this->file($home, $userId, $keeper['fileid']) === null;
 		$folders = $this->protectedFolders();
 		$verdicts = [];
-		foreach ($group['members'] as $member) {
-			$node = $this->file($home, $userId, $member['fileid']);
-			$verdicts[$member['fileid']] = match (true) {
-				!$trash => 'the trash is not enabled for the user',
-				!is_array($favorites) => 'the favorites cannot be read',
-				$member['fileid'] === $keeper['fileid'] => 'is the keeper',
-				$node === null => 'not a file of the user',
-				in_array($member['fileid'], $favorites, true) => 'favorite',
-				$this->isProtected($home->getRelativePath($node->getPath()) ?? '', $folders) => 'protected folder',
-				$keeperGone => 'the keeper is gone',
-				$member['w'] * $member['h'] >= $keeper['w'] * $keeper['h'] => 'the member has no fewer pixels than the keeper',
-				default => null,
-			};
+		foreach ($groups as $id => $group) {
+			$keeper = $group['keeper'];
+			$keeperNode = $this->file($home, $userId, $keeper['fileid']);
+			foreach ($group['members'] as $member) {
+				$node = $this->file($home, $userId, $member['fileid']);
+				$verdicts[$id][$member['fileid']] = match (true) {
+					!$trash => 'trash_off',
+					!is_array($favorites) => 'favorites_unreadable',
+					$member['fileid'] === $keeper['fileid'] => 'keeper',
+					$node === null => 'not_file',
+					in_array($member['fileid'], $favorites, true) => 'favorite',
+					$this->isProtected($home->getRelativePath($node->getPath()), $folders) => 'protected',
+					$keeperNode === null => 'keeper_gone',
+					$node->getMTime() > $since || $keeperNode->getMTime() > $since => 'changed',
+					$member['w'] * $member['h'] >= $keeper['w'] * $keeper['h'] => 'pixels',
+					default => null,
+				};
+			}
 		}
 		return $verdicts;
 	}
@@ -205,29 +223,27 @@ class ApplyService {
 	 * Never deletes for good: a member stays when the trash move fails.
 	 *
 	 * @param int[] $ids
-	 * @return array{trashed: int[], refused: array<int, string>}
+	 * @return array{trashed: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 */
 	public function trashCopies(string $userId, string $year, int $group, array $ids): array {
 		$found = $this->bridge->copies($year)[$group] ?? null;
 		if ($found === null) {
 			throw new RuntimeException("no group $group in the copies file of $year");
 		}
-		$verdicts = $this->copyVerdicts($userId, $found);
+		$verdicts = $this->copyVerdicts($userId, [$group => $found], $this->bridge->copiesTime($year))[$group];
 		$home = $this->root->getUserFolder($userId);
 		$trashed = [];
 		$refused = [];
 		try {
 			foreach (array_unique($ids) as $id) {
 				if (!array_key_exists($id, $verdicts)) {
-					$refused[$id] = 'not a member of the group';
+					$refused[$id] = 'not_member';
 				} elseif ($verdicts[$id] !== null) {
 					$refused[$id] = $verdicts[$id];
+				} elseif ($this->moveToTrash($home, $userId, $id)) {
+					$trashed[] = $id;
 				} else {
-					if ($this->moveToTrash($home, $userId, $id)) {
-						$trashed[] = $id;
-					} else {
-						$refused[$id] = 'the trash did not take the file';
-					}
+					$refused[$id] = 'trash_failed';
 				}
 			}
 		} finally {
@@ -275,7 +291,10 @@ class ApplyService {
 		$this->appConfig->setValueString('rueckschau', 'protected_folders', json_encode(array_values(array_unique($folders)), JSON_UNESCAPED_UNICODE));
 	}
 
-	private function isProtected(string $path, array $folders): bool {
+	private function isProtected(?string $path, array $folders): bool {
+		if ($path === null) {
+			return true;
+		}
 		$path = mb_strtolower($path);
 		foreach ($folders as $folder) {
 			$folder = mb_strtolower($folder);

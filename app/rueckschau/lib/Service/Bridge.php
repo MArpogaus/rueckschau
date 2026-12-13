@@ -119,6 +119,10 @@ class Bridge {
 		return $rows;
 	}
 
+	public function copiesTime(string $year): int {
+		return (int)@filemtime($this->dir() . '/copies-' . $year . '.tsv');
+	}
+
 	/**
 	 * @return array<int, array{keeper: array{fileid: int, w: int, h: int}, members: list<array{fileid: int, cos: float, w: int, h: int}>}>|null
 	 *   the groups of strict copies of the year by group id, null when the year has no valid file

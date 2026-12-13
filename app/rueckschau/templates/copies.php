@@ -9,8 +9,16 @@ $first = $_['first'];
 <div id="rueckschau-photos">
 	<h2>Rückschau</h2>
 	<p class="years"><a href="<?php p($_['back']); ?>">Year <?php p($_['year']); ?></a> <a href="" aria-current="page">Copies</a></p>
-	<?php if ($_['trashed'] >= 0): ?>
-		<p class="notice"><?php p($_['trashed']); ?> moved to the trash, <?php p($_['refused']); ?> refused.</p>
+	<?php if ($_['stale']): ?>
+		<p class="notice">That group is not in the file any more.</p>
+	<?php elseif ($_['trashed'] >= 0): ?>
+		<?php $refused = array_sum($_['refused']); ?>
+		<?php if ($_['trashed'] === 0 && $refused === 0): ?>
+			<p class="notice">Nothing selected.</p>
+		<?php else: ?>
+			<?php $list = array_map(static fn (string $why, int $count): string => "$count $why", array_keys($_['refused']), $_['refused']); ?>
+			<p class="notice"><?php p($_['trashed']); ?> moved to the trash, <?php p($refused); ?> refused<?php p($refused > 0 ? ': ' . implode(', ', $list) : ''); ?>.</p>
+		<?php endif; ?>
 	<?php endif; ?>
 	<p>Groups left: <?php p($_['groups']); ?>. Photos that can go to the trash: <?php p($_['offered']); ?>. The checks run again when you click.</p>
 	<?php if ($first === null): ?>
@@ -35,7 +43,7 @@ $first = $_['first'];
 							<input type="checkbox" name="ids[]" value="<?php p($member['fileid']); ?>"<?php if ($why === null): ?> checked<?php else: ?> disabled<?php endif; ?>>
 							<?php p($member['w']); ?> x <?php p($member['h']); ?>, cos <?php p(number_format($member['cos'], 4, '.', '')); ?>
 						</label>
-						<?php if ($why !== null): ?><small>Not offered: <?php p($why); ?></small><?php endif; ?>
+						<?php if ($why !== null): ?><small>Not offered: <?php p($_['reasons'][$why]); ?></small><?php endif; ?>
 					</li>
 				<?php endforeach; ?>
 			</ul>

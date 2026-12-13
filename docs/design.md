@@ -276,8 +276,8 @@ and the run goes on. The engine lists only members that reach
 `copies.cos` to the keeper.
 
 The page `/copies/<year>` needs an admin. It shows the number of groups
-and the number of photos that can go to the trash. Then it shows the
-first group that the user did not skip: the keeper and its members with
+that have a photo that can go to the trash, and the number of these
+photos. Then it shows the first such group that the user did not skip: the keeper and its members with
 size and `cos`. The members start checked. "Move to trash" and "Skip
 group" are POST requests with the CSRF token. The app stores a skipped
 group per user and year in the lazy user value `skipped-<year>`.
@@ -294,6 +294,9 @@ when the user clicks:
   comparison ignores case.
 - The keeper file exists, and the member has fewer pixels than the keeper
   (width and height from the copies file).
+- Neither the member nor the keeper is newer than the copies file (the
+  time of the run). The service refuses a changed file with the reason
+  "changed since the run".
 - The trash app is on for the user. If it is off, the service refuses
   every id and deletes nothing.
 

@@ -193,9 +193,9 @@ def test_protected_folder_member_is_refused(tree):
 
 @pytest.mark.parametrize("size", ["1600\t1200", "800\t600"])
 def test_member_without_fewer_pixels_than_the_keeper_is_refused(tree, tmp_path, size):
-    """A member with more or equal pixels is shown as refused and stays."""
+    """A member with more or equal pixels is not offered and stays."""
     _seed(tmp_path, _rows(list(tree.values()), size))
-    assert "the member has no fewer pixels than the keeper" in _http(PAGE)[1]
+    assert "No group is left" in _http(PAGE)[1]
     _post(tree["keep.jpg"], "trash", [tree["a.jpg"]])
     assert _exists("a.jpg")
     assert _trash() == {}
@@ -215,6 +215,84 @@ def test_a_failed_trash_move_leaves_the_file(tree, bridge_dir):
         "",
         str(tree["a.jpg"]),
     ]
+
+
+def test_a_member_changed_since_the_run_is_refused(tree, bridge_dir):
+    """A member that is newer than the copies file is refused and not trashed."""
+    time.sleep(2)
+    status, _ = _dav("PUT", FILES + f"{FOLDER}/a.jpg", JPEG + b"changed")
+    assert status in (201, 204)
+    _post(tree["keep.jpg"], "trash", [tree["a.jpg"], tree["b.jpg"]])
+    assert _exists("a.jpg")
+    assert not _exists("b.jpg")
+    (trashed,) = _trash()
+    assert trashed.endswith("/b.jpg")
+    assert _journal(bridge_dir)[-1] == [
+        f"trash:1999:{tree['keep.jpg']}",
+        str(tree["b.jpg"]),
+        str(tree["a.jpg"]),
+    ]
+
+
+def test_a_changed_keeper_refuses_the_whole_group(tree):
+    """A keeper that is newer than the copies file stops every member."""
+    time.sleep(2)
+    status, _ = _dav("PUT", FILES + f"{FOLDER}/keep.jpg", JPEG + b"changed")
+    assert status in (201, 204)
+    page = _http(PAGE)[1]
+    assert "No group is left" in page
+    _post(tree["keep.jpg"], "trash", [tree["a.jpg"]])
+    assert _exists("a.jpg")
+    assert _trash() == {}
+
+
+def test_a_repeated_id_is_trashed_once(tree, bridge_dir):
+    """The same id twice in one post counts once."""
+    _post(tree["keep.jpg"], "trash", [tree["a.jpg"], tree["a.jpg"]])
+    assert not _exists("a.jpg")
+    assert _journal(bridge_dir)[-1] == [
+        f"trash:1999:{tree['keep.jpg']}",
+        str(tree["a.jpg"]),
+        "",
+    ]
+
+
+def test_a_member_of_two_groups_goes_once(tree, tmp_path, bridge_dir):
+    """After the first group trashed the file, the second group refuses it."""
+    keep, a, b = tree["keep.jpg"], tree["a.jpg"], tree["b.jpg"]
+    _seed(tmp_path, _rows([keep, a]) + _rows([b, a]))
+    assert "Groups left: 2" in _http(PAGE)[1]
+    _post(keep, "trash", [a])
+    assert not _exists("a.jpg")
+    _post(b, "trash", [a])
+    assert _journal(bridge_dir)[-2:] == [
+        [f"trash:1999:{keep}", str(a), ""],
+        [f"trash:1999:{b}", "", str(a)],
+    ]
+    assert len(_trash()) == 1
+
+
+def test_only_groups_with_an_offered_member_count(tree, tmp_path):
+    """A group whose members are all refused is neither counted nor shown."""
+    keep, a, b, c = (tree[n] for n in ("keep.jpg", "a.jpg", "b.jpg", "prot/c.jpg"))
+    _seed(tmp_path, _rows([keep, a]) + _rows([b, c]))
+    status, _ = _dav("PROPPATCH", FILES + f"{FOLDER}/a.jpg", FAVORITE)
+    assert status == 207
+    page = _http(PAGE)[1]
+    assert "Groups left: 1" in page
+    assert "Photos that can go to the trash: 1" in page
+    assert f'alt="Photo {b}"' in page
+    assert f'alt="Photo {a}"' not in page
+
+
+def test_the_page_after_a_post_says_what_happened(tree):
+    """Reasons are counted by key; an empty submit and a stale group have a message."""
+    assert _post(tree["keep.jpg"], "trash")[0] == 303
+    assert "Nothing selected" in _http(PAGE + "?trashed=0")[1]
+    page = _http(PAGE + "?trashed=1&why[favorite]=2&why[x]=5")[1]
+    assert "1 moved to the trash, 2 refused: 2 favorite." in page
+    assert _post(424242, "trash", [1])[0] == 303
+    assert "not in the file any more" in _http(PAGE + "?stale=1")[1]
 
 
 def test_the_keeper_and_foreign_ids_are_refused(tree):
@@ -237,7 +315,7 @@ def test_nothing_goes_without_the_trash_app(tree):
     """With the trash app disabled every member is refused and no file is deleted."""
     _occ("app:disable", "files_trashbin")
     try:
-        _wait(lambda: "the trash is not enabled" in _http(PAGE)[1])
+        _wait(lambda: "No group is left" in _http(PAGE)[1])
         _post(tree["keep.jpg"], "trash", [tree["a.jpg"]])
         assert _exists("a.jpg")
     finally:

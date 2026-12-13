@@ -14,26 +14,24 @@ summary of the image workflow run in the repository
 [nextcloud-photobook](https://github.com/MArpogaus/nextcloud-photobook),
 under Actions. Always pin the image by digest.
 
-Open the root gate first. It closes after the timer.
+## Before you start
+
+Open the root gate and set the variables in each new shell. The gate
+closes after the timer.
 
 ```sh
 root-gate on --timer 1h
-```
-
-Check out this repository on the host:
-
-```sh
 SRC=$HOME/rueckschau
-git clone https://github.com/MArpogaus/rueckschau "$SRC"
-```
-
-Set the variables:
-
-```sh
 NCHOME=/var/services/nextcloud
 IMAGE=ghcr.io/marpogaus/nextcloud-photobook@sha256:<digest>
 NC_USER=<your Nextcloud user id>
 ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
+```
+
+Check out this repository on the host once:
+
+```sh
+git clone https://github.com/MArpogaus/rueckschau "$SRC"
 ```
 
 ## State directory
@@ -137,7 +135,7 @@ run0 systemctl enable --now nextcloud-photobook-request.path
 
 ## Update
 
-In a new shell, set the variables of "Before you start" again.
+In a new shell, run the first block of "Before you start" again.
 Update only while no run is active. Both commands must list nothing.
 
 ```sh

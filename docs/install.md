@@ -148,6 +148,8 @@ run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,
 ```
 
 Run `git -C "$SRC" fetch --tags && git -C "$SRC" checkout <tag>` and set `IMAGE` to the new digest.
+A new engine digest alone works with the installed tag when the engine
+keeps the column list of `test/golden/columns.txt`.
 Copy the scripts again with the block "Host scripts". Run the blocks
 "App" and "Units". Then set the new digest and restart the path unit:
 

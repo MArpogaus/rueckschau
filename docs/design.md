@@ -82,9 +82,9 @@ App (0.2.0): Administration settings -> Photobook -> Suggest photos
 ### 2.1 The app and its bridge
 
 A Nextcloud app is feasible, but it is not the more maintainable route
-for this job. F is E plus a PHP app. It buys a settings page and a
-status view. It costs a second language and a `max-version` bump
-per NC major. E came first; F builds on it as 0.2.0.
+for this job. The app is the engine plus a PHP app. It buys a settings
+page and a status view. It costs a second language and a `max-version`
+bump per NC major. The engine came first; the app builds on it as 0.2.0.
 
 - The app (`app/photobook`) is an admin settings section with plain
   HTML forms and no JavaScript build. It reads `status.json` and
@@ -127,7 +127,7 @@ per NC major. E came first; F builds on it as 0.2.0.
   400, 409, 412) and the form with its token in a browser. Also proven:
   the stale rule, the page, the bridge, and a backtest and a yearly run
   that report through it. Not proven: the path unit on the host with
-  SELinux and the rootless user namespace (S2).
+  SELinux and the rootless user namespace. The test VM must check this before a release.
 
 ### 2.2 Export
 
@@ -161,7 +161,7 @@ host tests on the dev stack (`test/test_host.py`) check them.
 4. `occ tag:files:delete <id> photobook-<year> restricted` for dropped
    ids, `tag:files:add` for new ids, in a `for` loop (occ's `exec -i`
    would eat a `while read` stdin). The tag id stays; re-runs touch only
-   changed files. Favorites are never touched (R3).
+   changed files. Favorites are never touched.
 
 ### 2.4 Host script and run unit
 
@@ -196,6 +196,14 @@ only when the container is gone. The stop takes up to 30 s, because the
 engine does not handle TERM and podman kills it after 30 s. The next run
 continues from the last checkpoint, at most 10 minutes old. The lock stays
 held until the container is gone, also during start-up.
+
+Role changes in the deployment (step 2): the subvolume, the copy of the
+host files, the environment file and an image pull at deploy. The role
+README lists the new variables: `nextcloud_service_photobook_image`,
+`_user` (`^[A-Za-z0-9_.@-]*$`, empty allowed), `_memory` (2G) and `_cpu`
+(300%). The limits are not in the role's memory and CPU dicts, because
+the role asserts that their keys equal the containers. A log alert rule
+reports a failed `nextcloud-photobook@` unit.
 
 ## 3. Usability
 

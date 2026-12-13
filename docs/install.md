@@ -5,10 +5,27 @@ host. This is the one install guide of the Nextcloud side. Run the
 commands on the host as `core`. They assume the service user `nextcloud`.
 Test each command on the test VM first.
 
+The engine runs from a container image. Get its digest from the step
+summary of the image workflow run in the repository
+[nextcloud-photobook](https://github.com/MArpogaus/nextcloud-photobook),
+under Actions. Always pin the image by digest.
+
 ```sh
 SRC=<path of a checkout of this repository on the host>
 NCHOME=/var/services/nextcloud
+IMAGE=ghcr.io/marpogaus/nextcloud-photobook@sha256:<digest>
+NC_USER=<your Nextcloud user id>
 ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
+```
+
+## State directory
+
+Create the state directory as a Btrfs subvolume, so that it stays out of
+snapshots and backups. The engine writes its manifest and results there.
+
+```sh
+run0 -u nextcloud btrfs subvolume create "$NCHOME/data/photobook"
+run0 -u nextcloud chmod 0700 "$NCHOME/data/photobook"
 ```
 
 ## Host scripts
@@ -29,11 +46,27 @@ run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" "$NCHOME/bin/photobook-e
 
 ## Inventory
 
+The inventory query prints photos, favorites and preview coverage per
+year. It runs in a read-only database session.
+
 ```sh
 run0 cat "$SRC/sql/inventory.sql" |
   ncu podman exec -i -u postgres -e PGOPTIONS="-c default_transaction_read_only=on" nextcloud-db \
   psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$NC_USER"
 ```
+
+- Compare `favorites` with the sizes of the printed books. A year whose
+  favorites match a book is a book year.
+- `no_exif_date` counts photos without an EXIF capture date, for example
+  photos saved from messengers. Memories dates them by the file time,
+  which can be years off.
+- `with_gps` counts photos with a position; trip detection needs them.
+  `with_place` counts photos with a Memories place.
+- `no_1024` counts photos without a 1024 preview. The engine skips them,
+  and a favorite without a preview loses its label. `no_1024_gb` is the
+  size of the originals that a backfill reads.
+- Backfill the previews of one folder before a run:
+  `ncu podman exec -u www-data nextcloud-app php occ preview:generate-all --path="/<user>/files/<folder>"`.
 
 ## App
 
@@ -48,10 +81,9 @@ ncu podman exec -u www-data nextcloud-app php occ app:enable photobook
 
 ## Units
 
-Write the 3 units with the instance id, reload systemd and read them.
-Then create `/etc/nextcloud-photobook.env` from
-`host/nextcloud-photobook.env.example`. Set `PHOTOBOOK_IMAGE` to the
-image digest and `PHOTOBOOK_USER` to your user id.
+Write the 3 units with the instance id and reload systemd. Create
+`/etc/nextcloud-photobook.env` from the template once; a second run
+keeps it. The template sets the image, the user id and the limits.
 
 ```sh
 ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid) && test -n "$ID" &&
@@ -59,23 +91,68 @@ for f in nextcloud-photobook@.service nextcloud-photobook-request.service nextcl
   sed "s/INSTANCEID/$ID/" "$SRC/host/$f" | run0 tee "/etc/systemd/system/$f" >/dev/null
 done
 run0 systemctl daemon-reload
-run0 test -e /etc/nextcloud-photobook.env || run0 cp "$SRC/host/nextcloud-photobook.env.example" /etc/nextcloud-photobook.env
-run0 vi /etc/nextcloud-photobook.env
+run0 test -e /etc/nextcloud-photobook.env || {
+  run0 cp "$SRC/host/nextcloud-photobook.env.example" /etc/nextcloud-photobook.env
+  run0 sed -i -e "s|^PHOTOBOOK_IMAGE=.*|PHOTOBOOK_IMAGE=$IMAGE|" -e "s|^PHOTOBOOK_USER=.*|PHOTOBOOK_USER=$NC_USER|" /etc/nextcloud-photobook.env; }
+run0 systemctl cat nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path
+```
+
+Read the units. Then enable the path unit:
+
+```sh
 run0 systemctl enable --now nextcloud-photobook-request.path
 ```
 
 ## Update
 
-Update only while no run is active. Copy the scripts again, run the
-blocks "App" and "Units", set `PHOTOBOOK_IMAGE` to the new digest and
-restart the path unit.
+Update only while no run is active. Both commands must list nothing.
+
+```sh
+run0 systemctl list-units --state=active,activating,deactivating 'nextcloud-photobook@*'
+run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,deactivating 'photobook-*'
+```
+
+Pull the new checkout into `SRC` and set `IMAGE` to the new digest.
+Copy the scripts again with the block "Host scripts". Run the blocks
+"App" and "Units". Then set the new digest and restart the path unit:
+
+```sh
+run0 sed -i "s|^PHOTOBOOK_IMAGE=.*|PHOTOBOOK_IMAGE=$IMAGE|" /etc/nextcloud-photobook.env
+run0 systemctl restart nextcloud-photobook-request.path
+```
+
+## States
+
+The page shows one of 4 states.
+
+| State | Meaning |
+|---|---|
+| `running` | The engine works. |
+| `ranked` | The run picked the suggestions, and the apply script sets the tag. |
+| `done` | The tag holds the suggestions, or the backtest finished. |
+| `failed` | The journal of `nextcloud-photobook@<target>` holds the error. |
+
+While a request waits or a run is `running` or `ranked`, the page offers
+no new run. A `running` or `ranked` state older than 37 hours counts as
+stale, and the page offers runs again. A request waits while a run is
+active, also a backtest that you started by hand. It starts when that
+run ends. "Withdraw the request" removes it.
+
+A request that stays while no run is active means that the path unit
+does not watch. Check it with
+`run0 systemctl status nextcloud-photobook-request.path`. The run unit
+skips while any `photobook-*` unit of the service user runs.
 
 ## Host scripts and variables
 
 `photobook-run.sh <year>|evaluate` exports the manifest and runs the
 engine. `photobook-apply.sh <year>` makes the tag hold exactly the
-suggestions. `photobook-bridge.sh` reads a request of the app and writes
-its status, the backtest reports and the trips tables.
+suggestions and touches no other tag and no favorite.
+`photobook-bridge.sh` reads a request of the app and writes its status,
+the backtest reports and the trips tables. All 3 run as the service
+user. The bridge reads and writes the app's files inside `nextcloud-app`
+as `www-data`. Without the bridge, the run and apply scripts work and
+log that they cannot report the status.
 
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|
@@ -89,3 +166,11 @@ its status, the backtest reports and the trips tables.
 | `PHOTOBOOK_DB_CONTAINER` | `nextcloud-db` | run, apply | Database container |
 | `PHOTOBOOK_DB_USER` | `nextcloud` | run, apply | Database user |
 | `PHOTOBOOK_DB_NAME` | `nextcloud` | run, apply | Database name |
+
+The unit reads `PHOTOBOOK_SERVICE_USER`, `PHOTOBOOK_SERVICE_HOME`,
+`PHOTOBOOK_IMAGE`, `PHOTOBOOK_USER`, `PHOTOBOOK_MEMORY` and
+`PHOTOBOOK_CPU` from `/etc/nextcloud-photobook.env`. It passes only the
+image and the user to the scripts; the other variables keep their
+defaults. A lower `PHOTOBOOK_CPU` slows the 3 engine threads down. For
+the memory limit, see the peak memory in section 6 of the engine's
+[design](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/design.md).

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\Photobook\Settings;
+namespace OCA\Rueckschau\Settings;
 
-use OCA\Photobook\Service\Bridge;
+use OCA\Rueckschau\Service\Bridge;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IDateTimeFormatter;
 use OCP\IURLGenerator;
@@ -24,7 +24,7 @@ class Admin implements ISettings {
 			'text' => $text['text'],
 			'when' => $this->dates->formatDateTime($text['time']),
 		], $texts);
-		return new TemplateResponse('photobook', 'admin', [
+		return new TemplateResponse('rueckschau', 'admin', [
 			'status' => $status,
 			'when' => $status === null ? '' : $this->dates->formatDateTime($status['time']),
 			'stale' => $this->bridge->stale($status),
@@ -33,13 +33,13 @@ class Admin implements ISettings {
 			'reports' => $dated($this->bridge->reports()),
 			'trips' => $dated($this->bridge->trips()),
 			'year' => (string)((int)date('Y') - 1),
-			'action' => $this->urls->linkToRoute('photobook.run.run'),
-			'withdraw' => $this->urls->linkToRoute('photobook.run.withdraw'),
+			'action' => $this->urls->linkToRoute('rueckschau.run.run'),
+			'withdraw' => $this->urls->linkToRoute('rueckschau.run.withdraw'),
 		], '');
 	}
 
 	public function getSection(): string {
-		return 'photobook';
+		return 'rueckschau';
 	}
 
 	public function getPriority(): int {

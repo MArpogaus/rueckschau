@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\Photobook\Settings;
+namespace OCA\Rueckschau\Settings;
 
 use OCP\IURLGenerator;
 use OCP\Settings\IIconSection;
@@ -14,11 +14,11 @@ class Section implements IIconSection {
 	}
 
 	public function getID(): string {
-		return 'photobook';
+		return 'rueckschau';
 	}
 
 	public function getName(): string {
-		return 'Photobook';
+		return 'Rückschau';
 	}
 
 	public function getPriority(): int {
@@ -26,6 +26,6 @@ class Section implements IIconSection {
 	}
 
 	public function getIcon(): string {
-		return $this->urls->imagePath('photobook', 'app-dark.svg');
+		return $this->urls->imagePath('rueckschau', 'app-dark.svg');
 	}
 }

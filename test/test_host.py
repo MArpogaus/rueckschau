@@ -1,11 +1,11 @@
-"""Host side against a Nextcloud stack: export.sql and photobook-apply.sh.
+"""Host side against a Nextcloud stack: export.sql and rueckschau-apply.sh.
 
-Runs only with ``PHOTOBOOK_DEVSTACK=1`` and a running stack. The containers
-and the user come from ``PHOTOBOOK_PODMAN`` (podman), ``PHOTOBOOK_APP_CONTAINER``
-(nextcloud-app), ``PHOTOBOOK_DB_CONTAINER`` (nextcloud-db) and
-``PHOTOBOOK_TEST_USER`` (admin). ``PHOTOBOOK_IMAGE`` is the engine image that
+Runs only with ``RUECKSCHAU_DEVSTACK=1`` and a running stack. The containers
+and the user come from ``RUECKSCHAU_PODMAN`` (podman), ``RUECKSCHAU_APP_CONTAINER``
+(nextcloud-app), ``RUECKSCHAU_DB_CONTAINER`` (nextcloud-db) and
+``RUECKSCHAU_TEST_USER`` (admin). ``RUECKSCHAU_IMAGE`` is the engine image that
 checks the exported manifest. The tests add and remove the tag
-``photobook-1999``, restore the status file of the app, and change nothing else.
+``rueckschau-1999``, restore the status file of the app, and change nothing else.
 """
 
 import os
@@ -15,13 +15,13 @@ import pytest
 from conftest import MANIFEST_COLUMNS, REPO
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("PHOTOBOOK_DEVSTACK") != "1", reason="needs PHOTOBOOK_DEVSTACK=1"
+    os.environ.get("RUECKSCHAU_DEVSTACK") != "1", reason="needs RUECKSCHAU_DEVSTACK=1"
 )
-PODMAN = os.environ.get("PHOTOBOOK_PODMAN", "podman")
-APP = os.environ.get("PHOTOBOOK_APP_CONTAINER", "nextcloud-app")
-DB = os.environ.get("PHOTOBOOK_DB_CONTAINER", "nextcloud-db")
-USER = os.environ.get("PHOTOBOOK_TEST_USER", "admin")
-TAG = "photobook-1999"
+PODMAN = os.environ.get("RUECKSCHAU_PODMAN", "podman")
+APP = os.environ.get("RUECKSCHAU_APP_CONTAINER", "nextcloud-app")
+DB = os.environ.get("RUECKSCHAU_DB_CONTAINER", "nextcloud-db")
+USER = os.environ.get("RUECKSCHAU_TEST_USER", "admin")
+TAG = "rueckschau-1999"
 
 
 def _psql(sql: str, *args: str) -> str:
@@ -74,10 +74,10 @@ def manifest(tmp_path_factory):
 def _engine_rejects(path) -> str:
     """Return the error of the engine's ``read_manifest`` for a file, or ``""``.
 
-    The dev stack tests need ``PHOTOBOOK_IMAGE``: without it the test fails.
+    The dev stack tests need ``RUECKSCHAU_IMAGE``: without it the test fails.
     """
-    image = os.environ.get("PHOTOBOOK_IMAGE")
-    assert image, "set PHOTOBOOK_IMAGE to the engine image for the dev stack tests"
+    image = os.environ.get("RUECKSCHAU_IMAGE")
+    assert image, "set RUECKSCHAU_IMAGE to the engine image for the dev stack tests"
     code = "from pathlib import Path; from photosieve.data import read_manifest; "
     code += f"read_manifest(Path('/m/{path.name}'))"
     cmd = [PODMAN, "run", "--rm", "--network", "none", "--entrypoint", "python",
@@ -177,9 +177,9 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
            (manifest / "export" / "manifest.tsv").read_text().splitlines()]  # fmt: skip
     assert len(ids) >= 4, "the stack needs at least 4 indexed photos"
     (manifest / "select").mkdir(exist_ok=True)
-    env = {**os.environ, "PHOTOBOOK_STATE": str(manifest), "PHOTOBOOK_PODMAN": PODMAN,
-           "PHOTOBOOK_APP_CONTAINER": APP, "PHOTOBOOK_DB_CONTAINER": DB}  # fmt: skip
-    apply = [str(REPO / "host" / "photobook-apply.sh"), "1999"]
+    env = {**os.environ, "RUECKSCHAU_STATE": str(manifest), "RUECKSCHAU_PODMAN": PODMAN,
+           "RUECKSCHAU_APP_CONTAINER": APP, "RUECKSCHAU_DB_CONTAINER": DB}  # fmt: skip
+    apply = [str(REPO / "host" / "rueckschau-apply.sh"), "1999"]
     before = _snapshot()
     try:
         for wanted, expect in [(ids[:3], "3 added, 0 removed, 3"),

@@ -12,8 +12,8 @@ MANIFEST_COLUMNS = tuple((REPO / "test" / "golden" / "columns.txt").read_text().
 
 def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
     """Run a shell script as www-data in the Nextcloud container of the stack."""
-    podman = os.environ.get("PHOTOBOOK_PODMAN", "podman")
-    app = os.environ.get("PHOTOBOOK_APP_CONTAINER", "nextcloud-app")
+    podman = os.environ.get("RUECKSCHAU_PODMAN", "podman")
+    app = os.environ.get("RUECKSCHAU_APP_CONTAINER", "nextcloud-app")
     cmd = [podman, "exec", "-i", "-u", "www-data", app, "sh", "-c", script, "sh", *args]
     return subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)
 
@@ -22,7 +22,7 @@ def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess
 def bridge_dir():
     """Yield the app's bridge directory on the stack; restore its status file after."""
     occ = "php /var/www/html/occ config:system:get"
-    found = www(f'echo "$({occ} datadirectory)/appdata_$({occ} instanceid)/photobook"')
+    found = www(f'echo "$({occ} datadirectory)/appdata_$({occ} instanceid)/rueckschau"')
     assert found.returncode == 0, found.stderr
     path = found.stdout.strip()
     saved = www('cat "$1/status.json"', path)

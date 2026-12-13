@@ -3,32 +3,32 @@ set -euo pipefail
 umask 077
 
 die() {
-	echo "photobook: $*" >&2
+	echo "rueckschau: $*" >&2
 	exit 2
 }
 
 target=${1:-}
 case $target in
 evaluate | [0-9][0-9][0-9][0-9]) ;;
-*) die "usage: photobook-run.sh <year>|evaluate" ;;
+*) die "usage: rueckschau-run.sh <year>|evaluate" ;;
 esac
-image=${PHOTOBOOK_IMAGE:?PHOTOBOOK_IMAGE is not set}
-user=${PHOTOBOOK_USER:?PHOTOBOOK_USER is not set}
+image=${RUECKSCHAU_IMAGE:?RUECKSCHAU_IMAGE is not set}
+user=${RUECKSCHAU_USER:?RUECKSCHAU_USER is not set}
 [[ $user =~ ^[A-Za-z0-9_.@-]+$ ]] || die "bad Nextcloud user id"
-state=${PHOTOBOOK_STATE:-$HOME/data/photobook}
-data=${PHOTOBOOK_DATA:-$HOME/data/data}
-threads=${PHOTOBOOK_THREADS:-3}
-[[ $threads =~ ^[0-9]+$ ]] || die "bad PHOTOBOOK_THREADS"
-podman=${PHOTOBOOK_PODMAN:-podman}
-app=${PHOTOBOOK_APP_CONTAINER:-nextcloud-app}
-db=${PHOTOBOOK_DB_CONTAINER:-nextcloud-db}
-db_user=${PHOTOBOOK_DB_USER:-nextcloud}
-db_name=${PHOTOBOOK_DB_NAME:-nextcloud}
+state=${RUECKSCHAU_STATE:-$HOME/data/photosieve}
+data=${RUECKSCHAU_DATA:-$HOME/data/data}
+threads=${RUECKSCHAU_THREADS:-3}
+[[ $threads =~ ^[0-9]+$ ]] || die "bad RUECKSCHAU_THREADS"
+podman=${RUECKSCHAU_PODMAN:-podman}
+app=${RUECKSCHAU_APP_CONTAINER:-nextcloud-app}
+db=${RUECKSCHAU_DB_CONTAINER:-nextcloud-db}
+db_user=${RUECKSCHAU_DB_USER:-nextcloud}
+db_name=${RUECKSCHAU_DB_NAME:-nextcloud}
 [[ -d $state ]] || die "$state does not exist; create it as a subvolume first"
 exec 9<"$state"
 flock -n 9 || die "another run holds the lock on $state"
-bridge="$(dirname "$0")/photobook-bridge.sh"
-export_sql="$(dirname "$0")/photobook-export.sql"
+bridge="$(dirname "$0")/rueckschau-bridge.sh"
+export_sql="$(dirname "$0")/rueckschau-export.sql"
 [[ -f $export_sql ]] || die "$export_sql is missing"
 no_links() {
 	local link
@@ -36,7 +36,7 @@ no_links() {
 	[[ -z $link ]] || die "a symlink is in the state: $link"
 }
 status() {
-	"$bridge" status "$target" "$@" || echo "photobook: cannot report the status" >&2
+	"$bridge" status "$target" "$@" || echo "rueckschau: cannot report the status" >&2
 }
 trap 'rm -f "$state/export/manifest.tsv.tmp"; status failed' EXIT
 cname=
@@ -58,7 +58,7 @@ instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
 previews="$data/appdata_$instanceid/preview"
 
-echo "photobook: export $user"
+echo "rueckschau: export $user"
 mkdir -p "$state/export"
 "$podman" exec -i -u postgres \
 	-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
@@ -68,13 +68,13 @@ job=$!
 wait $job
 job=
 mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
-echo "photobook: $(wc -l <"$state/export/manifest.tsv") photos exported"
+echo "rueckschau: $(wc -l <"$state/export/manifest.tsv") photos exported"
 
 run_opts=()
 [[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
-echo "photobook: engine $target"
+echo "rueckschau: engine $target"
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
-cname=photobook-$target-$$
+cname=rueckschau-$target-$$
 "$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
 	--pids-limit=512 -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
@@ -93,7 +93,7 @@ if [[ $target == evaluate ]]; then
 	for report in "$state"/evaluate/*.txt; do
 		variant=$(basename "$report" .txt)
 		"$bridge" report "$variant" "$report" ||
-			echo "photobook: cannot report $variant" >&2
+			echo "rueckschau: cannot report $variant" >&2
 		verdict=fail
 		[[ $(tail -n 1 "$report") == *": pass" ]] && verdict=pass
 		verdicts+=("$variant $verdict")
@@ -102,12 +102,12 @@ if [[ $target == evaluate ]]; then
 	detail=$(printf '%s, ' "${verdicts[@]}")
 	trap - EXIT
 	status "done" "${detail%, }"
-	echo "photobook: done evaluate; results in $state/evaluate/"
+	echo "rueckschau: done evaluate; results in $state/evaluate/"
 else
 	count=$(wc -l <"$state/select/$target.txt")
 	"$bridge" trips "$target" "$state/select/$target.trips.txt" ||
-		echo "photobook: cannot report the trips" >&2
+		echo "rueckschau: cannot report the trips" >&2
 	trap - EXIT
 	status ranked "$count suggestions"
-	echo "photobook: done $target; $count suggestions"
+	echo "rueckschau: done $target; $count suggestions"
 fi

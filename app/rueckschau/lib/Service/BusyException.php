@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\Photobook\Service;
+namespace OCA\Rueckschau\Service;
 
 use RuntimeException;
 

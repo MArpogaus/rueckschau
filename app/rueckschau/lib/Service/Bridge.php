@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\Photobook\Service;
+namespace OCA\Rueckschau\Service;
 
 use InvalidArgumentException;
 use OCP\IConfig;
@@ -21,7 +21,7 @@ class Bridge {
 	public function dir(): string {
 		$data = rtrim($this->config->getSystemValueString('datadirectory'), '/');
 		$instance = $this->config->getSystemValueString('instanceid');
-		return $data . '/appdata_' . $instance . '/photobook';
+		return $data . '/appdata_' . $instance . '/rueckschau';
 	}
 
 	public function status(): ?array {

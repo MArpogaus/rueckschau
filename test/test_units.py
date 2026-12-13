@@ -9,7 +9,7 @@ import subprocess
 import pytest
 from conftest import REPO
 
-ENV = {"PHOTOBOOK_SERVICE_USER": "nextcloud", "PHOTOBOOK_SERVICE_HOME": "/home/nc"}
+ENV = {"RUECKSCHAU_SERVICE_USER": "nextcloud", "RUECKSCHAU_SERVICE_HOME": "/home/nc"}
 
 
 def _command(unit: str, key: str, instance: str = "") -> list[str]:
@@ -60,7 +60,7 @@ def systemd(tmp_path):
     return _run
 
 
-REQUEST = _command("nextcloud-photobook-request.service", "ExecStart")
+REQUEST = _command("rueckschau-request.service", "ExecStart")
 LISTING = "list-units --plain --no-legend --state=active,activating,deactivating"
 
 
@@ -76,7 +76,7 @@ def test_valid_request_starts_the_run(systemd):
     """A year starts exactly that instance, without blocking."""
     proc, calls = systemd(REQUEST, "2024\n")
     assert proc.returncode == 0
-    start = "systemctl start --no-block nextcloud-photobook@2024.service"
+    start = "systemctl start --no-block rueckschau@2024.service"
     assert _starts(calls) == [start]
 
 
@@ -101,8 +101,8 @@ def test_failed_read_waits_and_starts_nothing(systemd):
 @pytest.mark.parametrize(
     "running",
     [
-        {"active": "nextcloud-photobook@2024.service loaded"},
-        {"user_active": "photobook-run.service loaded"},
+        {"active": "rueckschau@2024.service loaded"},
+        {"user_active": "rueckschau-run.service loaded"},
     ],
 )
 def test_active_run_leaves_the_request_waiting(systemd, running):
@@ -112,45 +112,45 @@ def test_active_run_leaves_the_request_waiting(systemd, running):
     assert _starts(calls) == []
     assert _reads(calls) == []
     assert "sleep 30" in calls
-    assert f"systemctl {LISTING} nextcloud-photobook@*.service" in calls
+    assert f"systemctl {LISTING} rueckschau@*.service" in calls
 
 
-CONDITION = _command("nextcloud-photobook@.service", "ExecCondition", "2024")
+CONDITION = _command("rueckschau@.service", "ExecCondition", "2024")
 
 
 @pytest.mark.parametrize(
     ("user_active", "list_rc", "expect"),
     [
         ("", 0, 0),
-        ("photobook-run.service loaded", 0, 1),
-        ("photobook-apply-2023.service loaded", 0, 1),
+        ("rueckschau-run.service loaded", 0, 1),
+        ("rueckschau-apply-2023.service loaded", 0, 1),
         ("", 1, 0),
     ],
 )
 def test_condition_skips_while_a_user_run_is_active(
     systemd, user_active, list_rc, expect
 ):
-    """The unit skips (1) while any photobook-* user unit runs; else it runs (0).
+    """The unit skips (1) while any rueckschau-* user unit runs; else it runs (0).
 
     An unreachable user manager lets the unit run; its systemd-run then
     fails, and ExecStopPost reports the failure.
     """
     proc, calls = systemd(CONDITION, user_active=user_active, list_rc=list_rc)
     assert proc.returncode == expect
-    assert calls == [f"systemctl --machine=nextcloud@ --user {LISTING} photobook-*"]
+    assert calls == [f"systemctl --machine=nextcloud@ --user {LISTING} rueckschau-*"]
 
 
-STOP = _command("nextcloud-photobook@.service", "ExecStopPost", "2024")
+STOP = _command("rueckschau@.service", "ExecStopPost", "2024")
 
 
 def test_stop_names_the_inner_units_that_the_run_starts():
     """ExecStopPost stops exactly the inner units that this instance starts."""
-    start = " ".join(_command("nextcloud-photobook@.service", "ExecStart", "2024"))
-    post = " ".join(_command("nextcloud-photobook@.service", "ExecStartPost", "2024"))
-    assert "--unit=photobook-run-2024 " in start
+    start = " ".join(_command("rueckschau@.service", "ExecStart", "2024"))
+    post = " ".join(_command("rueckschau@.service", "ExecStartPost", "2024"))
+    assert "--unit=rueckschau-run-2024 " in start
     assert " -p KillMode=mixed " in start
-    assert "--unit=photobook-apply-2024 " in post
-    assert "stop photobook-run-2024.service photobook-apply-2024.service;" in STOP[2]
+    assert "--unit=rueckschau-apply-2024 " in post
+    assert "stop rueckschau-run-2024.service rueckschau-apply-2024.service;" in STOP[2]
 
 
 def test_skip_stops_nothing(systemd):
@@ -167,7 +167,7 @@ def test_success_or_manual_stop_stops_the_inner_units(systemd):
     """
     proc, calls = systemd(STOP, result="success")
     assert proc.returncode == 0
-    units = "photobook-run-2024.service photobook-apply-2024.service"
+    units = "rueckschau-run-2024.service rueckschau-apply-2024.service"
     assert calls == [f"systemctl --machine=nextcloud@ --user stop {units}"]
 
 
@@ -175,9 +175,9 @@ def test_failure_stops_its_own_inner_units_and_reports(systemd):
     """A failed run stops only its own user units and reports failed."""
     proc, calls = systemd(STOP, result="timeout")
     assert proc.returncode == 0
-    units = "photobook-run-2024.service photobook-apply-2024.service"
+    units = "rueckschau-run-2024.service rueckschau-apply-2024.service"
     assert calls[0] == f"systemctl --machine=nextcloud@ --user stop {units}"
     assert calls[1].startswith("systemd-run --machine=nextcloud@ --user ")
     assert calls[1].endswith(
-        "/home/nc/bin/photobook-bridge.sh status 2024 failed the unit failed"
+        "/home/nc/bin/rueckschau-bridge.sh status 2024 failed the unit failed"
     )

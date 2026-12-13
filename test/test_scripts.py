@@ -1,4 +1,4 @@
-"""photobook-run.sh with stand-ins for podman, the engine and the bridge."""
+"""rueckschau-run.sh with stand-ins for podman, the engine and the bridge."""
 
 import fcntl
 import os
@@ -49,24 +49,24 @@ def _executable(path, body):
 
 @pytest.fixture
 def run(tmp_path):
-    """Return a function that runs a copy of photobook-run.sh with stand-ins."""
+    """Return a function that runs a copy of rueckschau-run.sh with stand-ins."""
     bin_dir, state = tmp_path / "bin", tmp_path / "state"
     bin_dir.mkdir()
     state.mkdir()
-    shutil.copy(REPO / "host" / "photobook-run.sh", bin_dir / "photobook-run.sh")
+    shutil.copy(REPO / "host" / "rueckschau-run.sh", bin_dir / "rueckschau-run.sh")
     log = tmp_path / "bridge.log"
     _executable(
-        bin_dir / "photobook-bridge.sh",
+        bin_dir / "rueckschau-bridge.sh",
         f'#!/bin/bash\necho "$*" >>{log}\n[[ $1 != trips ]] || exit "$TRIPS_RC"\n',
     )
-    (bin_dir / "photobook-export.sql").write_text("SELECT 1;\n")
+    (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
     def _env(engine, export_rc=0, trips_rc=0):
-        return {**os.environ, "PHOTOBOOK_IMAGE": "img", "PHOTOBOOK_USER": "admin",
-               "PHOTOBOOK_STATE": str(state), "PHOTOBOOK_DATA": str(tmp_path),
-               "PHOTOBOOK_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
+        return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
+               "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
+               "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
                "TRIPS_RC": str(trips_rc), "CALLS": str(calls_log)}  # fmt: skip
 
@@ -75,13 +75,13 @@ def run(tmp_path):
 
     def _run(target, engine, export_rc=0, trips_rc=0):
         env = _env(engine, export_rc, trips_rc)
-        proc = subprocess.run([str(bin_dir / "photobook-run.sh"), target], env=env,
+        proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
                               capture_output=True, text=True, check=False)  # fmt: skip
         return proc, _bridge_calls(), state
 
     _run.bridge_calls = _bridge_calls
     _run.start = lambda target, engine: subprocess.Popen(
-        [str(bin_dir / "photobook-run.sh"), target], env=_env(engine),
+        [str(bin_dir / "rueckschau-run.sh"), target], env=_env(engine),
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)  # fmt: skip
 
     _run.podman_calls = lambda: (
@@ -106,7 +106,7 @@ def test_engine_call_is_locked_down(run, tmp_path, target):
     assert proc.returncode == 0, proc.stderr
     (engine,) = [c for c in run.podman_calls() if "--read-only --tmpfs" in c]
     args = engine.split()
-    assert re.fullmatch(rf"photobook-{target}-\d+", args.pop(2))
+    assert re.fullmatch(rf"rueckschau-{target}-\d+", args.pop(2))
     assert args == [
         "run", "--name", "--rm", "--cgroups=split", "--network=none", "--cap-drop=all",
         "--security-opt=no-new-privileges", "--read-only", "--tmpfs",
@@ -165,7 +165,7 @@ def test_engine_exit_code_still_fails_the_run(run):
 
 
 def test_export_feeds_the_sql_next_to_the_script_read_only(run, tmp_path):
-    """The export pipes photobook-export.sql into a read-only psql, no image."""
+    """The export pipes rueckschau-export.sql into a read-only psql, no image."""
     proc, _, _ = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
     (export,) = [c for c in run.podman_calls() if c.startswith("exec -i -u postgres")]
@@ -174,11 +174,11 @@ def test_export_feeds_the_sql_next_to_the_script_read_only(run, tmp_path):
 
 
 def test_missing_export_sql_stops_before_podman(run, tmp_path):
-    """Without photobook-export.sql next to the script the run exits 2 at once."""
-    (tmp_path / "bin" / "photobook-export.sql").unlink()
+    """Without rueckschau-export.sql next to the script the run exits 2 at once."""
+    (tmp_path / "bin" / "rueckschau-export.sql").unlink()
     proc, calls, _ = run("2024", "year")
     assert proc.returncode == 2
-    assert "photobook-export.sql is missing" in proc.stderr
+    assert "rueckschau-export.sql is missing" in proc.stderr
     assert run.podman_calls() == []
     assert calls == []
 
@@ -301,15 +301,15 @@ def test_apply_counts_a_failed_add_and_goes_on(tmp_path):
     bin_dir, state = tmp_path / "bin", tmp_path / "state"
     for d in (bin_dir, state / "export", state / "select"):
         d.mkdir(parents=True)
-    shutil.copy(REPO / "host" / "photobook-apply.sh", bin_dir / "photobook-apply.sh")
+    shutil.copy(REPO / "host" / "rueckschau-apply.sh", bin_dir / "rueckschau-apply.sh")
     log = tmp_path / "bridge.log"
-    _executable(bin_dir / "photobook-bridge.sh", f'#!/bin/bash\necho "$*" >>{log}\n')
+    _executable(bin_dir / "rueckschau-bridge.sh", f'#!/bin/bash\necho "$*" >>{log}\n')
     _executable(bin_dir / "podman", APPLY_PODMAN)
     (state / "export" / "manifest.tsv").write_text("1\tx\n2\tx\n3\tx\n")
     (state / "select" / "2024.txt").write_text("2\n3\n")
-    env = {**os.environ, "PHOTOBOOK_STATE": str(state),
-           "PHOTOBOOK_PODMAN": str(bin_dir / "podman")}  # fmt: skip
-    proc = subprocess.run([str(bin_dir / "photobook-apply.sh"), "2024"], env=env,
+    env = {**os.environ, "RUECKSCHAU_STATE": str(state),
+           "RUECKSCHAU_PODMAN": str(bin_dir / "podman")}  # fmt: skip
+    proc = subprocess.run([str(bin_dir / "rueckschau-apply.sh"), "2024"], env=env,
                           capture_output=True, text=True, check=False)  # fmt: skip
     assert proc.returncode == 0, proc.stderr
     assert "cannot tag 2" in proc.stderr

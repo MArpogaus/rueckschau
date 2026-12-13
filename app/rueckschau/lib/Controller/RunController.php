@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace OCA\Photobook\Controller;
+namespace OCA\Rueckschau\Controller;
 
 use InvalidArgumentException;
-use OCA\Photobook\Service\Bridge;
-use OCA\Photobook\Service\BusyException;
+use OCA\Rueckschau\Service\Bridge;
+use OCA\Rueckschau\Service\BusyException;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
@@ -52,7 +52,7 @@ class RunController extends Controller {
 
 	private function back(): RedirectResponse {
 		return new RedirectResponse(
-			$this->urls->linkToRoute('settings.AdminSettings.index', ['section' => 'photobook'])
+			$this->urls->linkToRoute('settings.AdminSettings.index', ['section' => 'rueckschau'])
 		);
 	}
 }

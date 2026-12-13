@@ -30,4 +30,4 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - run: find app -name '*.php' -print0 | xargs -0 -n1 php -l
     - name: info.xml is well-formed
-      run: php -r "exit((int) (simplexml_load_file(\$argv[1]) === false));" app/photobook/appinfo/info.xml
+      run: php -r "exit((int) (simplexml_load_file(\$argv[1]) === false));" app/rueckschau/appinfo/info.xml

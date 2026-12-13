@@ -22,7 +22,7 @@ def test_export_sql_aliases_equal_the_manifest_column_list():
 )
 def test_bridge_accepts_the_engine_variant_names(name):
     """The bridge pattern agrees with the engine pattern ``[a-z0-9_-]+``."""
-    bridge = (REPO / "host" / "photobook-bridge.sh").read_text()
+    bridge = (REPO / "host" / "rueckschau-bridge.sh").read_text()
     pattern = re.search(r"\[\[ \$variant =~ (\S+) \]\]", bridge)[1]
     in_bridge = subprocess.run(
         ["bash", "-c", "[[ $1 =~ $2 ]]", "_", name, pattern], check=False

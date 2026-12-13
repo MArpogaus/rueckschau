@@ -4,12 +4,12 @@ set -euo pipefail
 umask 077
 
 die() {
-	echo "photobook: $*" >&2
+	echo "rueckschau: $*" >&2
 	exit 2
 }
 
-podman=${PHOTOBOOK_PODMAN:-podman}
-app=${PHOTOBOOK_APP_CONTAINER:-nextcloud-app}
+podman=${RUECKSCHAU_PODMAN:-podman}
+app=${RUECKSCHAU_APP_CONTAINER:-nextcloud-app}
 
 www() {
 	"$podman" exec -i -u www-data "$app" "$@"
@@ -23,7 +23,7 @@ data=$(config datadirectory)
 instanceid=$(config instanceid)
 [[ $data =~ ^/[A-Za-z0-9/_.-]+$ ]] || die "bad datadirectory"
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
-dir="$data/appdata_$instanceid/photobook"
+dir="$data/appdata_$instanceid/rueckschau"
 target_re='^([0-9]{4}|evaluate)$'
 
 case ${1:-} in
@@ -59,5 +59,5 @@ trips)
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/trips-$2.txt.XXXXXX") &&
 cat >"$tmp" && mv -f "$tmp" "$1/trips-$2.txt"' sh "$dir" "$year" <"$file"
 	;;
-*) die "usage: photobook-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file>" ;;
+*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file>" ;;
 esac

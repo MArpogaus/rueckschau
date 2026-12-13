@@ -1,8 +1,8 @@
-"""The Nextcloud app and host/photobook-bridge.sh against a Nextcloud stack.
+"""The Nextcloud app and host/rueckschau-bridge.sh against a Nextcloud stack.
 
-Runs only with ``PHOTOBOOK_DEVSTACK=1``, the app enabled, and
-``PHOTOBOOK_TEST_PASSWORD`` for the admin ``PHOTOBOOK_TEST_USER`` (admin) at
-``PHOTOBOOK_URL`` (http://localhost). The containers come from the same
+Runs only with ``RUECKSCHAU_DEVSTACK=1``, the app enabled, and
+``RUECKSCHAU_TEST_PASSWORD`` for the admin ``RUECKSCHAU_TEST_USER`` (admin) at
+``RUECKSCHAU_URL`` (http://localhost). The containers come from the same
 variables as in test_host.py. The tests restore the status file of the app
 and leave no request and no report behind.
 """
@@ -21,13 +21,13 @@ import pytest
 from conftest import REPO, www
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("PHOTOBOOK_DEVSTACK") != "1", reason="needs PHOTOBOOK_DEVSTACK=1"
+    os.environ.get("RUECKSCHAU_DEVSTACK") != "1", reason="needs RUECKSCHAU_DEVSTACK=1"
 )
-PODMAN = os.environ.get("PHOTOBOOK_PODMAN", "podman")
-APP = os.environ.get("PHOTOBOOK_APP_CONTAINER", "nextcloud-app")
-URL = os.environ.get("PHOTOBOOK_URL", "http://localhost").rstrip("/")
-USER = os.environ.get("PHOTOBOOK_TEST_USER", "admin")
-BRIDGE = REPO / "host" / "photobook-bridge.sh"
+PODMAN = os.environ.get("RUECKSCHAU_PODMAN", "podman")
+APP = os.environ.get("RUECKSCHAU_APP_CONTAINER", "nextcloud-app")
+URL = os.environ.get("RUECKSCHAU_URL", "http://localhost").rstrip("/")
+USER = os.environ.get("RUECKSCHAU_TEST_USER", "admin")
+BRIDGE = REPO / "host" / "rueckschau-bridge.sh"
 REPORT = "zz-test"
 
 
@@ -37,7 +37,7 @@ def _occ(*args: str) -> str:
 
 
 def _bridge(*args: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "PHOTOBOOK_PODMAN": PODMAN, "PHOTOBOOK_APP_CONTAINER": APP}
+    env = {**os.environ, "RUECKSCHAU_PODMAN": PODMAN, "RUECKSCHAU_APP_CONTAINER": APP}
     return subprocess.run(
         [str(BRIDGE), *args], env=env, capture_output=True, text=True, check=False
     )
@@ -49,9 +49,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _http(path: str, data: dict | None = None, csrf: bool = True) -> tuple[int, str]:
-    password = os.environ.get("PHOTOBOOK_TEST_PASSWORD")
+    password = os.environ.get("RUECKSCHAU_TEST_PASSWORD")
     if not password:
-        pytest.fail("set PHOTOBOOK_TEST_PASSWORD for the admin of the stack")
+        pytest.fail("set RUECKSCHAU_TEST_PASSWORD for the admin of the stack")
     auth = base64.b64encode(f"{USER}:{password}".encode()).decode()
     headers = {"Authorization": f"Basic {auth}"}
     if csrf:
@@ -67,15 +67,15 @@ def _http(path: str, data: dict | None = None, csrf: bool = True) -> tuple[int, 
 
 
 def _run(target: str, csrf: bool = True) -> int:
-    return _http("/apps/photobook/run", {"target": target}, csrf)[0]
+    return _http("/apps/rueckschau/run", {"target": target}, csrf)[0]
 
 
 @pytest.fixture(scope="module")
 def enabled(bridge_dir):
     """Fail early unless the app is enabled on the stack."""
     apps = json.loads(_occ("app:list", "--output=json"))
-    if "photobook" not in apps["enabled"]:
-        pytest.fail("enable the app first: occ app:enable photobook")
+    if "rueckschau" not in apps["enabled"]:
+        pytest.fail("enable the app first: occ app:enable rueckschau")
     return bridge_dir
 
 
@@ -117,8 +117,8 @@ def test_concurrent_requests_publish_one(idle):
 def test_withdraw_removes_the_request(idle):
     """A withdrawn request is gone; withdraw needs the CSRF check too."""
     assert _run("1999") == 303
-    assert _http("/apps/photobook/withdraw", {}, csrf=False)[0] == 412
-    assert _http("/apps/photobook/withdraw", {})[0] == 303
+    assert _http("/apps/rueckschau/withdraw", {}, csrf=False)[0] == 412
+    assert _http("/apps/rueckschau/withdraw", {})[0] == 303
     assert _bridge("request").returncode == 2
     assert _run("evaluate") == 303
 
@@ -154,7 +154,7 @@ def test_working_run_refuses_until_stale(idle, state):
     old = int(time.time()) - 38 * 3600
     status = {"target": "1999", "state": state, "time": old, "detail": ""}
     www('cat >"$1/status.json"', idle, stdin=json.dumps(status))
-    assert "counts as stale" in _http("/settings/admin/photobook")[1]
+    assert "counts as stale" in _http("/settings/admin/rueckschau")[1]
     assert _run("1999") == 303
 
 
@@ -163,10 +163,10 @@ def test_page_shows_status_and_report(idle, tmp_path):
     assert _bridge("status", "1999", "done", "3 added, 1 removed").returncode == 0
     (tmp_path / "report.txt").write_text("recall@2fav <test & report>\n")
     assert _bridge("report", REPORT, str(tmp_path / "report.txt")).returncode == 0
-    code, page = _http("/settings/admin/photobook")
+    code, page = _http("/settings/admin/rueckschau")
     assert code == 200
     assert "3 added, 1 removed" in page
-    assert "photobook-1999</code> holds the suggestions" in page
+    assert "rueckschau-1999</code> holds the suggestions" in page
     assert f"variant {REPORT}" in page
     assert "recall@2fav &lt;test &amp; report&gt;" in page
     assert 'name="requesttoken"' in page
@@ -177,7 +177,7 @@ def test_page_shows_the_trips(idle, tmp_path):
     for year in ("1998", "1999"):
         (tmp_path / "trips.txt").write_text(f"Trips of {year}: 1.\n<Porto & Braga>\n")
         assert _bridge("trips", year, str(tmp_path / "trips.txt")).returncode == 0
-    page = _http("/settings/admin/photobook")[1]
+    page = _http("/settings/admin/rueckschau")[1]
     assert "&lt;Porto &amp; Braga&gt;" in page
     newer = page.index("Trips in 1999, from the run of")
     assert newer < page.index("Trips in 1998, from the run of")

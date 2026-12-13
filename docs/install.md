@@ -192,7 +192,7 @@ suggestions with one `occ rueckschau:apply` call, and touches no other
 tag and no favorite. The app writes each run to `journal.tsv` in its
 app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status,
-the backtest reports and the trips tables. All 3 run as the service
+the backtest reports, the trips tables and the photos tables. All 3 run as the service
 user. The bridge reads and writes the app's files inside `nextcloud-app`
 as `www-data`. Without the bridge, the run and apply scripts work and
 log that they cannot report the status.

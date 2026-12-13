@@ -98,7 +98,7 @@ bump per NC major. The engine came first; the app builds on it as 0.2.0.
   The routes have no `NoAdminRequired`, so a user outside the admin
   group gets 403. A year run copies `select/<year>.photos.tsv` through
   `rueckschau-bridge.sh photos` to `photos-<year>.tsv`. The bridge
-  checks the year, the size (16 MiB at most) and the header line
+  checks the year, the size (4 MiB at most) and the header line
   against the engine columns. A failed copy does not fail the run. The
   app checks the size and the header again and skips malformed lines.
   The page shows the years that have a file, the photo count per slot

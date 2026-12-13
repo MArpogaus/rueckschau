@@ -48,8 +48,8 @@ $first = $_['first'];
 				<?php endforeach; ?>
 			</ul>
 			<p class="actions">
-				<button type="submit" name="action" value="trash">Move to trash</button>
 				<button type="submit" name="action" value="skip">Skip group</button>
+				<button type="submit" name="action" value="trash">Move to trash</button>
 			</p>
 		</form>
 	<?php endif; ?>

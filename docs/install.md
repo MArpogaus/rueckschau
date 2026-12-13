@@ -28,10 +28,12 @@ NC_USER=<your Nextcloud user id>
 ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
 ```
 
-Check out this repository on the host once:
+Check out a release tag of this repository on the host once. Use the tag
+whose release names the engine digest in `IMAGE`.
 
 ```sh
 git clone https://github.com/MArpogaus/rueckschau "$SRC"
+git -C "$SRC" checkout <tag>
 ```
 
 ## State directory
@@ -127,7 +129,8 @@ run0 test -e /etc/nextcloud-photobook.env || {
 run0 systemctl cat nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path
 ```
 
-Read the units. Then enable the path unit:
+Read the units. Enable the path unit only after a backtest passed
+(step 1 of the engine operations):
 
 ```sh
 run0 systemctl enable --now nextcloud-photobook-request.path
@@ -143,7 +146,7 @@ run0 systemctl list-units --state=active,activating,deactivating 'nextcloud-phot
 run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,deactivating 'photobook-*'
 ```
 
-Run `git -C "$SRC" pull` and set `IMAGE` to the new digest.
+Run `git -C "$SRC" fetch --tags && git -C "$SRC" checkout <tag>` and set `IMAGE` to the new digest.
 Copy the scripts again with the block "Host scripts". Run the blocks
 "App" and "Units". Then set the new digest and restart the path unit:
 

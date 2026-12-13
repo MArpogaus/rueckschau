@@ -74,11 +74,10 @@ def manifest(tmp_path_factory):
 def _engine_rejects(path) -> str:
     """Return the error of the engine's ``read_manifest`` for a file, or ``""``.
 
-    Without ``PHOTOBOOK_IMAGE`` the engine is not called and the answer is ``""``.
+    The dev stack tests need ``PHOTOBOOK_IMAGE``: without it the test fails.
     """
     image = os.environ.get("PHOTOBOOK_IMAGE")
-    if not image:
-        return ""
+    assert image, "set PHOTOBOOK_IMAGE to the engine image for the dev stack tests"
     code = "from pathlib import Path; from photosieve.data import read_manifest; "
     code += f"read_manifest(Path('/m/{path.name}'))"
     cmd = [PODMAN, "run", "--rm", "--network", "none", "--entrypoint", "python",

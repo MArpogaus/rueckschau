@@ -23,8 +23,9 @@ uv run --no-sync pytest
 
 The host script tests use stand-ins for podman and the bridge. The
 tests of the app and of `export.sql` need a Nextcloud stack with the app
-enabled and run with `PHOTOBOOK_DEVSTACK=1`; the docstrings of
-`test/test_host.py` and `test/test_app.py` list their variables. CI runs
+enabled. They run with `PHOTOBOOK_DEVSTACK=1` and `PHOTOBOOK_IMAGE`, the
+engine image. The docstrings of `test/test_host.py` and
+`test/test_app.py` list their variables. CI runs
 the tests on Python 3.12, 3.13 and 3.14 and runs `php -l` on the app.
 `test/golden/columns.txt` is a copy of the engine's column list. Copy it
 again when the engine changes the manifest columns.

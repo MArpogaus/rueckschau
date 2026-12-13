@@ -57,24 +57,27 @@ def run(tmp_path):
     log = tmp_path / "bridge.log"
     _executable(
         bin_dir / "rueckschau-bridge.sh",
-        f'#!/bin/bash\necho "$*" >>{log}\n[[ $1 != trips ]] || exit "$TRIPS_RC"\n',
+        f'#!/bin/bash\necho "$*" >>{log}\n'
+        '[[ $1 != trips ]] || exit "$TRIPS_RC"\n'
+        '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n',
     )
     (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
-    def _env(engine, export_rc=0, trips_rc=0):
+    def _env(engine, export_rc=0, trips_rc=0, photos_rc=0):
         return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
                "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
-               "TRIPS_RC": str(trips_rc), "CALLS": str(calls_log)}  # fmt: skip
+               "TRIPS_RC": str(trips_rc), "PHOTOS_RC": str(photos_rc),
+               "CALLS": str(calls_log)}  # fmt: skip
 
     def _bridge_calls():
         return log.read_text().splitlines() if log.exists() else []
 
-    def _run(target, engine, export_rc=0, trips_rc=0):
-        env = _env(engine, export_rc, trips_rc)
+    def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0):
+        env = _env(engine, export_rc, trips_rc, photos_rc)
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
                               capture_output=True, text=True, check=False)  # fmt: skip
         return proc, _bridge_calls(), state
@@ -91,11 +94,12 @@ def run(tmp_path):
 
 
 def test_year_reports_running_then_ranked(run):
-    """A year run reports running, the trips, then ranked with the count."""
+    """A year run reports running, the trips, the photos, then ranked."""
     proc, calls, state = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
     assert calls == ["status 2024 running",
                      f"trips 2024 {state}/select/2024.trips.txt",
+                     f"photos 2024 {state}/select/2024.photos.tsv",
                      "status 2024 ranked 3 suggestions"]  # fmt: skip
 
 
@@ -199,6 +203,14 @@ def test_failed_trips_report_keeps_the_run(run):
     assert proc.returncode == 0, proc.stderr
     assert calls[-1] == "status 2024 ranked 3 suggestions"
     assert "cannot report the trips" in proc.stderr
+
+
+def test_failed_photos_report_keeps_the_run(run):
+    """A bridge that cannot take the photos table leaves the run ranked."""
+    proc, calls, _ = run("2024", "year", photos_rc=2)
+    assert proc.returncode == 0, proc.stderr
+    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert "cannot report the photos" in proc.stderr
 
 
 def test_evaluate_reports_the_tables_and_verdicts(run):
@@ -409,3 +421,79 @@ def test_apply_reports_an_empty_selection_as_failed(apply):
     assert proc.returncode == 2
     assert "no file ids on stdin" in proc.stderr
     assert bridge == ["status 2024 failed"]
+
+
+COLUMNS = [
+    "fileid",
+    "event",
+    "trip",
+    "moment",
+    "motive",
+    "scene",
+    "score",
+    "slot",
+    "reason",
+]
+PODMAN_BRIDGE = """#!/bin/bash
+if [[ $6 == php ]]; then
+	case $9 in datadirectory) echo "$DATADIR" ;; instanceid) echo abc123 ;; esac
+	exit 0
+fi
+shift 5
+exec "$@"
+"""
+
+
+@pytest.fixture
+def photos(tmp_path):
+    """Return a function that runs the photos verb with a local stand-in podman."""
+    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
+           "DATADIR": str(tmp_path / "data")}  # fmt: skip
+    target = tmp_path / "data" / "appdata_abc123" / "rueckschau"
+
+    def _photos(text, year="2024", mkfile=True):
+        file = tmp_path / "photos.tsv"
+        if mkfile:
+            file.write_text(text)
+        cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "photos", year, str(file)]
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+        return proc, target
+
+    return _photos
+
+
+def test_photos_verb_writes_the_file(photos):
+    """A table with the engine header lands as photos-<year>.tsv, no temp file stays."""
+    text = "\t".join(COLUMNS) + "\n1\t0\t-1\t0\t\t\t0.5\tkept\tfavorite kept\n"
+    proc, target = photos(text)
+    assert proc.returncode == 0, proc.stderr
+    path = target / "photos-2024.tsv"
+    assert path.read_text() == text
+    assert [p.name for p in target.iterdir()] == ["photos-2024.tsv"]
+
+
+@pytest.mark.parametrize(
+    ("text", "year", "message"),
+    [
+        ("", "2024", "missing or empty"),
+        ("fileid\tslot\n1\tkept\n", "2024", "wrong header"),
+        ("\t".join(COLUMNS[::-1]) + "\n", "2024", "wrong header"),
+        ("\t".join(COLUMNS) + "\n" + "x" * 16777216, "2024", "too large"),
+        ("\t".join(COLUMNS) + "\n", "../x", "bad year"),
+        ("\t".join(COLUMNS) + "\n", "evaluate", "bad year"),
+    ],
+)
+def test_photos_verb_refuses_bad_input(photos, text, year, message):
+    """A wrong header, an empty or large file or a bad year writes nothing."""
+    proc, target = photos(text, year)
+    assert proc.returncode == 2
+    assert message in proc.stderr
+    assert not target.exists()
+
+
+def test_photos_verb_refuses_a_missing_file(photos):
+    """A path that does not exist writes nothing."""
+    proc, target = photos("", mkfile=False)
+    assert proc.returncode == 2
+    assert not target.exists()

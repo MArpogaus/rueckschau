@@ -4,7 +4,9 @@ Runs only with ``RUECKSCHAU_DEVSTACK=1``, the app enabled, and
 ``RUECKSCHAU_TEST_PASSWORD`` for the admin ``RUECKSCHAU_TEST_USER`` (admin) at
 ``RUECKSCHAU_URL`` (http://localhost). The containers come from the same
 variables as in test_host.py. The tests restore the status file of the app
-and leave no request and no report behind.
+and leave no request, no report and no photos file behind. The 403 test needs
+``RUECKSCHAU_TEST_NONADMIN`` and ``RUECKSCHAU_TEST_NONADMIN_PASSWORD`` and skips
+without them.
 """
 
 import base64
@@ -48,11 +50,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _http(path: str, data: dict | None = None, csrf: bool = True) -> tuple[int, str]:
-    password = os.environ.get("RUECKSCHAU_TEST_PASSWORD")
+def _http(
+    path: str,
+    data: dict | None = None,
+    csrf: bool = True,
+    user: str = USER,
+    password: str | None = None,
+) -> tuple[int, str]:
+    password = password or os.environ.get("RUECKSCHAU_TEST_PASSWORD")
     if not password:
         pytest.fail("set RUECKSCHAU_TEST_PASSWORD for the admin of the stack")
-    auth = base64.b64encode(f"{USER}:{password}".encode()).decode()
+    auth = base64.b64encode(f"{user}:{password}".encode()).decode()
     headers = {"Authorization": f"Basic {auth}"}
     if csrf:
         headers["OCS-APIRequest"] = "true"
@@ -86,10 +94,16 @@ def idle(enabled):
     assert _bridge("status", "1999", "done").returncode == 0
     yield enabled
     _bridge("request")
-    www('rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt', enabled, REPORT)
+    www(
+        'rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt "$1"/photos-199[789].tsv',
+        enabled,
+        REPORT,
+    )
     names = www('ls -A "$1"', enabled).stdout.split()
     temporary = [
-        n for n in names if n.startswith(("request.", "status.json.")) or ".txt." in n
+        n
+        for n in names
+        if n.startswith(("request.", "status.json.")) or ".txt." in n or ".tsv." in n
     ]
     assert temporary == []
 
@@ -190,6 +204,83 @@ def test_bridge_refuses_an_empty_trips_table(idle, tmp_path):
     assert www('test -e "$1/trips-1999.txt"', idle).returncode == 1
 
 
+PHOTO_HEADER = "fileid\tevent\ttrip\tmoment\tmotive\tscene\tscore\tslot\treason\n"
+PHOTO_ROWS = (
+    "11\t1\t-1\t0\t3\t5\t0.5\tkept\tfavorite kept\n"
+    "12\t1\t-1\t1\t3\t5\t2.126\texploit\tbest of <b>3</b> & more\n"
+    "13\t2\t0\t2\t\t6\t0.1\tempty\tno better pick\n"
+)
+
+
+def _seed_photos(tmp_path, year="1999", text=PHOTO_HEADER + PHOTO_ROWS):
+    (tmp_path / "photos.tsv").write_text(text)
+    assert _bridge("photos", year, str(tmp_path / "photos.tsv")).returncode == 0
+
+
+def test_year_page_shows_the_photos(idle, tmp_path):
+    """The year page lists a thumbnail, slot, score and escaped reason per photo."""
+    _seed_photos(tmp_path)
+    _seed_photos(tmp_path, "1998")
+    code, page = _http("/apps/rueckschau/year/1999")
+    assert code == 200
+    for fileid in (11, 12, 13):
+        assert f"fileId={fileid}&amp;x=256&amp;y=256&amp;a=1" in page
+    assert "2.13" in page
+    assert "best of &lt;b&gt;3&lt;/b&gt; &amp; more" in page
+    assert "kept: 1" in page
+    assert "exploit: 1" in page
+    assert (
+        page.index("fileId=12&") < page.index("fileId=11&") < page.index("fileId=13&")
+    )
+    assert "/apps/rueckschau/year/1998" in page
+
+
+def test_index_shows_the_latest_year(idle, tmp_path):
+    """The start page shows the newest year with a photos file."""
+    _seed_photos(tmp_path, "1998")
+    _seed_photos(tmp_path, "1999")
+    _seed_photos(tmp_path, "1997", PHOTO_HEADER + "21\t1\t-1\t0\t\t\t1\tkept\tx\n")
+    page = _http("/apps/rueckschau/")[1]
+    assert "fileId=11&" in page
+    assert "fileId=21&" not in page
+
+
+def test_slot_filter_keeps_one_slot(idle, tmp_path):
+    """?slot= keeps the photos of that slot; counts still show all slots."""
+    _seed_photos(tmp_path)
+    code, page = _http("/apps/rueckschau/year/1999?slot=exploit")
+    assert code == 200
+    assert "fileId=12&" in page
+    assert "fileId=11&" not in page
+    assert "fileId=13&" not in page
+    assert "kept: 1" in page
+    assert "fileId=" not in _http("/apps/rueckschau/year/1999?slot=nothing")[1]
+
+
+@pytest.mark.parametrize("year", ["1997", "abc", "19999"])
+def test_year_without_a_file_is_not_found(idle, year):
+    """A year with no photos file or no 4 digits gives 404."""
+    assert _http(f"/apps/rueckschau/year/{year}")[0] == 404
+
+
+def test_invalid_photos_file_is_not_found(idle, tmp_path):
+    """A file with a wrong header that reached the directory is not shown."""
+    www('printf "fileid\\tslot\\n1\\tkept\\n" >"$1/photos-1997.tsv"', idle)
+    assert _http("/apps/rueckschau/year/1997")[0] == 404
+
+
+def test_year_page_is_for_admins_only(idle, tmp_path):
+    """A user outside the admin group gets 403, if the stack has one."""
+    user = os.environ.get("RUECKSCHAU_TEST_NONADMIN")
+    password = os.environ.get("RUECKSCHAU_TEST_NONADMIN_PASSWORD")
+    if not (user and password):
+        pytest.skip(
+            "set RUECKSCHAU_TEST_NONADMIN and RUECKSCHAU_TEST_NONADMIN_PASSWORD"
+        )
+    _seed_photos(tmp_path)
+    assert _http("/apps/rueckschau/year/1999", user=user, password=password)[0] == 403
+
+
 @pytest.mark.parametrize(
     "args",
     [
@@ -199,6 +290,8 @@ def test_bridge_refuses_an_empty_trips_table(idle, tmp_path):
         ("report", "../x", "/dev/null"),
         ("trips", "evaluate", "/dev/null"),
         ("trips", "1999", "/nonexistent"),
+        ("photos", "evaluate", "/dev/null"),
+        ("photos", "1999", "/dev/null"),
     ],
 )
 def test_bridge_refuses_bad_values(idle, args):

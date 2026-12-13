@@ -107,6 +107,8 @@ else
 	count=$(wc -l <"$state/select/$target.txt")
 	"$bridge" trips "$target" "$state/select/$target.trips.txt" ||
 		echo "rueckschau: cannot report the trips" >&2
+	"$bridge" photos "$target" "$state/select/$target.photos.tsv" ||
+		echo "rueckschau: cannot report the photos" >&2
 	trap - EXIT
 	status ranked "$count suggestions"
 	echo "rueckschau: done $target; $count suggestions"

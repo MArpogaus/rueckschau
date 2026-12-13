@@ -12,6 +12,8 @@ class Bridge {
 	public const TARGET = '/^(?:[0-9]{4}|evaluate)$/';
 	public const STATES = ['running', 'ranked', 'done', 'failed'];
 	public const STALE = 37 * 3600;
+	public const PHOTO_COLUMNS = ['fileid', 'event', 'trip', 'moment', 'motive', 'scene', 'score', 'slot', 'reason'];
+	public const PHOTOS_MAX = 16 * 1024 * 1024;
 
 	public function __construct(
 		private IConfig $config,
@@ -69,6 +71,49 @@ class Bridge {
 		$trips = $this->texts('trips-');
 		krsort($trips);
 		return $trips;
+	}
+
+	/**
+	 * @return list<string> the years that have a photos file, newest first
+	 */
+	public function photoYears(): array {
+		$years = [];
+		foreach (glob($this->dir() . '/photos-[0-9][0-9][0-9][0-9].tsv') ?: [] as $path) {
+			$years[] = substr(basename($path), 7, 4);
+		}
+		rsort($years);
+		return $years;
+	}
+
+	/**
+	 * @return list<array{fileid: int, event: string, trip: string, moment: string, motive: string, scene: string, score: float, slot: string, reason: string}>|null
+	 *   null when the year has no valid file
+	 */
+	public function photos(string $year): ?array {
+		if (!preg_match('/^[0-9]{4}$/', $year)) {
+			return null;
+		}
+		$path = $this->dir() . '/photos-' . $year . '.tsv';
+		$size = @filesize($path);
+		if ($size === false || $size > self::PHOTOS_MAX) {
+			return null;
+		}
+		$lines = @file($path, FILE_IGNORE_NEW_LINES);
+		if ($lines === false || array_shift($lines) !== implode("\t", self::PHOTO_COLUMNS)) {
+			return null;
+		}
+		$rows = [];
+		foreach ($lines as $line) {
+			$cells = explode("\t", $line);
+			if (count($cells) !== count(self::PHOTO_COLUMNS) || !ctype_digit($cells[0]) || !is_numeric($cells[6])) {
+				continue;
+			}
+			$row = array_combine(self::PHOTO_COLUMNS, $cells);
+			$row['fileid'] = (int)$row['fileid'];
+			$row['score'] = (float)$row['score'];
+			$rows[] = $row;
+		}
+		return $rows;
 	}
 
 	private function texts(string $prefix): array {

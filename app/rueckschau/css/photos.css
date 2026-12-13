@@ -1,0 +1,54 @@
+#rueckschau-photos {
+	padding: 0 20px 20px;
+}
+
+#rueckschau-photos .years a,
+#rueckschau-photos .slots a {
+	margin-right: 12px;
+}
+
+#rueckschau-photos [aria-current] {
+	font-weight: bold;
+}
+
+#rueckschau-photos .photos {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+	gap: 16px;
+	list-style: none;
+}
+
+#rueckschau-photos .photos li {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+#rueckschau-photos .photos img {
+	width: 100%;
+	height: auto;
+	aspect-ratio: 1;
+	object-fit: cover;
+	background: var(--color-background-dark);
+}
+
+#rueckschau-photos .slot {
+	align-self: flex-start;
+	padding: 0 8px;
+	border-radius: var(--border-radius-pill, 12px);
+	background: var(--color-background-dark);
+}
+
+#rueckschau-photos .slot-exploit {
+	background: var(--color-primary-element);
+	color: var(--color-primary-element-text);
+}
+
+#rueckschau-photos .slot-kept {
+	background: var(--color-success);
+	color: var(--color-primary-element-text);
+}
+
+#rueckschau-photos small {
+	color: var(--color-text-maxcontrast);
+}

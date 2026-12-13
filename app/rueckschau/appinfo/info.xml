@@ -4,7 +4,7 @@
 	<id>rueckschau</id>
 	<name>Rückschau</name>
 	<summary>Photo book suggestions learned from the favorites of earlier books</summary>
-	<description>Shows the state of the photosieve engine on the host and asks the host to start a run.</description>
+	<description>Shows the state of the photosieve engine on the host, asks the host to start a run and lists the photos of a year with their slot and reason.</description>
 	<version>0.1.0</version>
 	<licence>MIT</licence>
 	<author homepage="https://github.com/MArpogaus">Marcel Arpogaus</author>
@@ -18,6 +18,15 @@
 	<commands>
 		<command>OCA\Rueckschau\Command\Apply</command>
 	</commands>
+	<navigations>
+		<navigation>
+			<role>admin</role>
+			<name>Rückschau</name>
+			<route>rueckschau.page.index</route>
+			<icon>app.svg</icon>
+			<order>60</order>
+		</navigation>
+	</navigations>
 	<settings>
 		<admin>OCA\Rueckschau\Settings\Admin</admin>
 		<admin-section>OCA\Rueckschau\Settings\Section</admin-section>

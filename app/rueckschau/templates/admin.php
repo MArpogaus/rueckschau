@@ -19,9 +19,9 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 		<?php elseif ($status['state'] === 'running'): ?>
 			<p>The engine works on the host. Runs are offered again when this one ends.</p>
 		<?php elseif ($status['state'] === 'ranked'): ?>
-			<p>The engine picked the suggestions; the host now sets the tag. Runs are offered again when this one ends.</p>
+			<p>The engine picked the suggestions; the host now sets the tag and the albums. Runs are offered again when this one ends.</p>
 		<?php elseif ($status['state'] === 'done' && $status['target'] !== 'evaluate'): ?>
-			<p>The tag <code>rueckschau-<?php p($status['target']); ?></code> holds the suggestions. Review them in Memories, Tags, and mark the photos for the book as favorites.</p>
+			<p>The tag <code>rueckschau-<?php p($status['target']); ?></code> and the album <code>Rückschau <?php p($status['target']); ?></code> hold the suggestions. Review them in Memories, Tags or Albums, and mark the photos for the book as favorites.</p>
 		<?php elseif ($status['state'] === 'done'): ?>
 			<p>The tables below hold the result. The yearly run follows a pass of variant <code>moment</code>.</p>
 		<?php elseif ($status['state'] === 'failed'): ?>

@@ -216,7 +216,9 @@ def test_page_shows_status_and_report(idle, tmp_path):
     code, page = _http("/settings/admin/rueckschau")
     assert code == 200
     assert "3 added, 1 removed" in page
-    assert "rueckschau-1999</code> holds the suggestions" in page
+    assert (
+        "rueckschau-1999</code> and the album <code>Rückschau 1999</code> hold" in page
+    )
     assert f"variant {REPORT}" in page
     assert "recall@2fav &lt;test &amp; report&gt;" in page
     assert 'name="requesttoken"' in page

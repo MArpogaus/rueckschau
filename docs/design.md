@@ -85,7 +85,7 @@ App (0.1.0): Administration settings -> Rückschau -> Suggest photos
 A Nextcloud app is feasible, but it is not the more maintainable route
 for this job. The app is the engine plus a PHP app. It buys a settings
 page and a status view. It costs a second language and a `max-version`
-bump per NC major. The engine came first; the app builds on it as 0.2.0.
+bump per NC major. The engine came first; the app builds on it as 0.1.0.
 
 - The app (`app/rueckschau`) is an admin settings section with plain
   HTML forms and no JavaScript build. It reads `status.json` and
@@ -102,7 +102,7 @@ bump per NC major. The engine came first; the app builds on it as 0.2.0.
   `photos-<year>.tsv` and `summary-<year>.json`, as one pair. The bridge
   checks the year and the sizes (4 MiB and 1 MiB at most). It checks the
   header line against the engine columns and the `trips` list of the
-  JSON. It replaces both files or none: if one file is bad, the old pair stays.
+  JSON. It checks both files before it replaces them: if one file is bad, the old pair stays.
   A failed copy does not fail the run. The app checks the size and
   the header again and skips malformed lines.
   The page shows the years that have a file, the photo count per slot

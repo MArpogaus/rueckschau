@@ -77,7 +77,7 @@ App (0.2.0): Administration settings -> Rückschau -> Suggest photos
    └─ rueckschau-request.path (root) -> .service:
        rueckschau-bridge.sh request (www-data in nextcloud-app), regex, no active run
        -> systemctl start --no-block rueckschau@<target>.service
-  run and apply scripts -> rueckschau-bridge.sh status|report|trips|photos|summary -> status.json, report-<variant>.txt, ...
+  run and apply scripts -> rueckschau-bridge.sh status|report|trips|photos -> status.json, report-<variant>.txt, ...
 ```
 
 ### 2.1 The app and its bridge
@@ -97,11 +97,14 @@ bump per NC major. The engine came first; the app builds on it as 0.2.0.
 - The year page is a navigation entry for admins. It has 2 routes: `/`
   shows the newest year whose file is valid, `/year/{year}` shows one year.
   The routes have no `NoAdminRequired`, so a user outside the admin
-  group gets 403. A year run copies `select/<year>.photos.tsv` through
-  `rueckschau-bridge.sh photos` to `photos-<year>.tsv`. The bridge
-  checks the year, the size (4 MiB at most) and the header line
-  against the engine columns. A failed copy does not fail the run. The
-  app checks the size and the header again and skips malformed lines.
+  group gets 403. A year run copies `select/<year>.photos.tsv` and
+  `select/<year>.json` through `rueckschau-bridge.sh photos`. They become
+  `photos-<year>.tsv` and `summary-<year>.json`, as one pair. The bridge
+  checks the year and the sizes (4 MiB and 1 MiB at most). It checks the
+  header line against the engine columns and the `trips` list of the
+  JSON. It replaces both files or none: if one file is bad, the old pair stays.
+  A failed copy does not fail the run. The app checks the size and
+  the header again and skips malformed lines.
   The page shows the years that have a file, the photo count per slot
   and the photos in motive groups. It orders the groups by their best
   score, and the photos in a group by score. Each photo shows a 256 px
@@ -189,9 +192,13 @@ After the tag, the app makes albums in the Photos app: `Rückschau
 <year>` holds the picks of the year, the rows of `photos-<year>.tsv`
 with a slot other than `empty`. One album `Reise <start> bis <end>`
 (with ` (<place>)` when the trip has a place) holds the picks of each
-trip that has picks. The run script sends `select/<year>.json` to the
-bridge as `summary-<year>.json`; its `trips` list gives start, end and
-place of the trip numbers in the photos table.
+trip that has picks. The `trips` list of `summary-<year>.json` gives
+start, end and place of the trip numbers in the photos table. The app
+skips a trip whose start or end is not a date `YYYY-MM-DD` and counts it
+as "skipped". It replaces control characters and `/` in the place by a
+space, collapses spaces and cuts the place to 64 characters. A trip
+over New Year becomes two albums, one for each year, because each year
+run has its own trip list.
 
 The app uses the album classes of the Photos app in the same process.
 It stops with a message when the user has not enabled the Photos app.
@@ -202,8 +209,9 @@ user deletes it, the app makes it again. If an album with the same name
 exists and has no stored id, the app leaves it alone and logs a warning.
 It counts this album as "skipped".
 The app checks the owner of each new file as `setTag` does.
-A trip album of the year that has no picks any more loses its files and
-stays. The app never deletes an album and never changes a file. Each
+It removes only files of the user from an album, so files that others
+added to a shared album stay. A trip album of the year that has no
+picks any more loses the files of the user and stays. The app never deletes an album and never changes a file. Each
 change of an album adds a line to `journal.tsv` (time, `album:<name>`,
 added ids, removed ids).
 

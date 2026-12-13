@@ -9,15 +9,15 @@ Nextcloud needs the Memories app, installed and indexed: the
 `oc_memories` tables hold the photos. The Recognize app is optional and
 adds the faces.
 
-The engine runs from a container image. Get its digest from the step
-summary of the image workflow run in the repository
-[nextcloud-photobook](https://github.com/MArpogaus/nextcloud-photobook),
-under Actions. Always pin the image by digest.
+The engine runs from a container image of the repository
+[nextcloud-photobook](https://github.com/MArpogaus/nextcloud-photobook).
+Take its digest from the release notes of the tag of this repository
+that you install. Always pin the image by digest.
 
 ## Before you start
 
 Open the root gate and set the variables in each new shell. The gate
-closes after the timer. Replace the two placeholders in `<>` first.
+closes after the timer. Replace the placeholders in `<>` first.
 
 ```sh
 root-gate on --timer 1h
@@ -130,8 +130,10 @@ run0 test -e /etc/nextcloud-photobook.env || {
 run0 systemctl cat nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path
 ```
 
-Read the units. Enable the path unit only after a backtest passed
-(step 1 of the engine operations):
+Read the units. Enable the path unit only after a backtest passed, as
+"Step 1" of the engine
+[operations](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/operations.md)
+describes:
 
 ```sh
 run0 systemctl enable --now nextcloud-photobook-request.path
@@ -148,8 +150,9 @@ run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,
 ```
 
 Run `git -C "$SRC" fetch --tags && git -C "$SRC" checkout <tag>` and set `IMAGE` to the new digest.
-A new engine digest alone works with the installed tag when the engine
-keeps the column list of `test/golden/columns.txt`.
+A new engine digest alone works with the installed tag when the release
+notes of the engine say that the column list stays the same. Then only set
+the new digest with the block below.
 Copy the scripts again with the block "Host scripts". Run the blocks
 "App" and "Units". Then set the new digest and restart the path unit:
 

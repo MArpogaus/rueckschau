@@ -296,7 +296,8 @@ when the user clicks:
 - The keeper file exists, and the member has fewer pixels than the keeper
   (width and height from the copies file).
 - Neither the member nor the keeper is newer than the copies file (the
-  time of the run). The service refuses a changed file with the reason
+  time when the bridge copies it, at the end of the run). The check does
+  not see a change during the run. The service refuses a changed file with the reason
   "changed since the run".
 - The trash app is on for the user. If it is off, the service refuses
   every id and deletes nothing.

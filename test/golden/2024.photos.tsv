@@ -1,0 +1,27 @@
+fileid	event	trip	moment	motive	scene	score	slot	reason
+175	0	0	0			-1.4941	exploit	top score -1.49 of moment 175 (1 shots)
+176	0	0	1			1.5119	kept	favorite kept; score 1.51
+177	0	0	2			-6.4734	empty	moment 177 (5 shots), score -6.47; pick 181 has -4.61
+178	0	0	2			-6.0752	empty	moment 177 (5 shots), score -6.08; pick 181 has -4.61
+179	0	0	2			-5.8221	empty	moment 177 (5 shots), score -5.82; pick 181 has -4.61
+180	0	0	2			-5.948	empty	moment 177 (5 shots), score -5.95; pick 181 has -4.61
+181	0	0	2			-4.6132	exploit	top score -4.61 of moment 177 (5 shots)
+182	0	0	3			-2.5503	exploit	top score -2.55 of moment 182 (2 shots)
+183	0	0	3			-3.9509	empty	moment 182 (2 shots), score -3.95; pick 182 has -2.55
+184	0	0	4			-4.502	empty	moment 184 (2 shots), score -4.50; pick 185 has -3.90
+185	0	0	4			-3.8992	exploit	top score -3.90 of moment 184 (2 shots)
+194	0	0	5			-7.1215	exploit	top score -7.12 of moment 194 (1 shots)
+186	0	0	6			0.9927	empty	moment 186 (6 shots), score 0.99; pick 190 has 2.11
+187	0	0	6			0.315	empty	moment 186 (6 shots), score 0.32; pick 190 has 2.11
+188	0	0	6			0.8971	empty	moment 186 (6 shots), score 0.90; pick 190 has 2.11
+189	0	0	6			1.0922	empty	moment 186 (6 shots), score 1.09; pick 190 has 2.11
+190	0	0	6			2.1082	exploit	top score 2.11 of moment 186 (6 shots)
+191	0	0	6			0.5338	empty	moment 186 (6 shots), score 0.53; pick 190 has 2.11
+192	0	0	7			-0.985	exploit	top score -0.98 of moment 192 (2 shots)
+193	0	0	7			-1.8536	empty	moment 192 (2 shots), score -1.85; pick 192 has -0.98
+169	1	-1	8			-1.3756	exploit	top score -1.38 of moment 169 (1 shots)
+170	2	-1	9			1.5143	empty	moment 170 (4 shots), score 1.51; pick 173 has 2.32
+171	2	-1	9			1.7401	empty	moment 170 (4 shots), score 1.74; pick 173 has 2.32
+172	2	-1	9			1.9023	empty	moment 170 (4 shots), score 1.90; pick 173 has 2.32
+173	2	-1	9			2.3184	kept	favorite kept; score 2.32
+174	3	-1	10			-3.2553	exploit	top score -3.26 of moment 174 (1 shots)

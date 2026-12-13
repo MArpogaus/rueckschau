@@ -295,6 +295,7 @@ echo "$*" >>"$CALLS"
 [[ $7 == /var/www/html/occ && $8 == rueckschau:apply ]] || exit 1
 [[ $9 == admin && ${10} =~ ^rueckschau-[0-9]{4}$ && $# == 10 ]] || exit 2
 mapfile -t ids
+((${#ids[@]} > 0)) || { echo "no file ids on stdin"; exit 2; }
 ((${#ids[@]} <= 500)) || exit 2
 for id in "${ids[@]}"; do [[ $id =~ ^[0-9]+$ ]] || exit 2; done
 add=0 skip=0
@@ -400,3 +401,11 @@ def test_export_follows_no_planted_link(run, tmp_path):
     assert "symlink" in proc.stderr
     assert list(victim.iterdir()) == []
     assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+def test_apply_reports_an_empty_selection_as_failed(apply):
+    """An empty select file stops with the command's message and status failed."""
+    proc, bridge, _ = apply("")
+    assert proc.returncode == 2
+    assert "no file ids on stdin" in proc.stderr
+    assert bridge == ["status 2024 failed"]

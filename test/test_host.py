@@ -3,7 +3,8 @@
 Runs only with ``PHOTOBOOK_DEVSTACK=1`` and a running stack. The containers
 and the user come from ``PHOTOBOOK_PODMAN`` (podman), ``PHOTOBOOK_APP_CONTAINER``
 (nextcloud-app), ``PHOTOBOOK_DB_CONTAINER`` (nextcloud-db) and
-``PHOTOBOOK_TEST_USER`` (admin). The tests add and remove the tag
+``PHOTOBOOK_TEST_USER`` (admin). ``PHOTOBOOK_IMAGE`` is the engine image that
+checks the exported manifest. The tests add and remove the tag
 ``photobook-1999``, restore the status file of the app, and change nothing else.
 """
 
@@ -11,7 +12,7 @@ import os
 import subprocess
 
 import pytest
-from conftest import MANIFEST_COLUMNS, REPO, manifest_problems
+from conftest import MANIFEST_COLUMNS, REPO
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("PHOTOBOOK_DEVSTACK") != "1", reason="needs PHOTOBOOK_DEVSTACK=1"
@@ -70,6 +71,18 @@ def manifest(tmp_path_factory):
     return state
 
 
+def _engine_rejects(path) -> str:
+    """Return the error of the engine's own ``read_manifest`` for a file, or ``""``."""
+    image = os.environ.get("PHOTOBOOK_IMAGE")
+    if not image:
+        pytest.skip("needs PHOTOBOOK_IMAGE, the engine image")
+    code = "from pathlib import Path; from photosieve.data import read_manifest; "
+    code += f"read_manifest(Path('/m/{path.name}'))"
+    cmd = [PODMAN, "run", "--rm", "--network", "none", "--entrypoint", "python",
+           "-v", f"{path.parent}:/m:ro,Z", image, "-c", code]  # fmt: skip
+    return subprocess.run(cmd, capture_output=True, text=True, check=False).stderr
+
+
 def _rows(path) -> list[list[str]]:
     return [line.split("\t") for line in path.read_text().splitlines()]
 
@@ -79,7 +92,7 @@ def test_export_parses_and_previews_exist(manifest):
     path = manifest / "export" / "manifest.tsv"
     rows = _rows(path)
     assert len(rows) > 0
-    assert manifest_problems(path.read_text()) == []
+    assert _engine_rejects(path) == ""
     instanceid = _occ("config:system:get", "instanceid").strip()
     root = f"/var/www/html/data/appdata_{instanceid}/preview"
     for row in rows:
@@ -118,7 +131,7 @@ def test_export_place_is_the_smallest_named_area(manifest):
     town, country = ids[:2]
     path = manifest / "export" / "places.tsv"
     path.write_text(_rolled_back(_places(town, country), "export.sql"))
-    assert manifest_problems(path.read_text()) == []
+    assert _engine_rejects(path) == ""
     place = {int(r[0]): r[-1] for r in _rows(path)}
     assert place[town] == "Test town"
     assert place[country] == "Test land"

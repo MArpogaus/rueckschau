@@ -1,8 +1,6 @@
-"""Shared helpers: the stack's app status and the manifest format of the golden file."""
+"""Shared helpers: the manifest columns of the golden file and the stack's app."""
 
-import hashlib
 import os
-import re
 import subprocess
 from pathlib import Path
 
@@ -10,53 +8,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST_COLUMNS = tuple((REPO / "test" / "golden" / "columns.txt").read_text().split())
-FORMATS = {
-    "fileid": r"[0-9]+",
-    "etag": r"[0-9a-f]{32}",
-    "year": r"[0-9]{4}",
-    "datetaken": r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}",
-    "epoch": r"[0-9]+",
-    "w": r"[0-9]+",
-    "h": r"[0-9]+",
-    "lat": r"(-?[0-9]+\.[0-9]+)?",
-    "lon": r"(-?[0-9]+\.[0-9]+)?",
-    "favorite": r"[tf]",
-    "preview": r"(([0-9a-f]/){7}[0-9]+/[0-9]+-[0-9]+\.(jpg|png|webp))?",
-    "faces": r"[0-9]+",
-    "face_max_area": r"[0-9.]+",
-    "place": r"[^\t]*",
-}
-
-
-def _preview_ok(fileid: str, preview: str) -> bool:
-    digest = hashlib.md5(fileid.encode()).hexdigest()[:7]
-    return f"/{fileid}/" in preview and preview[:13:2] == digest
-
-
-def _row_problems(number: int, fields: list[str]) -> list[str]:
-    if len(fields) != len(MANIFEST_COLUMNS):
-        return [f"row {number}: {len(fields)} fields"]
-    problems = [
-        f"row {number}: bad {name} {value!r}"
-        for name, value in zip(MANIFEST_COLUMNS, fields, strict=True)
-        if not re.fullmatch(FORMATS[name], value)
-    ]
-    if fields[10] and not _preview_ok(fields[0], fields[10]):
-        problems.append(f"row {number}: preview does not match the fileid")
-    return problems
-
-
-def manifest_problems(text: str) -> list[str]:
-    """Return one message per row or field of a manifest that breaks the format."""
-    problems = []
-    seen = set()
-    for number, line in enumerate(text.splitlines(), 1):
-        fields = line.split("\t")
-        problems += _row_problems(number, fields)
-        if fields[0] in seen:
-            problems.append(f"row {number}: repeated fileid {fields[0]}")
-        seen.add(fields[0])
-    return problems
 
 
 def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess:

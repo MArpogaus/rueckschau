@@ -1,10 +1,41 @@
 #rueckschau-photos {
-	padding: 0 20px 20px;
+	box-sizing: border-box;
+	max-width: 1600px;
+	margin: 0 auto;
+	padding: 20px 24px 40px;
+	color: var(--color-main-text);
+}
+
+#rueckschau-photos h2,
+#rueckschau-photos h3 {
+	margin: 24px 0 12px;
+}
+
+#rueckschau-photos h2 {
+	margin-top: 0;
+}
+
+#rueckschau-photos .years,
+#rueckschau-photos .slots {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0 0 12px;
 }
 
 #rueckschau-photos .years a,
 #rueckschau-photos .slots a {
-	margin-right: 12px;
+	padding: 4px 12px;
+	border-radius: var(--border-radius-pill, 20px);
+	background: var(--color-background-hover);
+	color: var(--color-main-text);
+	text-decoration: none;
+}
+
+#rueckschau-photos .years a[aria-current],
+#rueckschau-photos .slots a[aria-current] {
+	background: var(--color-primary-element);
+	color: var(--color-primary-element-text);
 }
 
 #rueckschau-photos [aria-current] {
@@ -24,6 +55,16 @@
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
+	padding: 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	background: var(--color-main-background);
+}
+
+#rueckschau-photos .head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 }
 
 #rueckschau-photos .photos img {
@@ -31,6 +72,7 @@
 	height: auto;
 	aspect-ratio: 1;
 	object-fit: cover;
+	border-radius: var(--border-radius-large);
 	background: var(--color-background-dark);
 }
 
@@ -49,6 +91,10 @@
 #rueckschau-photos .slot-kept {
 	background: var(--color-success);
 	color: var(--color-primary-element-text);
+}
+
+#rueckschau-photos .reason {
+	overflow-wrap: anywhere;
 }
 
 #rueckschau-photos small {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 style('rueckschau', 'photos');
 ?>
+<div id="app-content">
 <div id="rueckschau-photos">
 	<h2>Rückschau</h2>
 	<?php if ($_['year'] === ''): ?>
@@ -29,8 +30,10 @@ style('rueckschau', 'photos');
 				<?php foreach ($photos as $photo): ?>
 					<li>
 						<img src="<?php p($photo['thumb']); ?>" width="256" height="256" loading="lazy" alt="Photo <?php p($photo['fileid']); ?>">
-						<span class="slot slot-<?php p($photo['slot']); ?>"><?php p($photo['slot']); ?></span>
-						<strong><?php p(number_format($photo['score'], 2, '.', '')); ?></strong>
+						<div class="head">
+							<span class="slot slot-<?php p($photo['slot']); ?>"><?php p($photo['slot']); ?></span>
+							<strong><?php p(number_format($photo['score'], 2, '.', '')); ?></strong>
+						</div>
 						<span class="reason"><?php p($photo['reason']); ?></span>
 						<small>event <?php p($photo['event']); ?>, trip <?php p($photo['trip']); ?>, moment <?php p($photo['moment']); ?>, scene <?php p($photo['scene']); ?></small>
 					</li>
@@ -38,4 +41,5 @@ style('rueckschau', 'photos');
 			</ul>
 		<?php endforeach; ?>
 	<?php endif; ?>
+</div>
 </div>

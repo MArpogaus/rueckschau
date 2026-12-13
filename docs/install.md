@@ -108,7 +108,7 @@ Copy `app/rueckschau` into `custom_apps`, upgrade and enable it.
 
 ```sh
 tar -C "$SRC/app" -c rueckschau |
-  ncu podman exec -i -u www-data nextcloud-app sh -c "rm -rf /var/www/html/custom_apps/rueckschau && tar -x -C /var/www/html/custom_apps"
+  ncu podman exec -i -u www-data nextcloud-app sh -c "rm -rf /var/www/html/custom_apps/rueckschau && tar -x -C /var/www/html/custom_apps && chmod -R o+rX /var/www/html/custom_apps/rueckschau"
 ncu podman exec -u www-data nextcloud-app php occ upgrade
 ncu podman exec -u www-data nextcloud-app php occ app:enable rueckschau
 ```

@@ -148,16 +148,27 @@ def test_stop_names_the_inner_units_that_the_run_starts():
     start = " ".join(_command("nextcloud-photobook@.service", "ExecStart", "2024"))
     post = " ".join(_command("nextcloud-photobook@.service", "ExecStartPost", "2024"))
     assert "--unit=photobook-run-2024 " in start
+    assert " -p KillMode=mixed " in start
     assert "--unit=photobook-apply-2024 " in post
     assert "stop photobook-run-2024.service photobook-apply-2024.service;" in STOP[2]
 
 
-@pytest.mark.parametrize("result", ["success", "exec-condition"])
-def test_success_or_skip_leaves_the_status(systemd, result):
-    """A successful or skipped run stops nothing and writes no status."""
-    proc, calls = systemd(STOP, result=result)
+def test_skip_stops_nothing(systemd):
+    """A skipped run stops nothing and writes no status."""
+    proc, calls = systemd(STOP, result="exec-condition")
     assert proc.returncode == 0
     assert calls == []
+
+
+def test_success_or_manual_stop_stops_the_inner_units(systemd):
+    """A manual stop ends with result success; the inner units stop too.
+
+    The status stays: the run script reports its own end.
+    """
+    proc, calls = systemd(STOP, result="success")
+    assert proc.returncode == 0
+    units = "photobook-run-2024.service photobook-apply-2024.service"
+    assert calls == [f"systemctl --machine=nextcloud@ --user stop {units}"]
 
 
 def test_failure_stops_its_own_inner_units_and_reports(systemd):

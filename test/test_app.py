@@ -410,6 +410,28 @@ def _journal_albums(bridge_dir):
     ]
 
 
+def _run_albums(year, ids):
+    cmd = [PODMAN, "exec", "-i", "-u", "www-data", APP, "php", "/var/www/html/occ",
+           "rueckschau:albums", USER, year]  # fmt: skip
+    stdin = "".join(f"{i}\n" for i in ids)
+    return subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)
+
+
+def _picks(rows):
+    return [i for i, _, slot in rows if slot != "empty"]
+
+
+def _add_foreign_file(album_id, file_id):
+    db = os.environ.get("RUECKSCHAU_DB_CONTAINER", "nextcloud-db")
+    sql = (
+        "INSERT INTO oc_photos_albums_files (album_id, file_id, added, owner) "
+        f"VALUES ({album_id}, {file_id}, 0, 'zz-test-other')"
+    )
+    cmd = [PODMAN, "exec", "-i", "-u", "postgres", db, "psql", "-U", "nextcloud",
+           "-d", "nextcloud", "-v", "ON_ERROR_STOP=1", "-c", sql]  # fmt: skip
+    subprocess.run(cmd, capture_output=True, text=True, check=True)
+
+
 def test_albums_follow_the_picks(idle, tmp_path):
     """The year album and a trip album hold the picks; the app keeps to its own."""
     ids = _owned_ids()
@@ -417,41 +439,47 @@ def test_albums_follow_the_picks(idle, tmp_path):
     a, b, c, d = ids[:4]
     year = "Rückschau 1999"
     albums = lambda: {n: f for n, (_, f) in _albums().items()}  # noqa: E731
-    run = lambda: _occ("rueckschau:albums", USER, "1999").strip()  # noqa: E731
-    _seed_albums(tmp_path, [(a, 0, "kept"), (b, 0, "exploit"), (c, -1, "exploit"),
-                            (d, 0, "empty")])  # fmt: skip
+
+    def run(rows):
+        _seed_albums(tmp_path, rows)
+        proc = _run_albums("1999", _picks(rows))
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        return proc.stdout.strip()
+
     try:
-        assert run() == "2 albums, 5 added, 0 removed, 0 skipped"
+        rows = [(a, 0, "kept"), (b, 0, "exploit"), (c, -1, "exploit"), (d, 0, "empty")]
+        assert run(rows) == "2 albums, 5 added, 0 removed, 0 skipped"
         assert albums() == {year: [a, b, c], TRIP: [a, b]}
         before = _journal_albums(idle)
-        assert run() == "2 albums, 0 added, 0 removed, 0 skipped"
+        assert run(rows) == "2 albums, 0 added, 0 removed, 0 skipped"
         assert _journal_albums(idle) == before
         assert sorted(before[-2:]) == sorted(
             [[f"album:{year}", f"{a},{b},{c}", ""], [f"album:{TRIP}", f"{a},{b}", ""]]
         )
 
+        _add_foreign_file(_albums()[TRIP][0], d)
+        assert run(rows) == "2 albums, 0 added, 0 removed, 0 skipped"
+        assert albums()[TRIP] == [a, b, d]
+
         _dav_album("MOVE", TRIP, "zz-test-renamed")
-        _seed_albums(tmp_path, [(a, -1, "empty"), (b, 0, "kept"), (c, -1, "exploit"),
-                                (d, 0, "exploit")])  # fmt: skip
-        assert run() == "2 albums, 2 added, 2 removed, 0 skipped"
+        rows = [(a, -1, "empty"), (b, 0, "kept"), (c, -1, "exploit"), (d, 0, "exploit")]
+        assert run(rows) == "2 albums, 1 added, 2 removed, 0 skipped"
         assert albums() == {year: [b, c, d], "zz-test-renamed": [b, d]}
 
         old_id = _albums()[year][0]
         _dav_album("DELETE", year)
-        assert run() == "2 albums, 3 added, 0 removed, 0 skipped"
+        assert run(rows) == "2 albums, 3 added, 0 removed, 0 skipped"
         assert _albums()[year][0] != old_id
         assert albums() == {year: [b, c, d], "zz-test-renamed": [b, d]}
 
-        _seed_albums(tmp_path, [(a, -1, "empty"), (b, -1, "kept"), (c, -1, "exploit"),
-                                (d, -1, "empty")])  # fmt: skip
-        assert run() == "2 albums, 0 added, 3 removed, 0 skipped"
-        assert albums() == {year: [b, c], "zz-test-renamed": []}
+        rows = [(a, -1, "empty"), (b, -1, "kept"), (c, -1, "exploit"), (d, -1, "empty")]
+        assert run(rows) == "2 albums, 0 added, 2 removed, 0 skipped"
+        assert albums() == {year: [b, c], "zz-test-renamed": [d]}
 
         _dav_album("DELETE", "zz-test-renamed")
         _occ("photos:albums:create", USER, TRIP)
-        _seed_albums(tmp_path, [(a, 0, "kept"), (b, 0, "exploit"), (c, -1, "empty"),
-                                (d, -1, "empty")])  # fmt: skip
-        assert run() == "1 albums, 1 added, 1 removed, 1 skipped"
+        rows = [(a, 0, "kept"), (b, 0, "exploit"), (c, -1, "empty"), (d, -1, "empty")]
+        assert run(rows) == "1 albums, 1 added, 1 removed, 1 skipped"
         assert albums() == {year: [a, b], TRIP: []}
     finally:
         for name in _albums():
@@ -459,15 +487,73 @@ def test_albums_follow_the_picks(idle, tmp_path):
     assert _albums() == {}
 
 
+def _trip_summary(start, place):
+    return json.dumps(
+        {"trips": [{"start": start, "end": "1999-05-03", "place": place}]}
+    )
+
+
+def test_albums_skip_a_trip_with_a_bad_date(idle, tmp_path):
+    """A trip whose start is not YYYY-MM-DD makes no album and counts as skipped."""
+    a, b = _owned_ids()[:2]
+    rows = [(a, 0, "kept"), (b, -1, "exploit")]
+    _seed_photos(tmp_path, "1999", _photos_table(rows), _trip_summary("1999-5-1", "x"))
+    try:
+        proc = _run_albums("1999", [a, b])
+        assert proc.stdout.strip() == "1 albums, 2 added, 0 removed, 1 skipped"
+        assert list(_albums()) == ["Rückschau 1999"]
+    finally:
+        for name in _albums():
+            _dav_album("DELETE", name)
+
+
+def test_albums_clean_the_place_name(idle, tmp_path):
+    """The place loses control characters and slashes and is capped at 64 characters."""
+    a = _owned_ids()[0]
+    summary = _trip_summary("1999-05-01", "Foo/Bar\t  Baz " + "x" * 80)
+    _seed_photos(tmp_path, "1999", _photos_table([(a, 0, "kept")]), summary)
+    try:
+        assert _run_albums("1999", [a]).returncode == 0
+        (trip,) = [n for n in _albums() if n.startswith("Reise")]
+        assert trip == "Reise 1999-05-01 bis 1999-05-03 (Foo Bar Baz " + "x" * 52 + ")"
+    finally:
+        for name in _albums():
+            _dav_album("DELETE", name)
+
+
+@pytest.mark.parametrize("case", ["other ids", "unknown trip", "stale summary"])
+def test_albums_refuse_a_pair_that_does_not_match(idle, tmp_path, case):
+    """Picks that differ from the ids or point to a missing trip change nothing."""
+    a, b = _owned_ids()[:2]
+    rows = [(a, 0, "kept"), (b, -1, "exploit")]
+    ids, summary = [a], SUMMARY
+    if case == "unknown trip":
+        rows, ids = [(a, 1, "kept"), (b, -1, "exploit")], [a, b]
+    if case == "stale summary":
+        rows, ids, summary = (
+            [(a, 1, "kept"), (b, -1, "exploit")],
+            [a, b],
+            '{"trips": []}',
+        )
+    _seed_photos(tmp_path, "1999", _photos_table(rows), summary)
+    before = _journal_albums(idle)
+    proc = _run_albums("1999", ids)
+    assert proc.returncode == 2
+    assert "photos file" in proc.stdout + proc.stderr
+    assert _albums() == {}
+    assert _journal_albums(idle) == before
+
+
 @pytest.mark.parametrize(
-    ("year", "message"),
-    [("99", "4 digits"), ("1996", "no valid photos and summary")],
-)
-def test_albums_command_rejects_bad_input(idle, year, message):
-    """A bad year or a year without photos and summary files exits 2."""
-    cmd = [PODMAN, "exec", "-u", "www-data", APP, "php", "/var/www/html/occ",
+    ("year", "stdin", "message"),
+    [("99", "1\n", "4 digits"), ("1999", "", "no file ids"),
+     ("1999", "x\n", "digits only"), ("1996", "1\n", "no valid photos and summary")],
+)  # fmt: skip
+def test_albums_command_rejects_bad_input(idle, year, stdin, message):
+    """A bad year, bad ids or a year without photos and summary files exits 2."""
+    cmd = [PODMAN, "exec", "-i", "-u", "www-data", APP, "php", "/var/www/html/occ",
            "rueckschau:albums", USER, year]  # fmt: skip
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    proc = subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)
     assert proc.returncode == 2
     assert message in proc.stdout + proc.stderr
     assert _albums() == {}

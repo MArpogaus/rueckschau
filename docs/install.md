@@ -48,10 +48,17 @@ run0 -u nextcloud chmod 0700 "$NCHOME/data/photobook"
 
 ## Parameters
 
-The engine repository owns `params.yaml` in the state directory. Copy
-the template and edit it as the section "Parameters" of its
+Copy the parameter template of the engine out of the image into the
+state directory:
+
+```sh
+ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
+  > ~/data/photobook/params.yaml' sh "$IMAGE"
+```
+
+The section "Parameters" of the engine
 [operations](https://github.com/MArpogaus/nextcloud-photobook/blob/dev/docs/operations.md)
-describes.
+explains each key.
 
 ## Host scripts
 
@@ -130,6 +137,7 @@ run0 systemctl enable --now nextcloud-photobook-request.path
 
 ## Update
 
+In a new shell, set the variables of "Before you start" again.
 Update only while no run is active. Both commands must list nothing.
 
 ```sh

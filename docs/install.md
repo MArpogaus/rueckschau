@@ -197,10 +197,11 @@ user must have the Photos app enabled. The app writes each run to
 `journal.tsv` in its app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status,
 the backtest reports, the trips tables, the photos tables and the
-summaries. All 3 run as the service
-user. The bridge reads and writes the app's files inside `nextcloud-app`
-as `www-data`. Without the bridge, the run and apply scripts work and
-log that they cannot report the status.
+summaries. All 3 run as the service user. The bridge reads and writes
+the app's files inside `nextcloud-app` as `www-data`. Without the
+bridge, the run script works and the apply script sets the tag. The
+albums step then stops, because it needs the photos table and the
+summary that the bridge copies.
 
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|

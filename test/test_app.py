@@ -11,8 +11,10 @@ without them.
 
 import base64
 import concurrent.futures
+import html
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.error
@@ -224,15 +226,19 @@ def test_year_page_shows_the_photos(idle, tmp_path):
     _seed_photos(tmp_path, "1998")
     code, page = _http("/apps/rueckschau/year/1999")
     assert code == 200
-    for fileid in (11, 12, 13):
-        assert f"fileId={fileid}&amp;x=256&amp;y=256&amp;a=1" in page
+    previews = [
+        urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
+        for u in re.findall(r'src="([^"]*/core/preview\?[^"]*)"', html.unescape(page))
+    ]
+    ids = [q["fileId"][0] for q in previews]
+    assert ids == ["12", "11", "13"]
+    assert all(
+        q["x"] == ["256"] and q["y"] == ["256"] and q["a"] == ["1"] for q in previews
+    )
     assert "2.13" in page
     assert "best of &lt;b&gt;3&lt;/b&gt; &amp; more" in page
     assert "kept: 1" in page
     assert "exploit: 1" in page
-    assert (
-        page.index("fileId=12&") < page.index("fileId=11&") < page.index("fileId=13&")
-    )
     assert "/apps/rueckschau/year/1998" in page
 
 

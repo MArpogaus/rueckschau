@@ -43,8 +43,8 @@ Create the state directory as a Btrfs subvolume, so that it stays out of
 snapshots and backups. The engine writes its manifest and results there.
 
 ```sh
-run0 -u nextcloud btrfs subvolume create "$NCHOME/data/photobook"
-run0 -u nextcloud chmod 0700 "$NCHOME/data/photobook"
+run0 -u nextcloud btrfs subvolume create "$NCHOME/data/photosieve"
+run0 -u nextcloud chmod 0700 "$NCHOME/data/photosieve"
 ```
 
 ## Parameters
@@ -54,7 +54,7 @@ state directory:
 
 ```sh
 ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
-  > ~/data/photobook/params.yaml' sh "$IMAGE"
+  > ~/data/photosieve/params.yaml' sh "$IMAGE"
 ```
 
 The section "Parameters" of the engine
@@ -65,16 +65,16 @@ explains each key.
 
 Create `bin` in the home of the service user, then copy the scripts and
 the export query into it.
-The run script reads `photobook-export.sql` from the folder of the
+The run script reads `rueckschau-export.sql` from the folder of the
 script. Each copy replaces its file in one step, so a running script
 keeps its old copy.
 
 ```sh
 run0 -u nextcloud mkdir -p "$NCHOME/bin"
-for f in photobook-run.sh photobook-apply.sh photobook-bridge.sh; do
+for f in rueckschau-run.sh rueckschau-apply.sh rueckschau-bridge.sh; do
   run0 install -o nextcloud -m 0755 "$SRC/host/$f" "$NCHOME/bin/$f.new" &&
   run0 mv -f "$NCHOME/bin/$f.new" "$NCHOME/bin/$f"; done
-run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" "$NCHOME/bin/photobook-export.sql"
+run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" "$NCHOME/bin/rueckschau-export.sql"
 ```
 
 ## Inventory
@@ -103,31 +103,31 @@ run0 cat "$SRC/sql/inventory.sql" |
 
 ## App
 
-Copy `app/photobook` into `custom_apps`, upgrade and enable it.
+Copy `app/rueckschau` into `custom_apps`, upgrade and enable it.
 
 ```sh
-tar -C "$SRC/app" -c photobook |
-  ncu podman exec -i -u www-data nextcloud-app sh -c "rm -rf /var/www/html/custom_apps/photobook && tar -x -C /var/www/html/custom_apps"
+tar -C "$SRC/app" -c rueckschau |
+  ncu podman exec -i -u www-data nextcloud-app sh -c "rm -rf /var/www/html/custom_apps/rueckschau && tar -x -C /var/www/html/custom_apps"
 ncu podman exec -u www-data nextcloud-app php occ upgrade
-ncu podman exec -u www-data nextcloud-app php occ app:enable photobook
+ncu podman exec -u www-data nextcloud-app php occ app:enable rueckschau
 ```
 
 ## Units
 
 Write the 3 units with the instance id and reload systemd. Create
-`/etc/nextcloud-photobook.env` from the template once; a second run
+`/etc/rueckschau.env` from the template once; a second run
 keeps it. The template sets the image, the user id and the limits.
 
 ```sh
 ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid) && test -n "$ID" &&
-for f in nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path; do
+for f in rueckschau@.service rueckschau-request.service rueckschau-request.path; do
   sed "s/INSTANCEID/$ID/" "$SRC/host/$f" | run0 tee "/etc/systemd/system/$f" >/dev/null
 done
 run0 systemctl daemon-reload
-run0 test -e /etc/nextcloud-photobook.env || {
-  run0 cp "$SRC/host/nextcloud-photobook.env.example" /etc/nextcloud-photobook.env
-  run0 sed -i -e "s|^PHOTOBOOK_IMAGE=.*|PHOTOBOOK_IMAGE=$IMAGE|" -e "s|^PHOTOBOOK_USER=.*|PHOTOBOOK_USER=$NC_USER|" /etc/nextcloud-photobook.env; }
-run0 systemctl cat nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path
+run0 test -e /etc/rueckschau.env || {
+  run0 cp "$SRC/host/rueckschau.env.example" /etc/rueckschau.env
+  run0 sed -i -e "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" -e "s|^RUECKSCHAU_USER=.*|RUECKSCHAU_USER=$NC_USER|" /etc/rueckschau.env; }
+run0 systemctl cat rueckschau@.service rueckschau-request.service rueckschau-request.path
 ```
 
 Read the units. Enable the path unit only after a backtest passed, as
@@ -136,7 +136,7 @@ Read the units. Enable the path unit only after a backtest passed, as
 describes:
 
 ```sh
-run0 systemctl enable --now nextcloud-photobook-request.path
+run0 systemctl enable --now rueckschau-request.path
 ```
 
 ## Update
@@ -145,8 +145,8 @@ In a new shell, run the first block of "Before you start" again.
 Update only while no run is active. Both commands must list nothing.
 
 ```sh
-run0 systemctl list-units --state=active,activating,deactivating 'nextcloud-photobook@*'
-run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,deactivating 'photobook-*'
+run0 systemctl list-units --state=active,activating,deactivating 'rueckschau@*'
+run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,deactivating 'rueckschau-*'
 ```
 
 Run `git -C "$SRC" fetch --tags && git -C "$SRC" checkout <tag>` and set `IMAGE` to the new digest.
@@ -157,8 +157,8 @@ Copy the scripts again with the block "Host scripts". Run the blocks
 "App" and "Units". Then set the new digest and restart the path unit:
 
 ```sh
-run0 sed -i "s|^PHOTOBOOK_IMAGE=.*|PHOTOBOOK_IMAGE=$IMAGE|" /etc/nextcloud-photobook.env
-run0 systemctl restart nextcloud-photobook-request.path
+run0 sed -i "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" /etc/rueckschau.env
+run0 systemctl restart rueckschau-request.path
 ```
 
 ## States
@@ -170,7 +170,7 @@ The page shows one of 4 states.
 | `running` | The engine works. |
 | `ranked` | The run picked the suggestions, and the apply script sets the tag. |
 | `done` | The tag holds the suggestions, or the backtest finished. |
-| `failed` | The journal of `nextcloud-photobook@<target>` holds the error. |
+| `failed` | The journal of `rueckschau@<target>` holds the error. |
 
 While a request waits or a run is `running` or `ranked`, the page offers
 no new run. A `running` or `ranked` state older than 37 hours counts as
@@ -180,15 +180,15 @@ run ends. "Withdraw the request" removes it.
 
 A request that stays while no run is active means that the path unit
 does not watch. Check it with
-`run0 systemctl status nextcloud-photobook-request.path`. The run unit
-skips while any `photobook-*` unit of the service user runs.
+`run0 systemctl status rueckschau-request.path`. The run unit
+skips while any `rueckschau-*` unit of the service user runs.
 
 ## Host scripts and variables
 
-`photobook-run.sh <year>|evaluate` exports the manifest and runs the
-engine. `photobook-apply.sh <year>` makes the tag hold exactly the
+`rueckschau-run.sh <year>|evaluate` exports the manifest and runs the
+engine. `rueckschau-apply.sh <year>` makes the tag hold exactly the
 suggestions and touches no other tag and no favorite.
-`photobook-bridge.sh` reads a request of the app and writes its status,
+`rueckschau-bridge.sh` reads a request of the app and writes its status,
 the backtest reports and the trips tables. All 3 run as the service
 user. The bridge reads and writes the app's files inside `nextcloud-app`
 as `www-data`. Without the bridge, the run and apply scripts work and
@@ -196,22 +196,22 @@ log that they cannot report the status.
 
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|
-| `PHOTOBOOK_IMAGE` | required | run | Engine image, pinned by digest |
-| `PHOTOBOOK_USER` | required | run | Nextcloud user id |
-| `PHOTOBOOK_STATE` | `~/data/photobook` | run, apply | State directory, a 0700 subvolume |
-| `PHOTOBOOK_DATA` | `~/data/data` | run | Nextcloud data directory on the host |
-| `PHOTOBOOK_THREADS` | 3 | run | CPU threads of the engine |
-| `PHOTOBOOK_PODMAN` | `podman` | run, apply, bridge | Container command |
-| `PHOTOBOOK_APP_CONTAINER` | `nextcloud-app` | run, apply, bridge | Nextcloud container |
-| `PHOTOBOOK_DB_CONTAINER` | `nextcloud-db` | run, apply | Database container |
-| `PHOTOBOOK_DB_USER` | `nextcloud` | run, apply | Database user |
-| `PHOTOBOOK_DB_NAME` | `nextcloud` | run, apply | Database name |
+| `RUECKSCHAU_IMAGE` | required | run | Engine image, pinned by digest |
+| `RUECKSCHAU_USER` | required | run | Nextcloud user id |
+| `RUECKSCHAU_STATE` | `~/data/photosieve` | run, apply | State directory, a 0700 subvolume |
+| `RUECKSCHAU_DATA` | `~/data/data` | run | Nextcloud data directory on the host |
+| `RUECKSCHAU_THREADS` | 3 | run | CPU threads of the engine |
+| `RUECKSCHAU_PODMAN` | `podman` | run, apply, bridge | Container command |
+| `RUECKSCHAU_APP_CONTAINER` | `nextcloud-app` | run, apply, bridge | Nextcloud container |
+| `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run, apply | Database container |
+| `RUECKSCHAU_DB_USER` | `nextcloud` | run, apply | Database user |
+| `RUECKSCHAU_DB_NAME` | `nextcloud` | run, apply | Database name |
 
-The unit reads `PHOTOBOOK_SERVICE_USER`, `PHOTOBOOK_SERVICE_HOME`,
-`PHOTOBOOK_IMAGE`, `PHOTOBOOK_USER`, `PHOTOBOOK_MEMORY` and
-`PHOTOBOOK_CPU` from `/etc/nextcloud-photobook.env`. It passes only the
+The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
+`RUECKSCHAU_IMAGE`, `RUECKSCHAU_USER`, `RUECKSCHAU_MEMORY` and
+`RUECKSCHAU_CPU` from `/etc/rueckschau.env`. It passes only the
 image and the user to the scripts; the other variables keep their
-defaults. A lower `PHOTOBOOK_CPU` slows the 3 engine threads down. For
+defaults. A lower `RUECKSCHAU_CPU` slows the 3 engine threads down. For
 the memory limit, see the peak memory in section 6 of the engine's
 [design](https://github.com/MArpogaus/photosieve/blob/dev/docs/design.md).
 

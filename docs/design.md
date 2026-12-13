@@ -60,23 +60,23 @@ engine's `docs/design.md`, section 3.1. Install steps: `docs/install.md`.
 ```
 Step 1: backtest (the user starts it once on the host)
 Step 2: yearly run, after the backtest passes
-  run0 systemctl start --no-block nextcloud-photobook@2026.service   (root unit, C2)
-   └─ systemd-run --machine=nextcloud@ --user (limits) photobook-run.sh <year>
-       1 export : photobook-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
+  run0 systemctl start --no-block rueckschau@2026.service   (root unit, C2)
+   └─ systemd-run --machine=nextcloud@ --user (limits) rueckschau-run.sh <year>
+       1 export : rueckschau-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
        2 engine : podman run --network=none … python -m photosieve.run <year>  -> select/<year>.txt
-   └─ photobook-apply.sh <year>: diff, occ tag:files:add/delete         -> tag photobook-<year>
-  user: Memories -> Tags -> photobook-2026 -> favorite the picks
+   └─ rueckschau-apply.sh <year>: diff, occ tag:files:add/delete         -> tag rueckschau-<year>
+  user: Memories -> Tags -> rueckschau-2026 -> favorite the picks
 ```
 
 Step 1 runs the same chain with the target `evaluate` and no apply.
 
 ```
-App (0.2.0): Administration settings -> Photobook -> Suggest photos
-  app writes appdata_<id>/photobook/request (target only)
-   └─ nextcloud-photobook-request.path (root) -> .service:
-       photobook-bridge.sh request (www-data in nextcloud-app), regex, no active run
-       -> systemctl start --no-block nextcloud-photobook@<target>.service
-  run and apply scripts -> photobook-bridge.sh status|report -> status.json, report-<variant>.txt
+App (0.2.0): Administration settings -> Rückschau -> Suggest photos
+  app writes appdata_<id>/rueckschau/request (target only)
+   └─ rueckschau-request.path (root) -> .service:
+       rueckschau-bridge.sh request (www-data in nextcloud-app), regex, no active run
+       -> systemctl start --no-block rueckschau@<target>.service
+  run and apply scripts -> rueckschau-bridge.sh status|report -> status.json, report-<variant>.txt
 ```
 
 ### 2.1 The app and its bridge
@@ -86,9 +86,9 @@ for this job. The app is the engine plus a PHP app. It buys a settings
 page and a status view. It costs a second language and a `max-version`
 bump per NC major. The engine came first; the app builds on it as 0.2.0.
 
-- The app (`app/photobook`) is an admin settings section with plain
+- The app (`app/rueckschau`) is an admin settings section with plain
   HTML forms and no JavaScript build. It reads `status.json` and
-  `report-<variant>.txt` from `<datadirectory>/appdata_<instanceid>/photobook`
+  `report-<variant>.txt` from `<datadirectory>/appdata_<instanceid>/rueckschau`
   and writes `request`. A request holds the target only: a year or
   `evaluate`; no K and no uid. The route needs an admin and the CSRF
   token (AppFramework defaults). "Withdraw the request" removes a
@@ -99,29 +99,29 @@ bump per NC major. The engine came first; the app builds on it as 0.2.0.
   publishes a request with `link()` from a unique temporary file, so of
   2 concurrent requests exactly one wins.
 - A root `.path` unit (`PathExists`) starts the fixed
-  `nextcloud-photobook-request.service`. Its inline shell leaves the
-  request unread while a `nextcloud-photobook@` unit or a `photobook-*`
+  `rueckschau-request.service`. Its inline shell leaves the
+  request unread while a `rueckschau@` unit or a `rueckschau-*`
   unit of the service user is active, activating or deactivating. It
   checks again after 30 s, so the request starts when that run ends. Else it
-  reads the request through `photobook-bridge.sh request` in the service
+  reads the request through `rueckschau-bridge.sh request` in the service
   user's manager. The bridge reads and deletes the file inside
   `nextcloud-app` as `www-data`, so no host process opens a file of the
   web user. Root checks the target again by regex and starts
-  `nextcloud-photobook@<target>` with `--no-block`. Root runs no file
+  `rueckschau@<target>` with `--no-block`. Root runs no file
   that the service user or the web user can write. A failed read waits
   30 s, so a request that cannot be read (container down) does not spin
   the path unit.
 - The run and apply scripts report `running`, `ranked`, `done` or
-  `failed` and the backtest tables. They use `photobook-bridge.sh status`
+  `failed` and the backtest tables. They use `rueckschau-bridge.sh status`
   and `report`, again as `www-data` inside the container (umask 027).
   The status detail passes a character allowlist; the page escapes all
   output. `ExecStopPost` of the run unit reports `failed`, also after a
-  SIGKILL. The inner units carry the instance (`photobook-run-<target>`,
-  `photobook-apply-<target>`), so `ExecStopPost` stops only its own.
+  SIGKILL. The inner units carry the instance (`rueckschau-run-<target>`,
+  `rueckschau-apply-<target>`), so `ExecStopPost` stops only its own.
   A manual stop of the run unit ends with result `success`, so
   `ExecStopPost` stops the inner units for every result except a skip.
-  `ExecCondition` skips the run unit while any `photobook-*` unit of the
-  service user is active. A backtest started by hand is `photobook-run`.
+  `ExecCondition` skips the run unit while any `rueckschau-*` unit of the
+  service user is active. A backtest started by hand is `rueckschau-run`.
   `ExecStopPost` leaves a skipped run alone.
 - Proven on the dev stack (NC 35, nginx, PHP-FPM): endpoint codes (303,
   400, 409, 412) and the form with its token in a browser. Also proven:
@@ -131,7 +131,7 @@ bump per NC major. The engine came first; the app builds on it as 0.2.0.
 
 ### 2.2 Export
 
-`docs/install.md` copies `sql/export.sql` as `photobook-export.sql` next to the host
+`docs/install.md` copies `sql/export.sql` as `rueckschau-export.sql` next to the host
 scripts. The run script pipes it into `psql` in `nextcloud-db` with `PGOPTIONS='-c
 default_transaction_read_only=on'`, `-v ON_ERROR_STOP=1` and `-v uid=`
 (quoted by psql as `:'uid'`). The read-only session guards against
@@ -148,44 +148,44 @@ checks that the top-level aliases of `sql/export.sql` equal it. A change
 of a column starts in the engine: copy the file again. The value formats of the SQL output have no offline test: the
 host tests on the dev stack (`test/test_host.py`) check them.
 
-### 2.3 Write-back (`photobook-apply.sh <year>`)
+### 2.3 Write-back (`rueckschau-apply.sh <year>`)
 
 1. Year matches `^[0-9]{4}$`.
 2. `select/<year>.txt`: every line matches `^[0-9]+$`, at most 500
    lines, every id in `export/manifest.tsv`; else stop.
-3. Current members of the restricted tag `photobook-<year>`
+3. Current members of the restricted tag `rueckschau-<year>`
    (`visibility = 1 AND editable = 0`) through a read-only psql query.
-4. `occ tag:files:delete <id> photobook-<year> restricted` for dropped
+4. `occ tag:files:delete <id> rueckschau-<year> restricted` for dropped
    ids, `tag:files:add` for new ids, in a `for` loop (occ's `exec -i`
    would eat a `while read` stdin). The tag id stays; re-runs touch only
    changed files. Favorites are never touched.
 
 ### 2.4 Host script and run unit
 
-`photobook-run.sh <year>` (`set -euo pipefail`) does the export (2.2).
+`rueckschau-run.sh <year>` (`set -euo pipefail`) does the export (2.2).
 Then it runs `podman run --rm --cgroups=split --network=none
 --cap-drop=all --security-opt=no-new-privileges --read-only
 --tmpfs /tmp:size=256m --pids-limit=512` with `OMP_NUM_THREADS=3`,
-`HOME=/tmp`, the preview root `:ro`, `data/photobook` as `/state:Z` and
-`data/photobook/export` again as `/state/export:ro`. The engine therefore cannot change the
+`HOME=/tmp`, the preview root `:ro`, `data/photosieve` as `/state:Z` and
+`data/photosieve/export` again as `/state/export:ro`. The engine therefore cannot change the
 manifest that the apply script checks the suggestions against. The
 preview root comes from `occ config:system:get
-instanceid`. `data/photobook` is one nested Btrfs subvolume (like
+instanceid`. `data/photosieve` is one nested Btrfs subvolume (like
 `custom_apps`), owned by the service user, mode 0700. So manifest,
 features and results stay out of snapshots and backups.
 
-The host files (`photobook-run.sh`, `photobook-apply.sh`,
-`photobook-bridge.sh`, the units) and the app come from a checkout of
+The host files (`rueckschau-run.sh`, `rueckschau-apply.sh`,
+`rueckschau-bridge.sh`, the units) and the app come from a checkout of
 this repository, as `docs/install.md` shows. The units read an
 environment file (image, uid, limits). Root unit
-`nextcloud-photobook@.service` as in C2, `TimeoutStartSec=36h`, nested
+`rueckschau@.service` as in C2, `TimeoutStartSec=36h`, nested
 `systemd-run -p KillMode=mixed -p RuntimeMaxSec=36h -p MemoryMax=…
 -p CPUQuota=… -p CPUWeight=20`, `ExecStartPost` the apply script.
 `ExecStopPost` stops the inner units, also after a manual stop (result
 `success`), and reports `failed` to the app on failure. The run
 script holds a `flock` on the state directory, so a manual step 1 run
 and a unit run cannot overlap. The script gives each container a name
-(`photobook-export-<pid>`, `photobook-<target>-<pid>`) and starts it in the
+(`rueckschau-export-<pid>`, `rueckschau-<target>-<pid>`) and starts it in the
 background. When the unit stops, the script gets TERM and runs
 `podman stop -t 30` on the container. While the stop fails, for example
 before the container exists, it tries again every second. It exits with 143
@@ -196,34 +196,34 @@ held until the container is gone, also during start-up.
 
 Role changes in the deployment (step 2): the subvolume, the copy of the
 host files, the environment file and an image pull at deploy. The role
-README lists the new variables: `nextcloud_service_photobook_image`,
+README lists the new variables: `nextcloud_service_rueckschau_image`,
 `_user` (`^[A-Za-z0-9_.@-]*$`, empty allowed), `_memory` (2G) and `_cpu`
 (300%). The limits are not in the role's memory and CPU dicts, because
 the role asserts that their keys equal the containers. A log alert rule
-reports a failed `nextcloud-photobook@` unit.
+reports a failed `rueckschau@` unit.
 
 ## 3. Usability
 
 - Step 1: the agent hands over exact commands. They are `root-gate on
   --timer 1h`, one-time setup, start, stop
-  (`run0 systemctl --machine=nextcloud@ --user stop photobook-run`),
+  (`run0 systemctl --machine=nextcloud@ --user stop rueckschau-run`),
   status, log and result. The last log line says "done" and
   the counts. Step 1 has no alert; the user checks the log.
 - Step 2: set the variables and run the playbook once. Each year, add
   the new year to `years`. After the book, add it to `book_years` and
   `assisted_years`, because its favorites came from the suggestions. Start
   with "Suggest photos" in the app, or with
-  `run0 systemctl start --no-block nextcloud-photobook@2026.service`.
+  `run0 systemctl start --no-block rueckschau@2026.service`.
   The app shows the state and the backtest tables.
   A failure alerts through ntfy. Review in Memories → Tags →
-  `photobook-2026`; favorites stay in the tag. A re-run changes the tag
+  `rueckschau-2026`; favorites stay in the tag. A re-run changes the tag
   only after new photos, a new K or a new variant. Remove the tag after
   the book with `occ tag:delete <id>`.
 
 ## 4. Tests
 
 - Apply script on the dev stack: favorites unchanged; only
-  `photobook-<year>` changes; a second run changes nothing.
+  `rueckschau-<year>` changes; a second run changes nothing.
 - `export.sql` against the dev stack, per NC major.
 - The alias test checks that the aliases of `sql/export.sql` equal
   `test/golden/columns.txt`, the copy of the engine file.
@@ -242,10 +242,10 @@ reports a failed `nextcloud-photobook@` unit.
 ## 6. Security
 
 - DB: read-only session, uid quoted by psql.
-- Apply: validated ids; only `photobook-<year>` changes.
+- Apply: validated ids; only `rueckschau-<year>` changes.
 - App bridge: the app writes only the target. The host reads it as
   `www-data` in the container, root checks it by regex and starts only
-  `nextcloud-photobook@<year|evaluate>`. Status details pass a
+  `rueckschau@<year|evaluate>`. Status details pass a
   character allowlist. The route needs an admin and the CSRF token.
 - Tags: visible to everyone who can see the file; one activity stream
   entry per assignment and user with access, no mail by default.

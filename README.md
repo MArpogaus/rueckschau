@@ -11,11 +11,11 @@ photos. This repository connects it to a Nextcloud server.
 - `sql/export.sql` exports the photo manifest of one Nextcloud user in a
   read-only session. `sql/inventory.sql` counts photos, favorites and
   previews per year.
-- `host/photobook-run.sh` exports the manifest and runs the engine image.
-  `host/photobook-apply.sh` sets the restricted tag `photobook-<year>`
-  with `occ` and touches nothing else. `host/photobook-bridge.sh` and the
+- `host/rueckschau-run.sh` exports the manifest and runs the engine image.
+  `host/rueckschau-apply.sh` sets the restricted tag `rueckschau-<year>`
+  with `occ` and touches nothing else. `host/rueckschau-bridge.sh` and the
   systemd units connect the app to the host.
-- `app/photobook` is the Nextcloud app. It shows the last run, its trips
+- `app/rueckschau` is the Nextcloud app. It shows the last run, its trips
   and the backtest in the administration settings and requests a run.
 - `test/golden/columns.txt` lists the manifest columns, a copy of the
   engine's file. The export must keep them.

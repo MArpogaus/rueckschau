@@ -23,7 +23,7 @@ uv run --no-sync pytest
 
 The host script tests use stand-ins for podman and the bridge. The
 tests of the app and of `export.sql` need a Nextcloud stack with the app
-enabled. They run with `PHOTOBOOK_DEVSTACK=1` and `PHOTOBOOK_IMAGE`, the
+enabled. They run with `RUECKSCHAU_DEVSTACK=1` and `RUECKSCHAU_IMAGE`, the
 engine image. The docstrings of `test/test_host.py` and
 `test/test_app.py` list their variables. CI runs
 the tests on Python 3.12, 3.13 and 3.14 and runs `php -l` on the app.

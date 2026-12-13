@@ -17,7 +17,7 @@ under Actions. Always pin the image by digest.
 ## Before you start
 
 Open the root gate and set the variables in each new shell. The gate
-closes after the timer.
+closes after the timer. Replace the two placeholders in `<>` first.
 
 ```sh
 root-gate on --timer 1h

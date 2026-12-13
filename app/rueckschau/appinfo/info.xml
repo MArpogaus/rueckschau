@@ -15,6 +15,9 @@
 		<php min-version="8.2"/>
 		<nextcloud min-version="35" max-version="35"/>
 	</dependencies>
+	<commands>
+		<command>OCA\Rueckschau\Command\Apply</command>
+	</commands>
 	<settings>
 		<admin>OCA\Rueckschau\Settings\Admin</admin>
 		<admin-section>OCA\Rueckschau\Settings\Section</admin-section>

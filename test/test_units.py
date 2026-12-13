@@ -150,6 +150,7 @@ def test_stop_names_the_inner_units_that_the_run_starts():
     assert "--unit=rueckschau-run-2024 " in start
     assert " -p KillMode=mixed " in start
     assert "--unit=rueckschau-apply-2024 " in post
+    assert "--setenv=RUECKSCHAU_USER=${RUECKSCHAU_USER}" in post
     assert "stop rueckschau-run-2024.service rueckschau-apply-2024.service;" in STOP[2]
 
 

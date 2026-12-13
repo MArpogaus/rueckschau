@@ -290,32 +290,91 @@ def test_cleanup_is_scoped_to_evaluate_tables(run, tmp_path):
 
 
 APPLY_PODMAN = """#!/bin/bash
-if [[ $* == *psql* ]]; then cat >/dev/null; echo 1; exit 0; fi
-if [[ $* == *tag:files:add* && $* == *" 2 "* ]]; then exit 1; fi
-exit 0
+echo "$*" >>"$CALLS"
+[[ $1 == exec && $2 == -i && $3 == -u && $4 == www-data && $6 == php ]] || exit 1
+[[ $7 == /var/www/html/occ && $8 == rueckschau:apply ]] || exit 1
+[[ $9 == admin && ${10} =~ ^rueckschau-[0-9]{4}$ && $# == 10 ]] || exit 2
+mapfile -t ids
+((${#ids[@]} <= 500)) || exit 2
+for id in "${ids[@]}"; do [[ $id =~ ^[0-9]+$ ]] || exit 2; done
+add=0 skip=0
+for id in "${ids[@]}"; do
+	if [[ $id == 2 ]]; then skip=$((skip + 1)); else add=$((add + 1)); fi
+done
+echo "$add added, 1 removed, $skip not changed"
 """
 
 
-def test_apply_counts_a_failed_add_and_goes_on(tmp_path):
-    """A suggestion deleted after the export does not stop the apply."""
+@pytest.fixture
+def apply(tmp_path):
+    """Return a function that runs a copy of rueckschau-apply.sh with stand-ins."""
     bin_dir, state = tmp_path / "bin", tmp_path / "state"
     for d in (bin_dir, state / "export", state / "select"):
         d.mkdir(parents=True)
     shutil.copy(REPO / "host" / "rueckschau-apply.sh", bin_dir / "rueckschau-apply.sh")
-    log = tmp_path / "bridge.log"
+    log, calls = tmp_path / "bridge.log", tmp_path / "podman.log"
     _executable(bin_dir / "rueckschau-bridge.sh", f'#!/bin/bash\necho "$*" >>{log}\n')
     _executable(bin_dir / "podman", APPLY_PODMAN)
     (state / "export" / "manifest.tsv").write_text("1\tx\n2\tx\n3\tx\n")
-    (state / "select" / "2024.txt").write_text("2\n3\n")
-    env = {**os.environ, "RUECKSCHAU_STATE": str(state),
-           "RUECKSCHAU_PODMAN": str(bin_dir / "podman")}  # fmt: skip
-    proc = subprocess.run([str(bin_dir / "rueckschau-apply.sh"), "2024"], env=env,
-                          capture_output=True, text=True, check=False)  # fmt: skip
+
+    def _run(selected, user="admin"):
+        (state / "select" / "2024.txt").write_text(selected)
+        env = {**os.environ, "RUECKSCHAU_STATE": str(state), "CALLS": str(calls),
+               "RUECKSCHAU_PODMAN": str(bin_dir / "podman")}  # fmt: skip
+        if user:
+            env["RUECKSCHAU_USER"] = user
+        proc = subprocess.run([str(bin_dir / "rueckschau-apply.sh"), "2024"], env=env,
+                              capture_output=True, text=True, check=False)  # fmt: skip
+        lines = lambda p: p.read_text().splitlines() if p.exists() else []  # noqa: E731
+        return proc, lines(log), lines(calls)
+
+    return _run
+
+
+def test_apply_makes_one_occ_call_and_counts_not_changed(apply):
+    """The whole set goes to one occ call; a skipped id is counted, not fatal."""
+    proc, bridge, calls = apply("2\n3\n")
     assert proc.returncode == 0, proc.stderr
-    assert "cannot tag 2" in proc.stderr
-    assert log.read_text().splitlines() == [
+    occ = "php /var/www/html/occ rueckschau:apply admin rueckschau-2024"
+    assert calls == [f"exec -i -u www-data nextcloud-app {occ}"]
+    assert bridge == [
         "status 2024 done 1 added, 1 removed, 1 not changed, 2 suggestions"
     ]
+    assert proc.stdout.strip() == (
+        "rueckschau: done apply rueckschau-2024: "
+        "1 added, 1 removed, 1 not changed, 2 suggestions"
+    )
+
+
+def test_apply_without_skips_omits_not_changed(apply):
+    """The summary names not changed only when some id was skipped."""
+    proc, bridge, _ = apply("1\n3\n")
+    assert proc.returncode == 0, proc.stderr
+    assert bridge == ["status 2024 done 2 added, 1 removed, 2 suggestions"]
+
+
+@pytest.mark.parametrize(
+    ("selected", "user", "message"),
+    [("1\n9\n", "admin", "not in the manifest"),
+     ("1\n\n3\n", "admin", "bad fileid"),
+     ("1\n", "", "RUECKSCHAU_USER")],
+)  # fmt: skip
+def test_apply_stops_before_occ(apply, selected, user, message):
+    """A bad id, an unknown id or a missing user exits 2 before the occ call."""
+    proc, bridge, calls = apply(selected, user)
+    assert proc.returncode == 2
+    assert message in proc.stderr
+    assert calls == []
+    assert bridge == ["status 2024 failed"]
+
+
+def test_apply_reports_failed_when_occ_fails(apply, tmp_path):
+    """An occ failure exits 2 and reports failed once, with no done line."""
+    (tmp_path / "bin" / "podman").write_text("#!/bin/bash\nexit 1\n")
+    proc, bridge, _ = apply("1\n")
+    assert proc.returncode == 2
+    assert bridge == ["status 2024 failed"]
+    assert "done apply" not in proc.stdout
 
 
 def test_evaluate_follows_no_planted_directory_link(run, tmp_path):

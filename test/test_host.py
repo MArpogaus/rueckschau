@@ -4,15 +4,16 @@ Runs only with ``RUECKSCHAU_DEVSTACK=1`` and a running stack. The containers
 and the user come from ``RUECKSCHAU_PODMAN`` (podman), ``RUECKSCHAU_APP_CONTAINER``
 (nextcloud-app), ``RUECKSCHAU_DB_CONTAINER`` (nextcloud-db) and
 ``RUECKSCHAU_TEST_USER`` (admin). ``RUECKSCHAU_IMAGE`` is the engine image that
-checks the exported manifest. The tests add and remove the tag
-``rueckschau-1999``, restore the status file of the app, and change nothing else.
+checks the exported manifest. The app must be enabled. The tests add and remove
+the tag ``rueckschau-1999``, restore the status file of the app, append lines to
+its apply journal, and change nothing else.
 """
 
 import os
 import subprocess
 
 import pytest
-from conftest import MANIFEST_COLUMNS, REPO
+from conftest import MANIFEST_COLUMNS, REPO, www
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUECKSCHAU_DEVSTACK") != "1", reason="needs RUECKSCHAU_DEVSTACK=1"
@@ -173,6 +174,11 @@ def test_inventory_runs():
     assert "Photos of the user per year" in out
 
 
+def _journal(bridge_dir: str) -> list[list[str]]:
+    found = www('cat "$1/journal.tsv" 2>/dev/null || true', bridge_dir)
+    return [line.split("\t") for line in found.stdout.splitlines()]
+
+
 def test_apply_changes_only_its_tag(manifest, bridge_dir):
     """Apply sets exactly the suggestions; a rerun and favorites stay unchanged."""
     ids = [line.split("\t")[0] for line in
@@ -180,7 +186,7 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
     assert len(ids) >= 4, "the stack needs at least 4 indexed photos"
     (manifest / "select").mkdir(exist_ok=True)
     env = {**os.environ, "RUECKSCHAU_STATE": str(manifest), "RUECKSCHAU_PODMAN": PODMAN,
-           "RUECKSCHAU_APP_CONTAINER": APP, "RUECKSCHAU_DB_CONTAINER": DB}  # fmt: skip
+           "RUECKSCHAU_APP_CONTAINER": APP, "RUECKSCHAU_USER": USER}  # fmt: skip
     apply = [str(REPO / "host" / "rueckschau-apply.sh"), "1999"]
     before = _snapshot()
     try:
@@ -195,7 +201,23 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
             assert expect in proc.stdout
             assert _members() == sorted(wanted)
         assert _snapshot() == before
-        (manifest / "select" / "1999.txt").write_text("999999999\n")
+        rows = [r for r in _journal(bridge_dir) if r[1] == TAG]
+        assert [r[2:] for r in rows[-3:]] == [
+            [",".join(ids[:3]), ""], ["", ""], [ids[3], ids[0]]
+        ]  # fmt: skip
+        gone = "999999999"
+        with (manifest / "export" / "manifest.tsv").open("a") as out:
+            out.write(f"{gone}\tx\n")
+        (manifest / "select" / "1999.txt").write_text(
+            "\n".join([*ids[1:4], gone]) + "\n"
+        )
+        proc = subprocess.run(
+            apply, env=env, capture_output=True, text=True, check=False
+        )
+        assert proc.returncode == 0, proc.stderr
+        assert "0 added, 0 removed, 1 not changed, 4 suggestions" in proc.stdout
+        assert _members() == sorted(ids[1:4])
+        (manifest / "select" / "1999.txt").write_text("999999998\n")
         proc = subprocess.run(
             apply, env=env, capture_output=True, text=True, check=False
         )

@@ -6,7 +6,8 @@ Runs only with ``RUECKSCHAU_DEVSTACK=1``, the app enabled, and
 variables as in test_host.py. The tests restore the status file of the app
 and leave no request, no report and no photos file behind. The 403 test needs
 ``RUECKSCHAU_TEST_NONADMIN`` and ``RUECKSCHAU_TEST_NONADMIN_PASSWORD`` and skips
-without them.
+without them. The request tests skip while ``rueckschau-request.path``
+is active, because the path unit takes each request at once.
 """
 
 import base64
@@ -92,6 +93,13 @@ def enabled(bridge_dir):
 @pytest.fixture
 def idle(enabled):
     """Leave a finished run, no request and no temporary file around the test."""
+    watching = subprocess.run(
+        ["systemctl", "is-active", "--quiet", "rueckschau-request.path"], check=False
+    )
+    if watching.returncode == 0:
+        pytest.skip(
+            "rueckschau-request.path takes the requests; stop it for these tests"
+        )
     _bridge("request")
     assert _bridge("status", "1999", "done").returncode == 0
     yield enabled

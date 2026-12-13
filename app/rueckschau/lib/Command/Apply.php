@@ -11,7 +11,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class Apply extends Command {
-	public const TAG = '/^rueckschau-[0-9]{4}$/';
+	public const TAG = '/^rueckschau-[0-9]{4}$/D';
 	public const MAX_IDS = 500;
 
 	public function __construct(
@@ -33,14 +33,18 @@ class Apply extends Command {
 			$output->writeln('<error>tag must match rueckschau-<year></error>');
 			return 2;
 		}
-		$raw = rtrim((string)file_get_contents('php://stdin'), "\n");
-		$lines = $raw === '' ? [] : explode("\n", $raw);
+		$raw = (string)file_get_contents('php://stdin');
+		if ($raw === '') {
+			$output->writeln('<error>no file ids on stdin</error>');
+			return 2;
+		}
+		$lines = explode("\n", preg_replace('/\n\z/', '', $raw));
 		if (count($lines) > self::MAX_IDS) {
 			$output->writeln('<error>more than ' . self::MAX_IDS . ' file ids</error>');
 			return 2;
 		}
 		foreach ($lines as $line) {
-			if (!preg_match('/^[0-9]+$/', $line)) {
+			if (!preg_match('/^[0-9]+$/D', $line)) {
 				$output->writeln('<error>each line must be a file id (digits only)</error>');
 				return 2;
 			}

@@ -32,28 +32,35 @@ class ApplyService {
 	 * @return array{added: int, removed: int, notChanged: int}
 	 */
 	public function setTag(string $userId, string $tagName, array $fileIds): array {
-		$tag = $this->tag($tagName);
 		$home = $this->root->getUserFolder($userId);
-		$want = [];
+		$tag = $this->tag($tagName);
+		$requested = array_unique($fileIds);
+		$have = array_map('intval', $this->mapper->getObjectIdsForTags([$tag->getId()], 'files'));
 		$notChanged = 0;
-		foreach (array_unique($fileIds) as $id) {
+		$add = [];
+		foreach (array_diff($requested, $have) as $id) {
 			if ($this->owns($home, $userId, $id)) {
-				$want[$id] = $id;
+				$add[] = $id;
 			} else {
 				$notChanged++;
 			}
 		}
-		$have = array_map('intval', $this->mapper->getObjectIdsForTags([$tag->getId()], 'files'));
-		$add = array_values(array_diff($want, $have));
-		$remove = array_values(array_diff($have, $want));
-		foreach ($add as $id) {
-			$this->mapper->assignTags((string)$id, 'files', [$tag->getId()]);
+		$remove = array_values(array_diff($have, $requested));
+		$added = [];
+		$removed = [];
+		try {
+			foreach ($add as $id) {
+				$this->mapper->assignTags((string)$id, 'files', [$tag->getId()]);
+				$added[] = $id;
+			}
+			foreach ($remove as $id) {
+				$this->mapper->unassignTags((string)$id, 'files', [$tag->getId()]);
+				$removed[] = $id;
+			}
+		} finally {
+			$this->journal($tagName, $added, $removed);
 		}
-		foreach ($remove as $id) {
-			$this->mapper->unassignTags((string)$id, 'files', [$tag->getId()]);
-		}
-		$this->journal($tagName, $add, $remove);
-		return ['added' => count($add), 'removed' => count($remove), 'notChanged' => $notChanged];
+		return ['added' => count($added), 'removed' => count($removed), 'notChanged' => $notChanged];
 	}
 
 	private function tag(string $name): ISystemTag {

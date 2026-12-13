@@ -227,3 +227,25 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
         tags = _psql(f"SELECT id FROM oc_systemtag WHERE name = '{TAG}';").split()
         for tag_id in tags:
             _occ("tag:delete", tag_id)
+
+
+@pytest.mark.parametrize(
+    ("tag", "stdin", "error"),
+    [
+        ("rueckschau-1999\n", "1\n", "tag must match"),
+        ("photobook-1999", "1\n", "tag must match"),
+        (TAG, "", "no file ids"),
+        (TAG, "1\n\n", "digits only"),
+        (TAG, "1x\n", "digits only"),
+        (TAG, "1\n" * 501, "more than 500"),
+    ],
+)
+def test_apply_command_rejects_bad_input(tag, stdin, error):
+    """The occ command exits 2 on a bad tag or bad ids and changes nothing."""
+    before = _snapshot()
+    cmd = [PODMAN, "exec", "-i", "-u", "www-data", APP, "php",
+           "/var/www/html/occ", "rueckschau:apply", USER, tag]  # fmt: skip
+    proc = subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)
+    assert proc.returncode == 2
+    assert error in proc.stdout + proc.stderr
+    assert _snapshot() == before

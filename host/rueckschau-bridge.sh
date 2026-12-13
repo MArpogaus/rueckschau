@@ -74,16 +74,13 @@ photos)
 sys.exit(not isinstance(json.load(sys.stdin).get("trips"), list))' <"$json" ||
 		die "$json is not a summary with a trips list"
 	stage='umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"'
-	new_tsv=$(www sh -c "$stage" sh "$dir" "photos-$year.tsv" <"$tsv")
-	new_json=$(www sh -c "$stage" sh "$dir" "summary-$year.json" <"$json") || {
-		www rm -f -- "$new_tsv" </dev/null
-		die "cannot copy $json"
-	}
+	new_tsv="" new_json=""
+	trap 'if [[ -n $new_tsv || -n $new_json ]]; then www rm -f -- ${new_tsv:+"$new_tsv"} ${new_json:+"$new_json"} </dev/null || true; fi' EXIT
+	new_tsv=$(www sh -c "$stage" sh "$dir" "photos-$year.tsv" <"$tsv") || die "cannot copy $tsv"
+	new_json=$(www sh -c "$stage" sh "$dir" "summary-$year.json" <"$json") || die "cannot copy $json"
 	www sh -c 'mv -f "$1" "$3/photos-$4.tsv" && mv -f "$2" "$3/summary-$4.json"' sh \
-		"$new_tsv" "$new_json" "$dir" "$year" </dev/null || {
-		www rm -f -- "$new_tsv" "$new_json" </dev/null
-		die "cannot replace the pair"
-	}
+		"$new_tsv" "$new_json" "$dir" "$year" </dev/null || die "cannot replace the pair"
+	new_tsv="" new_json=""
 	;;
 *) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json>" ;;
 esac

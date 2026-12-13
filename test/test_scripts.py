@@ -458,6 +458,7 @@ if [[ $6 == php ]]; then
 	case $9 in datadirectory) echo "$DATADIR" ;; instanceid) echo abc123 ;; esac
 	exit 0
 fi
+[[ -z ${FAIL_MV:-} || $8 != *"mv -f"* ]] || exit 1
 shift 5
 exec "$@"
 """
@@ -475,7 +476,8 @@ def photos(tmp_path):
            "DATADIR": str(tmp_path / "data")}  # fmt: skip
     target = tmp_path / "data" / "appdata_abc123" / "rueckschau"
 
-    def _photos(text, summary=SUMMARY, year="2024", mkfile=True, link=None):
+    def _photos(text, summary=SUMMARY, year="2024", mkfile=True, link=None, fail_mv=""):
+        env["FAIL_MV"] = fail_mv
         tsv, json_file = tmp_path / "photos.tsv", tmp_path / "summary.json"
         if mkfile:
             tsv.write_text(text)
@@ -535,6 +537,19 @@ def test_photos_verb_keeps_the_old_pair_when_one_file_is_bad(photos):
     assert proc.returncode == 2
     assert (target / "photos-2024.tsv").read_text() == TABLE
     assert (target / "summary-2024.json").read_text() == SUMMARY
+    assert sorted(p.name for p in target.iterdir()) == [
+        "photos-2024.tsv",
+        "summary-2024.json",
+    ]
+
+
+def test_photos_verb_leaves_no_temp_file_when_the_move_fails(photos):
+    """A failed move exits 2, removes both temp files and keeps the old pair."""
+    assert photos(TABLE)[0].returncode == 0
+    proc, target = photos(HEADER + "2\t0\t-1\t0\t\t\t0.5\tkept\tr\n", fail_mv="1")
+    assert proc.returncode == 2
+    assert "cannot replace the pair" in proc.stderr
+    assert (target / "photos-2024.tsv").read_text() == TABLE
     assert sorted(p.name for p in target.iterdir()) == [
         "photos-2024.tsv",
         "summary-2024.json",

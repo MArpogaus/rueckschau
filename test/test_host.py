@@ -30,6 +30,12 @@ def _occ(*args: str) -> str:
     return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
 
 
+def _sql(sql: str) -> None:
+    cmd = [PODMAN, "exec", "-i", "-u", "postgres", DB, "psql", "-U", "nextcloud",
+           "-d", "nextcloud", "-v", "ON_ERROR_STOP=1", "-c", sql]  # fmt: skip
+    subprocess.run(cmd, capture_output=True, text=True, check=True)
+
+
 def _snapshot() -> tuple[str, str]:
     """Favorites and all tag assignments except the test tag."""
     favorites = psql(
@@ -180,23 +186,26 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
     apply = [str(REPO / "host" / "rueckschau-apply.sh"), "1999"]
     before = _snapshot()
     header = "\t".join(PHOTO_COLUMNS)
-    www(
-        'cat >"$1/photos-1999.tsv"',
-        bridge_dir,
-        stdin=f"{header}\n1\t1\t-1\t0\t\t\t1\tempty\tx\n",
-    )
+
+    def seed(picks):
+        rows = "".join(f"{i}\t1\t-1\t0\t\t\t1\tkept\tx\n" for i in picks)
+        www('cat >"$1/photos-1999.tsv"', bridge_dir, stdin=f"{header}\n{rows}")
+
     www('cat >"$1/summary-1999.json"', bridge_dir, stdin='{"trips": []}')
     try:
-        for wanted, expect in [(ids[:3], "3 added, 0 removed, 3"),
-                               (ids[:3], "0 added, 0 removed, 3"),
-                               (ids[1:4], "1 added, 1 removed, 3")]:  # fmt: skip
+        for wanted, expect, albums in [
+            (ids[:3], "3 added, 0 removed, 3", "1 albums, 3 added, 0 removed, 0 sk"),
+            (ids[:3], "0 added, 0 removed, 3", "1 albums, 0 added, 0 removed, 0 sk"),
+            (ids[1:4], "1 added, 1 removed, 3", "1 albums, 1 added, 1 removed, 0 sk"),
+        ]:  # fmt: skip
             (manifest / "select" / "1999.txt").write_text("\n".join(wanted) + "\n")
+            seed(wanted)
             proc = subprocess.run(
                 apply, env=env, capture_output=True, text=True, check=False
             )
             assert proc.returncode == 0, proc.stderr
             assert expect in proc.stdout
-            assert "0 albums, 0 added, 0 removed, 0 skipped" in proc.stdout
+            assert albums in proc.stdout
             assert _members() == sorted(wanted)
         assert _snapshot() == before
         rows = [r for r in _journal(bridge_dir) if r[1] == TAG]
@@ -209,13 +218,16 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
         (manifest / "select" / "1999.txt").write_text(
             "\n".join([*ids[1:4], gone]) + "\n"
         )
+        seed([*ids[1:4], gone])
         proc = subprocess.run(
             apply, env=env, capture_output=True, text=True, check=False
         )
         assert proc.returncode == 0, proc.stderr
         assert "0 added, 0 removed, 1 not changed, 4 suggestions" in proc.stdout
+        assert "1 albums, 0 added, 0 removed, 1 skipped" in proc.stdout
         assert _members() == sorted(ids[1:4])
         (manifest / "select" / "1999.txt").write_text("999999998\n")
+        seed(["999999998"])
         proc = subprocess.run(
             apply, env=env, capture_output=True, text=True, check=False
         )
@@ -223,6 +235,11 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
         assert "not in the manifest" in proc.stderr
     finally:
         www('rm -f "$1"/photos-1999.tsv "$1"/summary-1999.json', bridge_dir)
+        _sql(
+            "DELETE FROM oc_photos_albums_files WHERE album_id IN (SELECT album_id "
+            "FROM oc_photos_albums WHERE name = 'Rückschau 1999');"
+            "DELETE FROM oc_photos_albums WHERE name = 'Rückschau 1999';"
+        )
         tags = psql(f"SELECT id FROM oc_systemtag WHERE name = '{TAG}';").split()
         for tag_id in tags:
             _occ("tag:delete", tag_id)

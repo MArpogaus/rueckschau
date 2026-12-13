@@ -44,7 +44,7 @@ re='^([0-9]+) added, ([0-9]+) removed, ([0-9]+) not changed$'
 [[ $out =~ $re ]] || die "unexpected output of rueckschau:apply: $out"
 added=${BASH_REMATCH[1]} removed=${BASH_REMATCH[2]} failed=${BASH_REMATCH[3]}
 echo "rueckschau: tag $tag set: $added added, $removed removed"
-albums=$("$podman" exec -u www-data "$app" php /var/www/html/occ rueckschau:albums "$user" "$year" </dev/null) ||
+albums=$("$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:albums "$user" "$year" <"$state/select/$year.txt") ||
 	die "occ rueckschau:albums failed, the tag is set: ${albums:-no output}"
 re='^([0-9]+) albums, ([0-9]+) added, ([0-9]+) removed, ([0-9]+) skipped$'
 [[ $albums =~ $re ]] || die "unexpected output of rueckschau:albums: $albums"

@@ -305,15 +305,16 @@ def test_cleanup_is_scoped_to_evaluate_tables(run, tmp_path):
 
 APPLY_PODMAN = """#!/bin/bash
 echo "$*" >>"$CALLS"
-if [[ $7 == rueckschau:albums ]]; then
-	[[ $1 == exec && $2 == -u && $3 == www-data && $5 == php ]] || exit 1
-	[[ $6 == /var/www/html/occ && $7 == rueckschau:albums ]] || exit 1
-	[[ $8 == admin && $9 =~ ^[0-9]{4}$ && $# == 9 ]] || exit 2
+[[ $1 == exec && $2 == -i && $3 == -u && $4 == www-data && $6 == php ]] || exit 1
+if [[ $8 == rueckschau:albums ]]; then
+	[[ $7 == /var/www/html/occ && $9 == admin ]] || exit 2
+	[[ ${10} =~ ^[0-9]{4}$ && $# == 10 ]] || exit 2
+	mapfile -t ids
+	echo "${ids[*]}" >>"$CALLS"
 	[[ -z ${ALBUMS_FAIL:-} ]] || { echo "no valid photos and summary files"; exit 2; }
 	echo "3 albums, 5 added, 0 removed, 1 skipped"
 	exit 0
 fi
-[[ $1 == exec && $2 == -i && $3 == -u && $4 == www-data && $6 == php ]] || exit 1
 [[ $7 == /var/www/html/occ && $8 == rueckschau:apply ]] || exit 1
 [[ $9 == admin && ${10} =~ ^rueckschau-[0-9]{4}$ && $# == 10 ]] || exit 2
 mapfile -t ids
@@ -362,7 +363,8 @@ def test_apply_makes_one_occ_call_and_counts_not_changed(apply):
     occ = "nextcloud-app php /var/www/html/occ"
     assert calls == [
         f"exec -i -u www-data {occ} rueckschau:apply admin rueckschau-2024",
-        f"exec -u www-data {occ} rueckschau:albums admin 2024",
+        f"exec -i -u www-data {occ} rueckschau:albums admin 2024",
+        "2 3",
     ]
     summary = (
         "1 added, 1 removed, 1 not changed, 2 suggestions, "
@@ -403,7 +405,7 @@ def test_failed_albums_keep_the_tag_and_report_failed(apply):
     assert proc.returncode == 2
     assert "the tag is set" in proc.stderr
     assert "no valid photos and summary files" in proc.stderr
-    assert len(calls) == 2
+    assert len(calls) == 3
     assert bridge == ["status 2024 failed"]
     assert "done apply" not in proc.stdout
 

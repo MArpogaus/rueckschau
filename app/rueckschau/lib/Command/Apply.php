@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Rueckschau\Command;
 
 use OCA\Rueckschau\Service\ApplyService;
+use RuntimeException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -33,24 +34,33 @@ class Apply extends Command {
 			$output->writeln('<error>tag must match rueckschau-<year></error>');
 			return 2;
 		}
-		$raw = (string)file_get_contents('php://stdin');
-		if ($raw === '') {
-			$output->writeln('<error>no file ids on stdin</error>');
+		try {
+			$ids = self::ids((string)file_get_contents('php://stdin'));
+		} catch (RuntimeException $e) {
+			$output->writeln('<error>' . $e->getMessage() . '</error>');
 			return 2;
+		}
+		$done = $this->service->setTag((string)$input->getArgument('user'), $tag, $ids);
+		$output->writeln("{$done['added']} added, {$done['removed']} removed, {$done['notChanged']} not changed");
+		return 0;
+	}
+
+	/**
+	 * @return int[] the file ids of stdin: digits only, one per line, 1 to MAX_IDS
+	 */
+	public static function ids(string $raw): array {
+		if ($raw === '') {
+			throw new RuntimeException('no file ids on stdin');
 		}
 		$lines = explode("\n", preg_replace('/\n\z/', '', $raw));
 		if (count($lines) > self::MAX_IDS) {
-			$output->writeln('<error>more than ' . self::MAX_IDS . ' file ids</error>');
-			return 2;
+			throw new RuntimeException('more than ' . self::MAX_IDS . ' file ids');
 		}
 		foreach ($lines as $line) {
 			if (!preg_match('/^[0-9]+$/D', $line)) {
-				$output->writeln('<error>each line must be a file id (digits only)</error>');
-				return 2;
+				throw new RuntimeException('each line must be a file id (digits only)');
 			}
 		}
-		$done = $this->service->setTag((string)$input->getArgument('user'), $tag, array_map('intval', $lines));
-		$output->writeln("{$done['added']} added, {$done['removed']} removed, {$done['notChanged']} not changed");
-		return 0;
+		return array_map('intval', $lines);
 	}
 }

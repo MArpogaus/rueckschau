@@ -79,19 +79,39 @@ class ApplyService {
 
 	/**
 	 * Make the albums of the user hold the picks of the year: one album for the
-	 * year and one per trip. Only albums with a stored id change.
+	 * year and one per trip. Only albums with a stored id change. Refuses
+	 * unless the picks of the photos file are exactly $ids and each trip index
+	 * of a pick exists in the summary.
 	 *
+	 * @param int[] $ids
 	 * @return array{albums: int, added: int, removed: int, skipped: int}
 	 */
-	public function setAlbums(string $userId, string $year): array {
+	public function setAlbums(string $userId, string $year, array $ids): array {
 		$user = $this->users->get($userId);
 		if ($user === null || !$this->apps->isEnabledForUser('photos', $user)) {
-			throw new RuntimeException('the Photos app must be enabled for the user');
+			throw new RuntimeException($user === null ? 'user not found' : 'the Photos app must be enabled for the user');
 		}
 		$rows = $this->bridge->photos($year);
 		$trips = $this->bridge->summary($year);
 		if ($rows === null || $trips === null) {
 			throw new RuntimeException("no valid photos and summary files for $year");
+		}
+		$picks = [];
+		foreach ($rows as $row) {
+			if ($row['slot'] === 'empty') {
+				continue;
+			}
+			if (!preg_match('/^-?[0-9]+$/D', $row['trip']) || (int)$row['trip'] >= count($trips)) {
+				throw new RuntimeException("a pick of the photos file has a trip that the summary does not have");
+			}
+			$picks[] = $row['fileid'];
+		}
+		$picks = array_unique($picks);
+		$given = array_unique($ids);
+		sort($picks);
+		sort($given);
+		if ($picks !== $given) {
+			throw new RuntimeException('the picks of the photos file are not the given file ids');
 		}
 		$wanted = ["Rückschau $year" => []];
 		$bad = [];
@@ -100,11 +120,10 @@ class ApplyService {
 				continue;
 			}
 			$wanted["Rückschau $year"][] = $row['fileid'];
-			$trip = $trips[$row['trip']] ?? null;
-			if ($trip === null) {
+			if ((int)$row['trip'] < 0) {
 				continue;
 			}
-			$name = $this->tripName($trip);
+			$name = $this->tripName($trips[(int)$row['trip']]);
 			if ($name === null) {
 				$bad[$row['trip']] = true;
 				continue;
@@ -135,6 +154,7 @@ class ApplyService {
 				$total['albums']++;
 				$total['added'] += $done['added'];
 				$total['removed'] += $done['removed'];
+				$total['skipped'] += $done['skipped'];
 			}
 		} finally {
 			$this->userConfig->setValueString($userId, 'rueckschau', 'albums', json_encode($stored, JSON_UNESCAPED_UNICODE), true);
@@ -168,7 +188,7 @@ class ApplyService {
 
 	/**
 	 * @param int[] $ids
-	 * @return array{added: int, removed: int}
+	 * @return array{added: int, removed: int, skipped: int}
 	 */
 	private function syncAlbum(AlbumMapper $mapper, Folder $home, string $userId, int $albumId, string $name, array $ids): array {
 		$files = $mapper->getForAlbumIdAndUserWithFiles($albumId, $userId, []);
@@ -178,6 +198,7 @@ class ApplyService {
 			array_filter($files, static fn ($file): bool => $file->getOwner() === $userId),
 		);
 		$add = array_filter(array_diff($ids, $have), fn (int $id): bool => $this->owns($home, $userId, $id));
+		$skipped = count(array_diff($ids, $have)) - count($add);
 		$remove = array_values(array_diff($mine, $ids));
 		$added = [];
 		$removed = [];
@@ -198,7 +219,7 @@ class ApplyService {
 				$this->journal("album:$name", $added, $removed);
 			}
 		}
-		return ['added' => count($added), 'removed' => count($removed)];
+		return ['added' => count($added), 'removed' => count($removed), 'skipped' => $skipped];
 	}
 
 	private function tag(string $name): ISystemTag {

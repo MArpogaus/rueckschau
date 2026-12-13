@@ -182,9 +182,10 @@ host tests on the dev stack (`test/test_host.py`) check them.
 5. The service adds one line per run to `journal.tsv` in the app data
    (time, tag, added ids, removed ids), also when a run stops part way.
    Use it to undo a run by hand.
-6. Then the script calls `occ rueckschau:albums <user> <year>` once (see
-   "Albums"). A failure of this step leaves the tag as it is, but the
-   status is `failed`. The status is `done` only when both steps succeed.
+6. Then the script calls `occ rueckschau:albums <user> <year>` once, with
+   the same `select/<year>.txt` on stdin (see "Albums"). A failure of
+   this step leaves the tag as it is, but the status is `failed`. The
+   status is `done` only when both steps succeed.
 
 #### Albums
 
@@ -199,6 +200,14 @@ as "skipped". It replaces control characters and `/` in the place by a
 space, collapses spaces and cuts the place to 64 characters. A trip
 over New Year becomes two albums, one for each year, because each year
 run has its own trip list.
+
+The command reads the file ids on stdin with the rules of
+`rueckschau:apply`. It stops with exit 2 and changes nothing unless two
+things hold. The picks of `photos-<year>.tsv` must be exactly these ids.
+The trip number of each pick, when it is not -1, must exist in the
+summary. So a table and a summary that do not belong together, or a half
+copied pair, make the albums step fail, and the status is `failed`. The
+app counts a pick that the user does not own as "skipped".
 
 The app uses the album classes of the Photos app in the same process.
 It stops with a message when the user has not enabled the Photos app.

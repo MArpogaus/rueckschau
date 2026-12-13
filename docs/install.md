@@ -190,7 +190,8 @@ skips while any `rueckschau-*` unit of the service user runs.
 engine. `rueckschau-apply.sh <year>` makes the tag hold exactly the
 suggestions with one `occ rueckschau:apply` call, and touches no other
 tag and no favorite. Then it makes the albums `Rückschau <year>` and
-`Reise <start> bis <end>` with one `occ rueckschau:albums` call. The
+`Reise <start> bis <end>` with one `occ rueckschau:albums` call that gets
+the same ids. The
 user must have the Photos app enabled. The app writes each run to
 `journal.tsv` in its app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status,

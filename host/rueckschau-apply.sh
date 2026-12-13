@@ -39,7 +39,7 @@ for id in "${wanted[@]}"; do
 done
 
 out=$("$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:apply "$user" "$tag" <"$state/select/$year.txt") ||
-	die "occ rueckschau:apply failed"
+	die "occ rueckschau:apply failed: ${out:-no output}"
 re='^([0-9]+) added, ([0-9]+) removed, ([0-9]+) not changed$'
 [[ $out =~ $re ]] || die "unexpected output of rueckschau:apply: $out"
 added=${BASH_REMATCH[1]} removed=${BASH_REMATCH[2]} failed=${BASH_REMATCH[3]}

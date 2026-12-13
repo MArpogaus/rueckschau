@@ -1,13 +1,13 @@
 SELECT
-	m.fileid,
-	fc.etag,
-	extract(YEAR FROM m.datetaken)::int,
-	to_char(m.datetaken, 'YYYY-MM-DD HH24:MI:SS'),
-	m.epoch,
-	m.w,
-	m.h,
-	m.lat,
-	m.lon,
+	m.fileid AS fileid,
+	fc.etag AS etag,
+	extract(YEAR FROM m.datetaken)::int AS year,
+	to_char(m.datetaken, 'YYYY-MM-DD HH24:MI:SS') AS datetaken,
+	m.epoch AS epoch,
+	m.w AS w,
+	m.h AS h,
+	m.lat AS lat,
+	m.lon AS lon,
 	EXISTS (
 		SELECT 1
 		FROM oc_vcategory_to_object o
@@ -17,11 +17,11 @@ SELECT
 			AND c.uid = :'uid'
 			AND c.type = 'files'
 			AND c.category = '_$!<Favorite>!$_'
-	),
-	coalesce(pv.path, ''),
-	coalesce(fd.faces, 0),
-	coalesce(fd.face_max_area, 0),
-	coalesce(pl.name, '')
+	) AS favorite,
+	coalesce(pv.path, '') AS preview,
+	coalesce(fd.faces, 0) AS faces,
+	coalesce(fd.face_max_area, 0) AS face_max_area,
+	coalesce(pl.name, '') AS place
 FROM oc_memories m
 JOIN oc_filecache fc ON fc.fileid = m.fileid
 JOIN oc_storages s ON s.numeric_id = fc.storage

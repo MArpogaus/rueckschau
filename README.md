@@ -17,8 +17,8 @@ photos. This repository connects it to a Nextcloud server.
   systemd units connect the app to the host.
 - `app/photobook` is the Nextcloud app. It shows the last run, its trips
   and the backtest in the administration settings and requests a run.
-- `test/golden/manifest.tsv` is the copy of the engine's manifest
-  fixture. The export must keep its format.
+- `test/golden/columns.txt` lists the manifest columns, a copy of the
+  engine's file. The export must keep them.
 
 ## Getting Started
 

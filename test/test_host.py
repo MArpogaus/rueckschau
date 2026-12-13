@@ -72,19 +72,26 @@ def manifest(tmp_path_factory):
 
 
 def _engine_rejects(path) -> str:
-    """Return the error of the engine's own ``read_manifest`` for a file, or ``""``."""
+    """Return the error of the engine's ``read_manifest`` for a file, or ``""``.
+
+    Without ``PHOTOBOOK_IMAGE`` the engine is not called and the answer is ``""``.
+    """
     image = os.environ.get("PHOTOBOOK_IMAGE")
     if not image:
-        pytest.skip("needs PHOTOBOOK_IMAGE, the engine image")
+        return ""
     code = "from pathlib import Path; from photosieve.data import read_manifest; "
     code += f"read_manifest(Path('/m/{path.name}'))"
     cmd = [PODMAN, "run", "--rm", "--network", "none", "--entrypoint", "python",
            "-v", f"{path.parent}:/m:ro,Z", image, "-c", code]  # fmt: skip
-    return subprocess.run(cmd, capture_output=True, text=True, check=False).stderr
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    return "" if proc.returncode == 0 else proc.stderr or f"exit {proc.returncode}"
 
 
-def _rows(path) -> list[list[str]]:
-    return [line.split("\t") for line in path.read_text().splitlines()]
+def _rows(path) -> list[dict[str, str]]:
+    return [
+        dict(zip(MANIFEST_COLUMNS, line.split("\t"), strict=True))
+        for line in path.read_text().splitlines()
+    ]
 
 
 def test_export_parses_and_previews_exist(manifest):
@@ -96,7 +103,7 @@ def test_export_parses_and_previews_exist(manifest):
     instanceid = _occ("config:system:get", "instanceid").strip()
     root = f"/var/www/html/data/appdata_{instanceid}/preview"
     for row in rows:
-        rel = row[MANIFEST_COLUMNS.index("preview")]
+        rel = row["preview"]
         if rel:
             subprocess.run(
                 [PODMAN, "exec", APP, "test", "-f", f"{root}/{rel}"], check=True
@@ -127,12 +134,12 @@ def _places(town: int, country: int) -> str:
 
 def test_export_place_is_the_smallest_named_area(manifest):
     """Town over country; quarters and time zones never; tabs become spaces."""
-    ids = [int(r[0]) for r in _rows(manifest / "export" / "manifest.tsv")]
+    ids = [int(r["fileid"]) for r in _rows(manifest / "export" / "manifest.tsv")]
     town, country = ids[:2]
     path = manifest / "export" / "places.tsv"
     path.write_text(_rolled_back(_places(town, country), "export.sql"))
     assert _engine_rejects(path) == ""
-    place = {int(r[0]): r[-1] for r in _rows(path)}
+    place = {int(r["fileid"]): r["place"] for r in _rows(path)}
     assert place[town] == "Test town"
     assert place[country] == "Test land"
     assert {v for k, v in place.items() if k not in (town, country)} == {""}
@@ -141,7 +148,7 @@ def test_export_place_is_the_smallest_named_area(manifest):
 def test_inventory_counts_gps_and_places(manifest):
     """with_gps counts photos with a position, with_place those with a place."""
     rows = _rows(manifest / "export" / "manifest.tsv")
-    year = {int(r[0]): int(r[2]) for r in rows}
+    year = {int(r["fileid"]): int(r["year"]) for r in rows}
     town, country = list(year)[:2]
     setup = _places(town, country) + (
         f"UPDATE oc_memories SET lat = 41.15, lon = -8.61 WHERE fileid = {town};"

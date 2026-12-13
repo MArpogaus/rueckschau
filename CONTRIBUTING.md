@@ -26,16 +26,16 @@ tests of the app and of `export.sql` need a Nextcloud stack with the app
 enabled and run with `PHOTOBOOK_DEVSTACK=1`; the docstrings of
 `test/test_host.py` and `test/test_app.py` list their variables. CI runs
 the tests on Python 3.12, 3.13 and 3.14 and runs `php -l` on the app.
-`test/golden/manifest.tsv` and `columns.txt` are copies of the engine's fixture. Copy them
-again when the engine changes the manifest format.
+`test/golden/columns.txt` is a copy of the engine's column list. Copy it
+again when the engine changes the manifest columns.
 
 ## Code conventions
 
 Docstrings follow the numpy convention. The hooks in
 `.pre-commit-config.yaml` guard the code. They check lint, format,
 complexity and spelling. They check the shell scripts,
-the workflows and the lock file. They refuse comments, prose that breaks Simplified Technical English and agent
-attribution. The limits live in that file and in `pyproject.toml`.
+the workflows and the lock file. They refuse comments, prose that breaks Simplified Technical English
+and agent attribution. The limits live in that file and in `pyproject.toml`.
 
 ```
 pre-commit run --all-files

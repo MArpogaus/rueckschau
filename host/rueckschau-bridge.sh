@@ -24,7 +24,7 @@ instanceid=$(config instanceid)
 [[ $data =~ ^/[A-Za-z0-9/_.-]+$ ]] || die "bad datadirectory"
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
 dir="$data/appdata_$instanceid/rueckschau"
-photos_max=16777216
+photos_max=4194304
 photos_header=$'fileid\tevent\ttrip\tmoment\tmotive\tscene\tscore\tslot\treason'
 target_re='^([0-9]{4}|evaluate)$'
 
@@ -65,7 +65,7 @@ photos)
 	year=${2:-} file=${3:-}
 	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
 	[[ -f $file && -s $file ]] || die "$file is missing or empty"
-	[[ $(stat -c %s -- "$file") -le $photos_max ]] || die "$file is too large"
+	[[ $(wc -c <"$file") -le $photos_max ]] || die "$file is too large"
 	[[ $(head -n 1 -- "$file") == "$photos_header" ]] || die "$file has a wrong header"
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/photos-$2.tsv.XXXXXX") &&
 cat >"$tmp" && mv -f "$tmp" "$1/photos-$2.tsv"' sh "$dir" "$year" <"$file"

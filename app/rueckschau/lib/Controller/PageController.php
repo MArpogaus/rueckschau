@@ -7,6 +7,7 @@ namespace OCA\Rueckschau\Controller;
 use OCA\Rueckschau\Service\Bridge;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\NotFoundResponse;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
@@ -23,21 +24,32 @@ class PageController extends Controller {
 	}
 
 	#[FrontpageRoute(verb: 'GET', url: '/')]
+	#[NoCSRFRequired]
 	public function index(string $slot = ''): TemplateResponse|NotFoundResponse {
 		$years = $this->bridge->photoYears();
-		return $this->year($years[0] ?? '', $slot);
+		if ($years === []) {
+			return new TemplateResponse('rueckschau', 'photos', ['years' => [], 'year' => '', 'slots' => [], 'groups' => [], 'slot' => '']);
+		}
+		foreach ($years as $year) {
+			$rows = $this->bridge->photos($year);
+			if ($rows !== null) {
+				return $this->render($years, $year, $rows, $slot);
+			}
+		}
+		return new NotFoundResponse();
 	}
 
 	#[FrontpageRoute(verb: 'GET', url: '/year/{year}', requirements: ['year' => '[0-9]{4}'])]
+	#[NoCSRFRequired]
 	public function year(string $year, string $slot = ''): TemplateResponse|NotFoundResponse {
-		$years = $this->bridge->photoYears();
 		$rows = $this->bridge->photos($year);
-		if ($year === '' && $years === []) {
-			return new TemplateResponse('rueckschau', 'photos', ['years' => [], 'year' => '', 'slots' => [], 'groups' => [], 'slot' => '']);
-		}
 		if ($rows === null) {
 			return new NotFoundResponse();
 		}
+		return $this->render($this->bridge->photoYears(), $year, $rows, $slot);
+	}
+
+	private function render(array $years, string $year, array $rows, string $slot): TemplateResponse {
 		$slots = array_count_values(array_column($rows, 'slot'));
 		ksort($slots);
 		if ($slot !== '') {

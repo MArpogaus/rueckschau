@@ -13,7 +13,7 @@ class Bridge {
 	public const STATES = ['running', 'ranked', 'done', 'failed'];
 	public const STALE = 37 * 3600;
 	public const PHOTO_COLUMNS = ['fileid', 'event', 'trip', 'moment', 'motive', 'scene', 'score', 'slot', 'reason'];
-	public const PHOTOS_MAX = 16 * 1024 * 1024;
+	public const PHOTOS_MAX = 4 * 1024 * 1024;
 
 	public function __construct(
 		private IConfig $config,

@@ -95,7 +95,8 @@ def idle(enabled):
     yield enabled
     _bridge("request")
     www(
-        'rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt "$1"/photos-199[789].tsv',
+        'rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt '
+        '"$1"/photos-199[789].tsv "$1"/photos-999[789].tsv',
         enabled,
         REPORT,
     )
@@ -235,14 +236,21 @@ def test_year_page_shows_the_photos(idle, tmp_path):
     assert "/apps/rueckschau/year/1998" in page
 
 
-def test_index_shows_the_latest_year(idle, tmp_path):
-    """The start page shows the newest year with a photos file."""
-    _seed_photos(tmp_path, "1998")
-    _seed_photos(tmp_path, "1999")
-    _seed_photos(tmp_path, "1997", PHOTO_HEADER + "21\t1\t-1\t0\t\t\t1\tkept\tx\n")
+def test_index_shows_the_newest_valid_year(idle, tmp_path):
+    """The start page shows the newest year whose file parses."""
+    _seed_photos(tmp_path, "9997", PHOTO_HEADER + "21\t1\t-1\t0\t\t\t1\tkept\tx\n")
+    _seed_photos(tmp_path, "9998")
+    www('printf "fileid\\tslot\\n1\\tkept\\n" >"$1/photos-9999.tsv"', idle)
     page = _http("/apps/rueckschau/")[1]
     assert "fileId=11&" in page
     assert "fileId=21&" not in page
+
+
+def test_pages_open_without_the_csrf_header(idle, tmp_path):
+    """A browser request has no OCS header; the pages still answer 200."""
+    _seed_photos(tmp_path)
+    assert _http("/apps/rueckschau/", csrf=False)[0] == 200
+    assert _http("/apps/rueckschau/year/1999", csrf=False)[0] == 200
 
 
 def test_slot_filter_keeps_one_slot(idle, tmp_path):

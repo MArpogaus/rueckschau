@@ -69,6 +69,7 @@ cname=photobook-export-$$
 job=$!
 wait $job
 cname=
+job=
 mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
 echo "photobook: $(wc -l <"$state/export/manifest.tsv") photos exported"
 
@@ -86,6 +87,7 @@ cname=photobook-$target-$$
 job=$!
 wait $job
 cname=
+job=
 no_links
 
 if [[ $target == evaluate ]]; then

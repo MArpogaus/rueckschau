@@ -14,6 +14,8 @@ class Bridge {
 	public const STALE = 37 * 3600;
 	public const PHOTO_COLUMNS = ['fileid', 'event', 'trip', 'moment', 'motive', 'scene', 'score', 'slot', 'reason'];
 	public const PHOTOS_MAX = 4 * 1024 * 1024;
+	public const COPY_COLUMNS = ['group', 'fileid', 'keeper', 'cos', 'w', 'h'];
+	public const COPIES_MAX = 4 * 1024 * 1024;
 	public const SUMMARY_MAX = 1024 * 1024;
 
 	public function __construct(
@@ -115,6 +117,41 @@ class Bridge {
 			$rows[] = $row;
 		}
 		return $rows;
+	}
+
+	/**
+	 * @return array<int, array{keeper: array{fileid: int, w: int, h: int}, members: list<array{fileid: int, cos: float, w: int, h: int}>}>|null
+	 *   the groups of strict copies of the year by group id, null when the year has no valid file
+	 */
+	public function copies(string $year): ?array {
+		if (!preg_match('/^[0-9]{4}$/D', $year)) {
+			return null;
+		}
+		$path = $this->dir() . '/copies-' . $year . '.tsv';
+		$size = @filesize($path);
+		if ($size === false || $size > self::COPIES_MAX) {
+			return null;
+		}
+		$lines = @file($path, FILE_IGNORE_NEW_LINES);
+		if ($lines === false || array_shift($lines) !== implode("\t", self::COPY_COLUMNS)) {
+			return null;
+		}
+		$groups = [];
+		foreach ($lines as $line) {
+			$cells = explode("\t", $line);
+			if (count($cells) !== count(self::COPY_COLUMNS)
+				|| !ctype_digit($cells[0]) || !ctype_digit($cells[1]) || !in_array($cells[2], ['0', '1'], true)
+				|| !is_numeric($cells[3]) || !is_finite((float)$cells[3]) || !ctype_digit($cells[4]) || !ctype_digit($cells[5])) {
+				continue;
+			}
+			$row = ['fileid' => (int)$cells[1], 'cos' => (float)$cells[3], 'w' => (int)$cells[4], 'h' => (int)$cells[5]];
+			if ($cells[2] === '1') {
+				$groups[(int)$cells[0]]['keeper'] = $row;
+			} else {
+				$groups[(int)$cells[0]]['members'][] = $row;
+			}
+		}
+		return array_filter($groups, static fn (array $group): bool => isset($group['keeper'], $group['members']));
 	}
 
 	/**

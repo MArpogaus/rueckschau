@@ -100,3 +100,15 @@
 #rueckschau-photos small {
 	color: var(--color-text-maxcontrast);
 }
+
+#rueckschau-photos .actions {
+	display: flex;
+	gap: 12px;
+	margin-top: 16px;
+}
+
+#rueckschau-photos .notice {
+	padding: 8px 12px;
+	border-radius: var(--border-radius-large);
+	background: var(--color-background-hover);
+}

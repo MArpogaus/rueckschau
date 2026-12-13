@@ -60,25 +60,27 @@ def run(tmp_path):
         bin_dir / "rueckschau-bridge.sh",
         f'#!/bin/bash\necho "$*" >>{log}\n'
         '[[ $1 != trips ]] || exit "$TRIPS_RC"\n'
-        '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n',
+        '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n'
+        '[[ $1 != copies ]] || exit "$COPIES_RC"\n',
     )
     (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
-    def _env(engine, export_rc=0, trips_rc=0, photos_rc=0):
+    def _env(engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0):
         return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
                "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
                "TRIPS_RC": str(trips_rc), "PHOTOS_RC": str(photos_rc),
+               "COPIES_RC": str(copies_rc),
                "CALLS": str(calls_log)}  # fmt: skip
 
     def _bridge_calls():
         return log.read_text().splitlines() if log.exists() else []
 
-    def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0):
-        env = _env(engine, export_rc, trips_rc, photos_rc)
+    def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0):
+        env = _env(engine, export_rc, trips_rc, photos_rc, copies_rc)
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
                               capture_output=True, text=True, check=False)  # fmt: skip
         return proc, _bridge_calls(), state
@@ -95,13 +97,14 @@ def run(tmp_path):
 
 
 def test_year_reports_running_then_ranked(run):
-    """A year run reports running, the trips, the photos pair, then ranked."""
+    """A year run reports running, trips, photos pair, copies, then ranked."""
     proc, calls, state = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
     pair = f"{state}/select/2024.photos.tsv {state}/select/2024.json"
     assert calls == ["status 2024 running",
                      f"trips 2024 {state}/select/2024.trips.txt",
                      f"photos 2024 {pair}",
+                     f"copies 2024 {state}/select/2024.copies.tsv",
                      "status 2024 ranked 3 suggestions"]  # fmt: skip
 
 
@@ -213,6 +216,14 @@ def test_failed_photos_report_keeps_the_run(run):
     assert proc.returncode == 0, proc.stderr
     assert calls[-1] == "status 2024 ranked 3 suggestions"
     assert "cannot report the photos" in proc.stderr
+
+
+def test_failed_copies_report_keeps_the_run(run):
+    """A refused copies file is logged and the run still ends ranked."""
+    proc, calls, _ = run("2024", "year", copies_rc=2)
+    assert proc.returncode == 0, proc.stderr
+    assert "cannot report the copies" in proc.stderr
+    assert calls[-1] == "status 2024 ranked 3 suggestions"
 
 
 def test_evaluate_reports_the_tables_and_verdicts(run):
@@ -584,3 +595,96 @@ def test_photo_columns_match_the_golden_file():
     const = re.search(r"PHOTO_COLUMNS = \[([^\]]*)\]", php).group(1)
     assert "\t".join(re.findall(r"'([^']*)'", const)) == golden
     assert "\t".join(COLUMNS) == golden
+
+
+COPY_COLUMNS = (REPO / "test" / "golden" / "copies_columns.txt").read_text().split()
+COPY_HEADER = "\t".join(COPY_COLUMNS) + "\n"
+COPIES = COPY_HEADER + "1\t1\t1\t1.0\t800\t600\n1\t2\t0\t0.99\t400\t300\n"
+
+
+@pytest.fixture
+def copies(tmp_path):
+    """Return a function that runs the copies verb with a local stand-in podman."""
+    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
+           "DATADIR": str(tmp_path / "data")}  # fmt: skip
+    target = tmp_path / "data" / "appdata_abc123" / "rueckschau"
+
+    def _copies(text, year="2024", mkfile=True, link=None, fail_mv=""):
+        env["FAIL_MV"] = fail_mv
+        tsv = tmp_path / "copies.tsv"
+        if mkfile:
+            tsv.write_text(text)
+        cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "copies", year,
+               str(link or tsv)]  # fmt: skip
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+        return proc, target
+
+    return _copies
+
+
+def test_copies_verb_writes_the_file(copies):
+    """The table lands under its year, no temp file stays."""
+    proc, target = copies(COPIES)
+    assert proc.returncode == 0, proc.stderr
+    assert (target / "copies-2024.tsv").read_text() == COPIES
+    assert [p.name for p in target.iterdir()] == ["copies-2024.tsv"]
+
+
+@pytest.mark.parametrize(
+    ("text", "year", "message"),
+    [
+        ("", "2024", "missing or empty"),
+        ("group\tfileid\n1\t1\n", "2024", "wrong header"),
+        ("\t".join(COPY_COLUMNS[::-1]) + "\n", "2024", "wrong header"),
+        (COPY_HEADER + "x" * 4194304, "2024", "too large"),
+        (COPIES, "../x", "bad year"),
+        (COPIES, "evaluate", "bad year"),
+    ],
+)
+def test_copies_verb_refuses_bad_input(copies, text, year, message):
+    """A bad table or a bad year writes nothing."""
+    proc, target = copies(text, year)
+    assert proc.returncode == 2
+    assert message in proc.stderr
+    assert not target.exists()
+
+
+def test_copies_verb_refuses_a_missing_file(copies):
+    """A path that does not exist writes nothing."""
+    proc, target = copies("", mkfile=False)
+    assert proc.returncode == 2
+    assert not target.exists()
+
+
+def test_copies_verb_leaves_no_temp_file_when_the_move_fails(copies):
+    """A failed move exits 2, removes the temp file and keeps the old file."""
+    assert copies(COPIES)[0].returncode == 0
+    proc, target = copies(COPY_HEADER + "5\t5\t1\t1.0\t8\t6\n", fail_mv="1")
+    assert proc.returncode == 2
+    assert "cannot replace the copies file" in proc.stderr
+    assert (target / "copies-2024.tsv").read_text() == COPIES
+    assert [p.name for p in target.iterdir()] == ["copies-2024.tsv"]
+
+
+def test_copies_verb_measures_the_target_of_a_symlink(copies, tmp_path):
+    """A symlink to a file over the cap is refused like the file itself."""
+    big = tmp_path / "big.tsv"
+    big.write_text(COPY_HEADER + "x" * 4194304)
+    link = tmp_path / "link.tsv"
+    link.symlink_to(big)
+    proc, _ = copies(COPIES, link=link)
+    assert proc.returncode == 2
+    assert "too large" in proc.stderr
+
+
+def test_copy_columns_match_the_golden_file():
+    """The bridge script, the PHP class and the test list use the engine's header."""
+    golden = "\t".join(COPY_COLUMNS)
+    script = (REPO / "host" / "rueckschau-bridge.sh").read_text()
+    header = re.search(r"copies_header=\$'([^']*)'", script).group(1)
+    assert header.replace("\\t", "\t") == golden
+    php = (REPO / "app/rueckschau/lib/Service/Bridge.php").read_text()
+    const = re.search(r"COPY_COLUMNS = \[([^\]]*)\]", php).group(1)
+    assert "\t".join(re.findall(r"'([^']*)'", const)) == golden
+    assert COPY_COLUMNS == ["group", "fileid", "keeper", "cos", "w", "h"]

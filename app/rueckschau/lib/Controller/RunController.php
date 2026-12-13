@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Rueckschau\Controller;
 
 use InvalidArgumentException;
+use OCA\Rueckschau\Service\ApplyService;
 use OCA\Rueckschau\Service\Bridge;
 use OCA\Rueckschau\Service\BusyException;
 use OCP\AppFramework\Controller;
@@ -21,6 +22,7 @@ class RunController extends Controller {
 		string $appName,
 		IRequest $request,
 		private Bridge $bridge,
+		private ApplyService $service,
 		private IURLGenerator $urls,
 	) {
 		parent::__construct($appName, $request);
@@ -46,6 +48,16 @@ class RunController extends Controller {
 			$this->bridge->withdraw();
 		} catch (RuntimeException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+		return $this->back();
+	}
+
+	#[FrontpageRoute(verb: 'POST', url: '/protected')]
+	public function protect(string $folders = ''): RedirectResponse|DataResponse {
+		try {
+			$this->service->setProtectedFolders($folders);
+		} catch (RuntimeException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		}
 		return $this->back();
 	}

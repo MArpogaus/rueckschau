@@ -49,6 +49,13 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 		</form>
 		<p>The year must be listed in <code>years</code> in params.yaml. A run embeds only the years that it needs. The first run of a year embeds it in full, 40 to 80 minutes per year. Later runs embed only new or changed photos.</p>
 	<?php endif; ?>
+	<h3>Protected folders</h3>
+	<p>The copies review never offers a photo in these folders or below them. One folder per line, relative to the files of the user, for example <code>/Documents</code>.</p>
+	<form method="post" action="<?php p($_['protect']); ?>">
+		<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+		<textarea name="folders" rows="4" cols="50" aria-label="Protected folders"><?php p($_['protected']); ?></textarea>
+		<button type="submit">Save</button>
+	</form>
 	<?php foreach ($_['trips'] as $year => $trips): ?>
 		<h3>Trips in <?php p($year); ?>, from the run of <?php p($trips['when']); ?></h3>
 		<pre><?php p($trips['text']); ?></pre>

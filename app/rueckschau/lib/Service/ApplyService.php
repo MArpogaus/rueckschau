@@ -8,11 +8,14 @@ use OCA\Photos\Album\AlbumMapper;
 use OCA\Photos\Exception\AlreadyInAlbumException;
 use OCP\App\IAppManager;
 use OCP\Config\IUserConfig;
+use OCP\IAppConfig;
 use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\Files\IHomeStorage;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
+use OCP\ITagManager;
 use OCP\IUserManager;
 use OCP\SystemTag\ISystemTag;
 use OCP\SystemTag\ISystemTagManager;
@@ -36,6 +39,8 @@ class ApplyService {
 		private IAppManager $apps,
 		private ContainerInterface $container,
 		private LoggerInterface $logger,
+		private IAppConfig $appConfig,
+		private ITagManager $tagManager,
 	) {
 	}
 
@@ -162,6 +167,132 @@ class ApplyService {
 		return $total;
 	}
 
+	/**
+	 * Check each member of a group of copies. A null value means that the member
+	 * may go to the trash now; a string says why it may not.
+	 *
+	 * @param array{keeper: array{fileid: int, w: int, h: int}, members: list<array{fileid: int, w: int, h: int}>} $group
+	 * @return array<int, ?string>
+	 */
+	public function copyVerdicts(string $userId, array $group): array {
+		$user = $this->users->get($userId);
+		$trash = $user !== null && $this->apps->isEnabledForUser('files_trashbin', $user);
+		$home = $this->root->getUserFolder($userId);
+		$favorites = $this->tagManager->load('files', [], false, $userId)?->getFavorites();
+		$keeper = $group['keeper'];
+		$keeperGone = $this->file($home, $userId, $keeper['fileid']) === null;
+		$folders = $this->protectedFolders();
+		$verdicts = [];
+		foreach ($group['members'] as $member) {
+			$node = $this->file($home, $userId, $member['fileid']);
+			$verdicts[$member['fileid']] = match (true) {
+				!$trash => 'the trash is not enabled for the user',
+				!is_array($favorites) => 'the favorites cannot be read',
+				$member['fileid'] === $keeper['fileid'] => 'is the keeper',
+				$node === null => 'not a file of the user',
+				!$node->getStorage()->instanceOfStorage(IHomeStorage::class) => 'not in the home storage of the user',
+				in_array($member['fileid'], $favorites, true) => 'favorite',
+				$this->isProtected($home->getRelativePath($node->getPath()) ?? '', $folders) => 'protected folder',
+				$keeperGone => 'the keeper is gone',
+				$keeper['w'] * $keeper['h'] < $member['w'] * $member['h'] => 'the keeper has fewer pixels',
+				default => null,
+			};
+		}
+		return $verdicts;
+	}
+
+	/**
+	 * Move the checked members of one group of the year to the trash of the user.
+	 * Never deletes for good: nothing happens unless the trash app is enabled.
+	 *
+	 * @param int[] $ids
+	 * @return array{trashed: int[], refused: array<int, string>}
+	 */
+	public function trashCopies(string $userId, string $year, int $group, array $ids): array {
+		$found = $this->bridge->copies($year)[$group] ?? null;
+		if ($found === null) {
+			throw new RuntimeException("no group $group in the copies file of $year");
+		}
+		$verdicts = $this->copyVerdicts($userId, $found);
+		$home = $this->root->getUserFolder($userId);
+		$trashed = [];
+		$refused = [];
+		try {
+			foreach (array_unique($ids) as $id) {
+				if (!array_key_exists($id, $verdicts)) {
+					$refused[$id] = 'not a member of the group';
+				} elseif ($verdicts[$id] !== null) {
+					$refused[$id] = $verdicts[$id];
+				} else {
+					$this->file($home, $userId, $id)->delete();
+					$trashed[] = $id;
+				}
+			}
+		} finally {
+			$this->journal("trash:$year:$group", $trashed, array_keys($refused));
+		}
+		return ['trashed' => $trashed, 'refused' => $refused];
+	}
+
+	/**
+	 * @return int[] the groups of the year that the user skipped
+	 */
+	public function skippedGroups(string $userId, string $year): array {
+		$stored = json_decode($this->userConfig->getValueString($userId, 'rueckschau', "skipped-$year", '[]', true), true);
+		return is_array($stored) ? array_map('intval', $stored) : [];
+	}
+
+	public function skipGroup(string $userId, string $year, int $group): void {
+		$skipped = array_values(array_unique([...$this->skippedGroups($userId, $year), $group]));
+		$this->userConfig->setValueString($userId, 'rueckschau', "skipped-$year", json_encode($skipped), true);
+	}
+
+	/**
+	 * @return string[] path prefixes relative to the files root of the user
+	 */
+	public function protectedFolders(): array {
+		$stored = json_decode($this->appConfig->getValueString('rueckschau', 'protected_folders', '[]'), true);
+		return is_array($stored) ? array_values(array_filter($stored, 'is_string')) : [];
+	}
+
+	/**
+	 * @param string $lines one folder per line
+	 * @throws RuntimeException when a line has a . or .. segment
+	 */
+	public function setProtectedFolders(string $lines): void {
+		$folders = [];
+		foreach (preg_split('/\R/u', $lines) ?: [] as $line) {
+			$segments = array_values(array_filter(explode('/', trim($line)), static fn (string $part): bool => $part !== ''));
+			if (array_intersect($segments, ['.', '..']) !== []) {
+				throw new RuntimeException("a folder must not have a . or .. segment: $line");
+			}
+			if ($segments !== []) {
+				$folders[] = '/' . implode('/', $segments);
+			}
+		}
+		$this->appConfig->setValueString('rueckschau', 'protected_folders', json_encode(array_values(array_unique($folders)), JSON_UNESCAPED_UNICODE));
+	}
+
+	private function isProtected(string $path, array $folders): bool {
+		$path = mb_strtolower($path);
+		foreach ($folders as $folder) {
+			$folder = mb_strtolower($folder);
+			if ($path === $folder || str_starts_with($path, $folder . '/')) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private function file(Folder $home, string $userId, int $id): ?File {
+		foreach ($home->getById($id) as $node) {
+			if ($node instanceof File && $node->getOwner()?->getUID() === $userId) {
+				return $node;
+			}
+		}
+		return null;
+	}
+
 	private function tripName(array $trip): ?string {
 		$date = '/^\d{4}-\d{2}-\d{2}$/D';
 		if (!preg_match($date, $trip['start']) || !preg_match($date, $trip['end'])) {
@@ -231,12 +362,7 @@ class ApplyService {
 	}
 
 	private function owns(Folder $home, string $userId, int $id): bool {
-		foreach ($home->getById($id) as $node) {
-			if ($node instanceof File && $node->getOwner()?->getUID() === $userId) {
-				return true;
-			}
-		}
-		return false;
+		return $this->file($home, $userId, $id) !== null;
 	}
 
 	private function journal(string $tag, array $added, array $removed): void {

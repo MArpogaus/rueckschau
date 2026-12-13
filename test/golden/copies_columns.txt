@@ -1,0 +1,6 @@
+group
+fileid
+keeper
+cos
+w
+h

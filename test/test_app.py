@@ -58,7 +58,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def _http(
     path: str,
-    data: dict | None = None,
+    data: dict | bytes | None = None,
     csrf: bool = True,
     user: str = USER,
     password: str | None = None,
@@ -72,16 +72,18 @@ def _http(
     headers = {"Authorization": f"Basic {auth}", **(headers or {})}
     if csrf:
         headers["OCS-APIRequest"] = "true"
-    body = None if data is None else urllib.parse.urlencode(data).encode()
+    body = data
+    if isinstance(data, dict):
+        body = urllib.parse.urlencode(data, doseq=True).encode()
     request = urllib.request.Request(
         URL + path, data=body, headers=headers, method=method
     )
     opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(request, timeout=30) as response:
-            return response.status, response.read().decode()
+            return response.status, response.read().decode(errors="replace")
     except urllib.error.HTTPError as error:
-        return error.code, error.read().decode()
+        return error.code, error.read().decode(errors="replace")
 
 
 def _run(target: str, csrf: bool = True) -> int:

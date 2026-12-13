@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Settings;
 
+use OCA\Rueckschau\Service\ApplyService;
 use OCA\Rueckschau\Service\Bridge;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IDateTimeFormatter;
@@ -13,6 +14,7 @@ use OCP\Settings\ISettings;
 class Admin implements ISettings {
 	public function __construct(
 		private Bridge $bridge,
+		private ApplyService $service,
 		private IURLGenerator $urls,
 		private IDateTimeFormatter $dates,
 	) {
@@ -34,6 +36,8 @@ class Admin implements ISettings {
 			'trips' => $dated($this->bridge->trips()),
 			'year' => (string)((int)date('Y') - 1),
 			'action' => $this->urls->linkToRoute('rueckschau.run.run'),
+			'protected' => implode("\n", $this->service->protectedFolders()),
+			'protect' => $this->urls->linkToRoute('rueckschau.run.protect'),
 			'withdraw' => $this->urls->linkToRoute('rueckschau.run.withdraw'),
 		], '');
 	}

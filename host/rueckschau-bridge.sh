@@ -25,8 +25,10 @@ instanceid=$(config instanceid)
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
 dir="$data/appdata_$instanceid/rueckschau"
 photos_max=4194304
+copies_max=4194304
 summary_max=1048576
 photos_header=$'fileid\tevent\ttrip\tmoment\tmotive\tscene\tscore\tslot\treason'
+copies_header=$'group\tfileid\tkeeper\tcos\tw\th'
 target_re='^([0-9]{4}|evaluate)$'
 
 case ${1:-} in
@@ -82,5 +84,17 @@ sys.exit(not isinstance(json.load(sys.stdin).get("trips"), list))' <"$json" ||
 		"$new_tsv" "$new_json" "$dir" "$year" </dev/null || die "cannot replace the pair"
 	new_tsv="" new_json=""
 	;;
-*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json>" ;;
+copies)
+	year=${2:-} tsv=${3:-}
+	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
+	[[ -f $tsv && -s $tsv ]] || die "$tsv is missing or empty"
+	[[ $(wc -c <"$tsv") -le $copies_max ]] || die "$tsv is too large"
+	[[ $(head -n 1 -- "$tsv") == "$copies_header" ]] || die "$tsv has a wrong header"
+	new=""
+	trap 'if [[ -n $new ]]; then www rm -f -- "$new" </dev/null || true; fi' EXIT
+	new=$(www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"' sh "$dir" "copies-$year.tsv" <"$tsv") || die "cannot copy $tsv"
+	www sh -c 'mv -f "$1" "$2/copies-$3.tsv"' sh "$new" "$dir" "$year" </dev/null || die "cannot replace the copies file"
+	new=""
+	;;
+*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json> | copies <year> <file>" ;;
 esac

@@ -5,7 +5,7 @@
 	<name>Photobook</name>
 	<summary>Photo book suggestions learned from the favorites of earlier books</summary>
 	<description>Shows the state of the photobook engine on the host and asks the host to start a run.</description>
-	<version>0.3.0</version>
+	<version>0.4.0</version>
 	<licence>MIT</licence>
 	<author homepage="https://github.com/MArpogaus">Marcel Arpogaus</author>
 	<namespace>Photobook</namespace>

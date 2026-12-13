@@ -28,8 +28,9 @@ NC_USER=<your Nextcloud user id>
 ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
 ```
 
-Check out a release tag of this repository on the host once. Use the tag
-whose release names the engine digest in `IMAGE`.
+Check out a release tag of this repository on the host once. The notes
+of each release name the engine digest that it works with. Use that
+digest in `IMAGE`.
 
 ```sh
 git clone https://github.com/MArpogaus/rueckschau "$SRC"

@@ -16,6 +16,8 @@
 	grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
 	gap: 16px;
 	list-style: none;
+	margin: 0;
+	padding: 0;
 }
 
 #rueckschau-photos .photos li {

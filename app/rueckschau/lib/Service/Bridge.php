@@ -105,7 +105,7 @@ class Bridge {
 		$rows = [];
 		foreach ($lines as $line) {
 			$cells = explode("\t", $line);
-			if (count($cells) !== count(self::PHOTO_COLUMNS) || !ctype_digit($cells[0]) || !is_numeric($cells[6])) {
+			if (count($cells) !== count(self::PHOTO_COLUMNS) || !ctype_digit($cells[0]) || !is_numeric($cells[6]) || !is_finite((float)$cells[6])) {
 				continue;
 			}
 			$row = array_combine(self::PHOTO_COLUMNS, $cells);

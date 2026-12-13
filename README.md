@@ -17,6 +17,7 @@ photos. This repository connects it to a Nextcloud server.
   systemd units connect the app to the host.
 - `app/rueckschau` is the Nextcloud app. It shows the last run, its trips
   and the backtest in the administration settings and requests a run.
+  Its page for admins lists the photos of a year with slot and reason.
 - `test/golden/columns.txt` lists the manifest columns, a copy of the
   engine's file. The export must keep them.
 

@@ -93,6 +93,20 @@ bump per NC major. The engine came first; the app builds on it as 0.2.0.
   `evaluate`; no K and no uid. The route needs an admin and the CSRF
   token (AppFramework defaults). "Withdraw the request" removes a
   waiting request.
+- The year page is a navigation entry for admins. It has 2 routes: `/`
+  shows the newest year that has a file, `/year/{year}` shows one year.
+  The routes have no `NoAdminRequired`, so a user outside the admin
+  group gets 403. A year run copies `select/<year>.photos.tsv` through
+  `rueckschau-bridge.sh photos` to `photos-<year>.tsv`. The bridge
+  checks the year, the size (16 MiB at most) and the header line
+  against the engine columns. A failed copy does not fail the run. The
+  app checks the size and the header again and skips malformed lines.
+  The page shows the years that have a file, the photo count per slot
+  and the photos in motive groups. It orders the groups by their best
+  score, and the photos in a group by score. Each photo shows a 256 px
+  preview from the core preview route, its slot, score and reason. The
+  query `?slot=` keeps one slot on the server. A year without a valid
+  file gives 404.
 - The app refuses a request while one waits or a run is `running` or
   `ranked`. Such a status older than 37 h (the 36 h run limit plus 1 h)
   is stale, for example after a power loss. The page says so. The app

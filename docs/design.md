@@ -45,8 +45,8 @@ engine's `docs/design.md`, section 3.1. Install steps: `docs/install.md`.
   `oc_previews` row with `cropped = false`, `max = false`,
   `greatest(width, height) = 1024`, `version_id = -1` (one row per file).
   Photos with a long side under 1024 have only a `max` preview.
-- F2: `occ tag:files:add|delete <fileid> <tag> <access>`: 0.47 s per
-  call; `add` creates the tag on first use.
+- F2: `occ` starts one PHP process per call, so the app has its own
+  command that sets a whole tag in one call.
 - F3: Memories lists tags with `visibility = 1` (restricted tags
   included) and sorts a tag's photos by date.
 - F4: One SELECT over `oc_memories`, `oc_filecache`, `oc_storages`
@@ -158,11 +158,12 @@ host tests on the dev stack (`test/test_host.py`) check them.
    command takes at most 500 digit-only lines, else it exits 2.
 4. `ApplyService` makes the restricted tag (visible, not assignable by
    users) hold exactly these ids. It creates the tag when it is missing.
-   An id that is not a file of the user at this time counts as "not
-   changed". The tag id stays; re-runs touch only changed files. No
+   A new id that is not a file of the user at this time counts as "not
+   changed". Empty input exits 2. The tag id stays; re-runs touch only changed files. No
    other tag and no favorite change.
 5. The service adds one line per run to `journal.tsv` in the app data
-   (time, tag, added ids, removed ids). Use it to undo a run by hand.
+   (time, tag, added ids, removed ids), also when a run stops part way.
+   Use it to undo a run by hand.
 
 ### 2.4 Host script and run unit
 

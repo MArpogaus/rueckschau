@@ -49,10 +49,10 @@ albums=$("$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:a
 re='^([0-9]+) albums, ([0-9]+) added, ([0-9]+) removed, ([0-9]+) skipped$'
 [[ $albums =~ $re ]] || die "unexpected output of rueckschau:albums: $albums"
 trap - EXIT
-summary="$added added, $removed removed"
+summary="tag $added added, $removed removed"
 if ((failed > 0)); then
 	summary+=", $failed not changed"
 fi
-summary+=", ${#wanted[@]} suggestions, $albums"
+summary+=", ${#wanted[@]} suggestions, albums ${BASH_REMATCH[1]}, ${BASH_REMATCH[2]} added, ${BASH_REMATCH[3]} removed, ${BASH_REMATCH[4]} skipped"
 status "done" "$summary"
 echo "rueckschau: done apply $tag: $summary"

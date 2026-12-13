@@ -194,9 +194,9 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
     www('cat >"$1/summary-1999.json"', bridge_dir, stdin='{"trips": []}')
     try:
         for wanted, expect, albums in [
-            (ids[:3], "3 added, 0 removed, 3", "1 albums, 3 added, 0 removed, 0 sk"),
-            (ids[:3], "0 added, 0 removed, 3", "1 albums, 0 added, 0 removed, 0 sk"),
-            (ids[1:4], "1 added, 1 removed, 3", "1 albums, 1 added, 1 removed, 0 sk"),
+            (ids[:3], "3 added, 0 removed, 3", "albums 1, 3 added, 0 removed, 0 sk"),
+            (ids[:3], "0 added, 0 removed, 3", "albums 1, 0 added, 0 removed, 0 sk"),
+            (ids[1:4], "1 added, 1 removed, 3", "albums 1, 1 added, 1 removed, 0 sk"),
         ]:  # fmt: skip
             (manifest / "select" / "1999.txt").write_text("\n".join(wanted) + "\n")
             seed(wanted)

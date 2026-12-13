@@ -367,8 +367,8 @@ def test_apply_makes_one_occ_call_and_counts_not_changed(apply):
         "2 3",
     ]
     summary = (
-        "1 added, 1 removed, 1 not changed, 2 suggestions, "
-        "3 albums, 5 added, 0 removed, 1 skipped"
+        "tag 1 added, 1 removed, 1 not changed, 2 suggestions, "
+        "albums 3, 5 added, 0 removed, 1 skipped"
     )
     assert bridge == [f"status 2024 done {summary}"]
     assert proc.stdout.strip().endswith(f"done apply rueckschau-2024: {summary}")
@@ -379,7 +379,7 @@ def test_apply_without_skips_omits_not_changed(apply):
     proc, bridge, _ = apply("1\n3\n")
     assert proc.returncode == 0, proc.stderr
     summary = (
-        "2 added, 1 removed, 2 suggestions, 3 albums, 5 added, 0 removed, 1 skipped"
+        "tag 2 added, 1 removed, 2 suggestions, albums 3, 5 added, 0 removed, 1 skipped"
     )
     assert bridge == [f"status 2024 done {summary}"]
 

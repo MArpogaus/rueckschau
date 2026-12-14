@@ -72,20 +72,34 @@ echo "rueckschau: $(wc -l <"$state/export/manifest.tsv") photos exported"
 
 run_opts=()
 [[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
-echo "rueckschau: engine $target"
+engine() {
+	echo "rueckschau: engine $*"
+	cname=rueckschau-$target-$1-$$
+	"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
+		--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
+		--pids-limit=512 -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
+		-v "$previews:/previews:ro" \
+		-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
+		"$image" "$@" &
+	job=$!
+	wait $job
+	cname=
+	job=
+	no_links
+}
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
-cname=rueckschau-$target-$$
-"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
-	--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
-	--pids-limit=512 -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
-	-v "$previews:/previews:ro" \
-	-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
-	"$image" "$target" &
-job=$!
-wait $job
-cname=
-job=
-no_links
+engine index
+if [[ $target == evaluate ]]; then
+	engine evaluate
+else
+	started=$(date +%s)
+	engine collection book
+	book=$state/select/$target.json
+	if [[ ! -f $book ]] || (($(stat -c %Y "$book") < started)) ||
+		! grep -qx " \"year\": $target," "$book"; then
+		die "the collection book wrote no files for $target; set its year and output to $target"
+	fi
+fi
 
 if [[ $target == evaluate ]]; then
 	verdicts=()

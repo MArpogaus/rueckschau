@@ -186,6 +186,11 @@ run0 sed -i "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" /etc/rueckschau.en
 run0 systemctl restart rueckschau-request.path
 ```
 
+An engine with the index needs the target `import-npz` once. The
+section "Index" of the engine
+[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
+shows the command.
+
 ## States
 
 The page shows one of 4 states.
@@ -210,8 +215,10 @@ skips while any `rueckschau-*` unit of the service user runs.
 
 ## Host scripts and variables
 
-`rueckschau-run.sh <year>|evaluate` exports the manifest and runs the
-engine. `rueckschau-apply.sh <year>` makes the tag hold exactly the
+`rueckschau-run.sh <year>|evaluate` exports the manifest. Then it runs
+the engine target `index`, and then `collection book` or `evaluate`. Set
+the year and the output of the collection `book` to the year of the
+run. Else the year run fails. `rueckschau-apply.sh <year>` makes the tag hold exactly the
 suggestions with one `occ rueckschau:apply` call, and touches no other
 tag and no favorite. Then it makes the albums `Rückschau <year>` and
 `Reise <start> bis <end>` with one `occ rueckschau:albums` call that gets

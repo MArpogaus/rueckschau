@@ -63,13 +63,13 @@ Step 2: yearly run, after the backtest passes
   run0 systemctl start --no-block rueckschau@2026.service   (root unit, C2)
    └─ systemd-run --machine=nextcloud@ --user (limits) rueckschau-run.sh <year>
        1 export : rueckschau-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
-       2 engine : podman run --network=none … python -m photosieve.run <year>  -> select/<year>.txt
+       2 engine : podman run --network=none … index, then collection book     -> select/<year>.txt
    └─ rueckschau-apply.sh <year>: occ rueckschau:apply (one call)   -> tag rueckschau-<year>
                                   occ rueckschau:albums (one call)  -> albums of the picks
   user: Memories -> Tags -> rueckschau-2026 -> favorite the picks
 ```
 
-Step 1 runs the same chain with the target `evaluate` and no apply.
+Step 1 runs the same chain with `index` and `evaluate`, and no apply.
 
 ```
 App (0.1.0): Administration settings -> Rückschau -> Suggest photos
@@ -238,6 +238,14 @@ instanceid`. `data/photosieve` is one nested Btrfs subvolume (like
 `custom_apps`), owned by the service user, mode 0700. So manifest,
 features and results stay out of snapshots and backups.
 
+The script starts the engine twice with these flags. The first call runs
+`index`. The second call runs `collection book` in a year run, and
+`evaluate` in step 1. A failed call stops the run. After the book, the
+script reads `select/<year>.json`. The run must write this file, and its
+`year` must equal the year of the run. Else the script exits 2 before it
+copies files to the app. Thus a book with another year or output
+cannot replace the picks of the year.
+
 The host files (`rueckschau-run.sh`, `rueckschau-apply.sh`,
 `rueckschau-bridge.sh`, the units) and the app come from a checkout of
 this repository, as `docs/install.md` shows. The units read an
@@ -249,7 +257,7 @@ environment file (image, uid, limits). Root unit
 `success`), and reports `failed` to the app on failure. The run
 script holds a `flock` on the state directory, so a manual step 1 run
 and a unit run cannot overlap. The script gives each container a name
-(`rueckschau-<target>-<pid>`) and starts it in the
+(`rueckschau-<target>-<step>-<pid>`) and starts it in the
 background. When the unit stops, the script gets TERM and runs
 `podman stop -t 30` on the container. While the stop fails, for example
 before the container exists, it tries again every second. It exits with 143

@@ -24,14 +24,20 @@ if [[ $1 == exec && $2 == -u ]]; then echo abc123; exit 0; fi
 if [[ $1 == exec ]]; then
 	cat >"$CALLS.sql"; printf '1\\tx\\n2\\tx\\n'; exit "$EXPORT_RC"
 fi
+if [[ ${*: -1} == index ]]; then
+	case $ENGINE in block | late | fail | exit2) ;; *) exit 0 ;; esac
+fi
 case $ENGINE in
 block) echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 late) sleep 1; echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 fail) exit 1 ;;
 exit2) exit 2 ;;
-year)
+year | other)
 	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024.txt"
 	echo "Trips of 2024: none found." >"$STATE/select/2024.trips.txt"
+	y=2024 && [[ $ENGINE == year ]] || y=2025
+	printf '{\\n "variant": "moment",\\n "year": %s,\\n "k": 3\\n}\\n' $y \
+		>"$STATE/select/2024.json"
 	;;
 link) mkdir -p "$STATE/select" && ln -s /etc/hostname "$STATE/select/2024.trips.txt" ;;
 evaluate)
@@ -108,23 +114,61 @@ def test_year_reports_running_then_ranked(run):
                      "status 2024 ranked 3 suggestions"]  # fmt: skip
 
 
-@pytest.mark.parametrize("target", ["2024", "evaluate"])
-def test_engine_call_is_locked_down(run, tmp_path, target):
-    """The engine runs without network, rights and writable root; target is last."""
+def _engine_calls(run):
+    return [c.split() for c in run.podman_calls() if "--read-only --tmpfs" in c]
+
+
+@pytest.mark.parametrize(
+    ("target", "verbs"),
+    [("2024", [["index"], ["collection", "book"]]),
+     ("evaluate", [["index"], ["evaluate"]])],
+)  # fmt: skip
+def test_engine_calls_are_locked_down(run, tmp_path, target, verbs):
+    """Each engine call runs without network, rights and writable root; index first."""
     proc, _, state = run(target, "year" if target == "2024" else "evaluate")
     assert proc.returncode == 0, proc.stderr
-    (engine,) = [c for c in run.podman_calls() if "--read-only --tmpfs" in c]
-    args = engine.split()
-    assert re.fullmatch(rf"rueckschau-{target}-\d+", args.pop(2))
-    assert args == [
-        "run", "--name", "--rm", "--cgroups=split", "--network=none", "--cap-drop=all",
-        "--security-opt=no-new-privileges", "--read-only", "--tmpfs",
-        "/tmp:size=256m", "--pids-limit=512", "-e", "OMP_NUM_THREADS=3",
-        "-e", "HOME=/tmp",
-        "-v", f"{tmp_path}/appdata_abc123/preview:/previews:ro",
-        "-v", f"{state}:/state:Z", "-v", f"{state}/export:/state/export:ro",
-        "img", target,
-    ]  # fmt: skip
+    calls = _engine_calls(run)
+    assert [args[args.index("img") + 1 :] for args in calls] == verbs
+    for args, verb in zip(calls, verbs, strict=True):
+        assert re.fullmatch(rf"rueckschau-{target}-{verb[0]}-\d+", args.pop(2))
+        assert args == [
+            "run", "--name", "--rm", "--cgroups=split", "--network=none",
+            "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only",
+            "--tmpfs", "/tmp:size=256m", "--pids-limit=512", "-e",
+            "OMP_NUM_THREADS=3", "-e", "HOME=/tmp",
+            "-v", f"{tmp_path}/appdata_abc123/preview:/previews:ro",
+            "-v", f"{state}:/state:Z", "-v", f"{state}/export:/state/export:ro",
+            "img", *verb,
+        ]  # fmt: skip
+
+
+def test_failed_index_stops_before_the_pick(run):
+    """An index that exits 2 ends the run before the collection runs."""
+    proc, calls, _ = run("2024", "exit2")
+    assert proc.returncode == 2
+    assert [args[-1] for args in _engine_calls(run)] == ["index"]
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+def test_book_of_another_year_fails_the_run(run):
+    """Files whose summary names another year stop the run before the bridge."""
+    proc, calls, _ = run("2024", "other")
+    assert proc.returncode == 2
+    assert "set its year and output to 2024" in proc.stderr
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+def test_files_of_an_earlier_run_fail_the_run(run, tmp_path):
+    """A book that writes nothing leaves old files, and the run fails."""
+    select = tmp_path / "state" / "select"
+    select.mkdir(parents=True)
+    for name, text in [("2024.txt", "1\n"), ("2024.json", '{\n "year": 2024,\n}\n')]:
+        (select / name).write_text(text)
+        os.utime(select / name, (time.time() - 3600, time.time() - 3600))
+    proc, calls, _ = run("2024", "none")
+    assert proc.returncode == 2
+    assert "wrote no files for 2024" in proc.stderr
+    assert calls == ["status 2024 running", "status 2024 failed"]
 
 
 def _signal_during_engine(
@@ -688,3 +732,12 @@ def test_copy_columns_match_the_golden_file():
     const = re.search(r"COPY_COLUMNS = \[([^\]]*)\]", php).group(1)
     assert "\t".join(re.findall(r"'([^']*)'", const)) == golden
     assert COPY_COLUMNS == ["group", "fileid", "keeper", "cos", "w", "h"]
+
+
+def test_book_without_files_fails_the_run(run):
+    """A book that writes no files fails the run with one clear message."""
+    proc, calls, _ = run("2024", "none")
+    assert proc.returncode == 2
+    message = "the collection book wrote no files for 2024; set its year and output"
+    assert proc.stderr.strip().splitlines() == [f"rueckschau: {message} to 2024"]
+    assert calls == ["status 2024 running", "status 2024 failed"]

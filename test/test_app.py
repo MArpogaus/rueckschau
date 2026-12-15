@@ -426,8 +426,7 @@ def _journal_albums(bridge_dir):
 def _run_albums(year, year_ids, trip_ids):
     cmd = [PODMAN, "exec", "-i", "-u", "www-data", APP, "php", "/var/www/html/occ",
            "rueckschau:albums", USER, year]  # fmt: skip
-    lines = lambda ids: "".join(f"{i}\n" for i in ids)  # noqa: E731
-    stdin = lines(year_ids) + "\n" + lines(trip_ids)
+    stdin = "".join(f"{i}\n" for i in [*year_ids, "", *trip_ids])
     return subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)
 
 

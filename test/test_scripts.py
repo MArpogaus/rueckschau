@@ -490,16 +490,16 @@ def test_apply_stops_before_occ(apply, selected, user, trips, message):
 )
 def test_only_the_year_file_has_a_count_cap(apply, tmp_path, year, trips, message):
     """The trips collection picks per trip, so its file has no count cap."""
-    ids = range(1, 701)
-    manifest = tmp_path / "state" / "export" / "manifest.tsv"
-    manifest.write_text("".join(f"{i}\tx\n" for i in ids))
-    picks = lambda n: "".join(f"{i}\n" for i in ids[:n])  # noqa: E731
+
+    def picks(n, end="\n"):
+        return "".join(f"{i}{end}" for i in range(1, n + 1))
+
+    (tmp_path / "state" / "export" / "manifest.tsv").write_text(picks(700, "\tx\n"))
     proc, _, calls = apply(picks(year), trips=picks(trips))
     assert proc.returncode == (2 if message else 0), proc.stderr
     assert message in proc.stderr
     if not message:
-        sent = lambda n: picks(n).replace("\n", ",")[:-1]  # noqa: E731
-        assert calls[-1].split(",,") == [sent(500), sent(600)]
+        assert calls[-1] == picks(500, ",") + "," + picks(600, ",")[:-1]
 
 
 @pytest.mark.parametrize("kind", ["fifo", "missing"])

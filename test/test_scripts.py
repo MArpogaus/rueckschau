@@ -26,6 +26,7 @@ if [[ $1 == exec ]]; then
 fi
 if [[ ${*: -1} == contract ]]; then
 	[[ $ENGINE == contract-block ]] && { echo $$ >"$CALLS.pid"; exec sleep 60; }
+	[[ $ENGINE == contract-flood ]] && { yes 1 | head -c 100000000; exit 0; }
 	[[ ${CONTRACT-1} == fail ]] && exit 1
 	echo "${CONTRACT-1}"; exit 0
 fi
@@ -130,7 +131,8 @@ def test_year_reports_running_then_ranked(run):
 
 
 @pytest.mark.parametrize(
-    ("contract", "shown"), [("2", "2"), ("", "none"), ("fail", "none")]
+    ("contract", "shown"),
+    [("2", "2"), ("", "none"), ("fail", "none"), ("1abc", "none")],
 )
 def test_other_contract_stops_before_the_export(run, contract, shown):
     """An image with another contract, or none, stops the run before the export."""
@@ -142,6 +144,15 @@ def test_other_contract_stops_before_the_export(run, contract, shown):
         in proc.stderr
     )
     assert not any(c.startswith("exec -i") for c in run.podman_calls())
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+def test_contract_answer_is_cut_while_it_is_written(run):
+    """An endless contract answer fills no disk: the script keeps 16 bytes."""
+    proc, calls, state = run("2024", "contract-flood")
+    assert proc.returncode == 2
+    assert "the image has the engine contract none;" in proc.stderr
+    assert (state / "contract.txt").stat().st_size == 16
     assert calls == ["status 2024 running", "status 2024 failed"]
 
 

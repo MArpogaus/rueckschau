@@ -46,7 +46,7 @@ stop_all() {
 		"$podman" stop -t 30 "$cname" >/dev/null 2>&1 || sleep 1
 	done
 	kill "$job" 2>/dev/null || true
-	wait || true
+	[[ -z $job ]] || wait "$job" || true
 	exit 143
 }
 trap stop_all TERM INT
@@ -66,9 +66,14 @@ start() {
 	job=
 }
 contract=1
-start contract "$image" contract </dev/null >"$state/contract.txt" || true
-got=$(head -c 16 "$state/contract.txt" | tr -cd 0-9)
-[[ $got == "$contract" ]] || die "the image has the engine contract ${got:-none}; this script needs $contract: use an image with contract $contract, or the rueckschau release that fits the image"
+exec {answer}> >(head -c 16 >"$state/contract.txt")
+reader=$!
+start contract "$image" contract </dev/null >&"$answer" || true
+exec {answer}>&-
+wait "$reader"
+got=$(<"$state/contract.txt")
+[[ $got =~ ^[0-9]+$ ]] || got=none
+[[ $got == "$contract" ]] || die "the image has the engine contract $got; this script needs $contract: use an image with contract $contract, or the rueckschau release that fits the image"
 
 instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
 	config:system:get instanceid </dev/null)

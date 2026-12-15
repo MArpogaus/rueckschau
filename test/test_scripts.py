@@ -275,7 +275,7 @@ def test_failed_trips_report_keeps_the_run(run):
 
 
 def test_failed_photos_report_keeps_the_run(run):
-    """A bridge that cannot take the photos pair leaves the run ranked."""
+    """A bridge that cannot take the photos files leaves the run ranked."""
     proc, calls, _ = run("2024", "year", photos_rc=2)
     assert proc.returncode == 0, proc.stderr
     assert calls[-1] == "status 2024 ranked 3 suggestions"
@@ -761,6 +761,21 @@ def test_copies_verb_measures_the_target_of_a_symlink(copies, tmp_path):
     proc, _ = copies(COPIES, link=link)
     assert proc.returncode == 2
     assert "too large" in proc.stderr
+
+
+@pytest.mark.parametrize(("verb", "name"), [("trips", "2024"), ("report", "moment")])
+def test_text_verbs_refuse_a_large_file(tmp_path, verb, name):
+    """The trips and report verbs refuse a file over 1 MiB and write nothing."""
+    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
+           "DATADIR": str(tmp_path / "data")}  # fmt: skip
+    big = tmp_path / "big.txt"
+    big.write_text("x" * 1048577)
+    cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), verb, name, str(big)]
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+    assert proc.returncode == 2
+    assert "too large" in proc.stderr
+    assert not (tmp_path / "data").exists()
 
 
 def test_copy_columns_match_the_golden_file():

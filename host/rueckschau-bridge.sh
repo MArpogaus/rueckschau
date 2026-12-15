@@ -54,6 +54,7 @@ report)
 	variant=${2:-} file=${3:-}
 	[[ $variant =~ ^[a-z0-9_-]+$ ]] || die "bad variant"
 	[[ -f $file ]] || die "$file is missing"
+	[[ $(wc -c <"$file") -le $summary_max ]] || die "$file is too large"
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/report-$2.txt.XXXXXX") &&
 cat >"$tmp" && mv -f "$tmp" "$1/report-$2.txt"' sh "$dir" "$variant" <"$file"
 	;;
@@ -61,6 +62,7 @@ trips)
 	year=${2:-} file=${3:-}
 	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
 	[[ -f $file && -s $file ]] || die "$file is missing or empty"
+	[[ $(wc -c <"$file") -le $summary_max ]] || die "$file is too large"
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/trips-$2.txt.XXXXXX") &&
 cat >"$tmp" && mv -f "$tmp" "$1/trips-$2.txt"' sh "$dir" "$year" <"$file"
 	;;

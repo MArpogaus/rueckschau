@@ -105,7 +105,8 @@ bump per NC major. The engine came first; the app builds on it as 0.1.0.
   bridge checks the year and the sizes (4 MiB and 1 MiB at most). It
   checks the header lines against the engine columns and the `trips`
   list of the JSON. It checks all 3 files before it replaces them: if one
-  file is bad, the old files stay.
+  file is bad, the old files stay. The verbs `trips` and `report` copy
+  text files of at most 1 MiB.
   A failed copy does not fail the run. The app checks the size and
   the header again and skips malformed lines.
   The page shows the years that have a file, the photo count per slot

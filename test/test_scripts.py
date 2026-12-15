@@ -41,6 +41,7 @@ exit2) exit 2 ;;
 collection-*) [[ ${*: -2:1} != "${ENGINE#collection-}" ]] || exit 1 ;;
 year)
 	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024-year.txt" ;;
+bigyear) mkdir -p "$STATE/select" && seq 10 >"$STATE/select/2024-year.txt" ;;
 link)
 	mkdir -p "$STATE/select"
 	ln -s /etc/hostname "$STATE/select/2024-year.trips.txt"
@@ -346,6 +347,18 @@ def test_failure_reports_failed_once(run, engine, export_rc):
     assert proc.returncode != 0
     assert calls == ["status 2024 running", "status 2024 failed"]
     assert not (state / "export" / "manifest.tsv.tmp").exists()
+
+
+@pytest.mark.parametrize(
+    ("engine", "error"),
+    [("none", "is missing"), ("bigyear", "is larger than the manifest")],
+)
+def test_year_picks_must_fit_the_manifest(run, engine, error):
+    """A missing year pick file, or one larger than the manifest, fails the run."""
+    proc, calls, state = run("2024", engine)
+    assert proc.returncode == 2
+    assert f"{state / 'select' / '2024-year.txt'} {error}" in proc.stderr
+    assert calls == ["status 2024 running", "status 2024 failed"]
 
 
 def test_held_lock_reports_nothing(run, tmp_path):

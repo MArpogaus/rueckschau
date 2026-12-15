@@ -282,7 +282,10 @@ Then the script starts the engine with these flags. The first call runs
 `collection trips <year>`; step 1 runs `evaluate`. A failed call stops
 the run. After each call the script checks the state. It stops when a
 file is no regular file and no directory, for example a symlink or a
-FIFO. So no script reads a link or waits on a FIFO of the engine. The
+FIFO. So no script reads a link or waits on a FIFO of the engine.
+Before it counts the year picks, the script checks that
+`select/<year>-year.txt` is a regular file with at most as many bytes as
+the manifest. The
 engine writes the files `select/<year>-year.*` and
 `select/<year>-trips.*`. The year comes from the run, so the files of
 another year cannot replace the picks of the year.

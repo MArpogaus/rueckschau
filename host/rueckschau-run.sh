@@ -125,6 +125,9 @@ else
 	engine collection trips "$target"
 	year_files=$state/select/$target-year
 	trip_files=$state/select/$target-trips
+	[[ -f $year_files.txt ]] || die "$year_files.txt is missing"
+	(($(wc -c <"$year_files.txt") <= $(wc -c <"$state/export/manifest.tsv"))) ||
+		die "$year_files.txt is larger than the manifest"
 	count=$(wc -l <"$year_files.txt")
 	"$bridge" trips "$target" "$trip_files.trips.txt" ||
 		echo "rueckschau: cannot report the trips" >&2

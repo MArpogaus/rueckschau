@@ -162,8 +162,8 @@ ncu podman exec -u www-data nextcloud-app php occ config:system:get trashbin_ret
 ```
 
 No output means that the default `auto` is in force: Nextcloud removes
-files when the trash needs space, or after 30 days. Set a longer time,
-for example `30, 365`, if you want to review the trash later.
+files when the trash needs space, at any age. Set two numbers, for
+example `30, 365`, if you want to review the trash later.
 
 ## Update
 

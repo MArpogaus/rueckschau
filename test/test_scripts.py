@@ -25,6 +25,7 @@ if [[ $1 == exec ]]; then
 	cat >"$CALLS.sql"; printf '1\\tx\\n2\\tx\\n'; exit "$EXPORT_RC"
 fi
 if [[ ${*: -1} == contract ]]; then
+	[[ $ENGINE == contract-block ]] && { echo $$ >"$CALLS.pid"; exec sleep 60; }
 	[[ ${CONTRACT-1} == fail ]] && exit 1
 	echo "${CONTRACT-1}"; exit 0
 fi
@@ -144,15 +145,25 @@ def test_contract_call_is_locked_down(run):
     """The contract call runs without network, rights, writable root and mounts."""
     proc, _, _ = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
-    (call,) = [c for c in run.podman_calls() if c.endswith(" contract")]
-    assert call.split() == [
-        "run", "--rm", "--cgroups=split", "--network=none", "--cap-drop=all",
-        "--security-opt=no-new-privileges", "--read-only", "img", "contract",
+    (call,) = [c.split() for c in run.podman_calls() if c.endswith(" contract")]
+    assert re.fullmatch(r"rueckschau-2024-contract-\d+", call.pop(2))
+    assert call == [
+        "run", "--name", "--rm", "--cgroups=split", "--network=none",
+        "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only",
+        "--pids-limit=512", "img", "contract",
     ]  # fmt: skip
 
 
+def test_term_during_the_contract_call_stops_it(run):
+    """TERM while the contract call runs stops that container; exit 143."""
+    proc = _signal_during_engine(run, "contract-block", marker=" contract")
+    (call,) = [c.split() for c in run.podman_calls() if c.endswith(" contract")]
+    assert f"stop -t 30 {call[call.index('--name') + 1]}" in run.podman_calls()
+    assert proc.returncode == 143
+
+
 def _engine_calls(run):
-    return [c.split() for c in run.podman_calls() if "--read-only --tmpfs" in c]
+    return [c.split() for c in run.podman_calls() if "--tmpfs" in c]
 
 
 @pytest.mark.parametrize(
@@ -172,7 +183,7 @@ def test_engine_calls_are_locked_down(run, tmp_path, target, verbs):
         assert args == [
             "run", "--name", "--rm", "--cgroups=split", "--network=none",
             "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only",
-            "--tmpfs", "/tmp:size=256m", "--pids-limit=512", "-e",
+            "--pids-limit=512", "--tmpfs", "/tmp:size=256m", "-e",
             "OMP_NUM_THREADS=3", "-e", "HOME=/tmp",
             "-v", f"{tmp_path}/appdata_abc123/preview:/previews:ro",
             "-v", f"{state}:/state:Z", "-v", f"{state}/export:/state/export:ro",
@@ -197,9 +208,7 @@ def test_failed_collection_stops_the_run(run, name):
     assert calls == ["status 2024 running", "status 2024 failed"]
 
 
-def _signal_during_engine(
-    run, engine="block", sig=signal.SIGTERM, marker="--read-only --tmpfs"
-):
+def _signal_during_engine(run, engine="block", sig=signal.SIGTERM, marker="--tmpfs"):
     started = time.monotonic()
     proc = run.start("2024", engine)
     try:
@@ -220,7 +229,7 @@ def test_signal_stops_the_named_engine(run, sig):
     """TERM or INT during the engine stops that container; exit 143, failed."""
     proc = _signal_during_engine(run, sig=sig)
     calls = run.podman_calls()
-    (engine,) = [c.split() for c in calls if "--read-only --tmpfs" in c]
+    (engine,) = [c.split() for c in calls if "--tmpfs" in c]
     name = engine[engine.index("--name") + 1]
     assert f"stop -t 30 {name}" in calls
     assert proc.returncode == 143

@@ -55,9 +55,19 @@ only_files
 
 run_opts=()
 [[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
+start() {
+	cname=rueckschau-$target-$1-$$
+	shift
+	"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
+		--security-opt=no-new-privileges --read-only --pids-limit=512 "$@" &
+	job=$!
+	wait $job
+	cname=
+	job=
+}
 contract=1
-got=$("$podman" run --rm "${run_opts[@]}" --network=none --cap-drop=all \
-	--security-opt=no-new-privileges --read-only "$image" contract </dev/null) || got=
+start contract "$image" contract </dev/null >"$state/contract.txt" || true
+got=$(head -c 16 "$state/contract.txt" | tr -cd 0-9)
 [[ $got == "$contract" ]] || die "the image has the engine contract ${got:-none}; this script needs $contract: use an image with contract $contract"
 
 instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
@@ -79,17 +89,10 @@ echo "rueckschau: $(wc -l <"$state/export/manifest.tsv") photos exported"
 
 engine() {
 	echo "rueckschau: engine $*"
-	cname=rueckschau-$target-$1-$$
-	"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
-		--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
-		--pids-limit=512 -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
+	start "$1" --tmpfs /tmp:size=256m -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
 		-v "$previews:/previews:ro" \
 		-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
-		"$image" "$@" &
-	job=$!
-	wait $job
-	cname=
-	job=
+		"$image" "$@"
 	only_files
 }
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt

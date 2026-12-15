@@ -262,11 +262,12 @@ instanceid`. `data/photosieve` is one nested Btrfs subvolume (like
 features and results stay out of snapshots and backups.
 
 Before the export, the script runs the image with the target `contract`,
-without mounts. The image prints the number of its contract: the targets
-and the names of the files that the script uses. The script holds the
-number that it needs, a copy of `test/golden/contract.txt`. If the
-numbers differ, the script exits 2 before the export. Thus an older or a
-newer image cannot write files that the script does not expect.
+without mounts, as a named container like the engine calls. The image
+prints the number of its contract: the targets and the names of the
+files that the script uses. The script holds the number that it needs, a
+copy of `test/golden/contract.txt`. If the numbers differ, the script
+exits 2 before the export. Thus an older or a newer image cannot write
+files that the script does not expect.
 
 Then the script starts the engine with these flags. The first call runs
 `index`. A year run then runs `collection year <year>` and

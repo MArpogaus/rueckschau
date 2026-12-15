@@ -37,8 +37,9 @@ Copy it again when the engine changes them.
 copies file. `test/golden/contract.txt` is a copy of the engine's
 `test/golden/contract.txt`. The engine raises the contract when it changes
 a target, the name of a file or the largest `size`. Copy it again and
-change the run script to match. A new largest `size` also changes
-`max_ids` of the apply script and `MAX_IDS` of the app.
+change the run script to match. A new largest `size` also changes the
+year cap of 500: `max_ids` of the apply script, `MAX_IDS` of the app,
+the design and the tests.
 
 ## Code conventions
 

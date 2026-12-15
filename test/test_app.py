@@ -575,35 +575,29 @@ def test_albums_refuse_files_that_do_not_match(idle, tmp_path, case):
     """Picks that differ from the ids or point to a missing trip change nothing."""
     a, b = _owned_ids()[:2]
     year_rows, one = [(a, 1, "kept"), (b, -1, "exploit")], [(a, -1, "kept")]
-    cases = {
-        "other ids": ([(a, 0, "kept"), (b, -1, "exploit")], None, [a], [a], SUMMARY),
-        "unknown trip": (year_rows, None, [a, b], [a], SUMMARY),
-        "stale summary": (year_rows, None, [a, b], [a], '{"trips": []}'),
-        "pick outside the trips": (year_rows, one, [a, b], [a], SUMMARY),
-        "trip pick not given": (one, [(b, 0, "kept")], [a], [], SUMMARY),
-        "trip pick twice": (one, [(b, 0, "kept"), (b, 0, "x")], [a], [b], SUMMARY),
-        "trip pick as a year pick": (
-            [*one, (b, -1, "kept")],
-            [(b, 0, "kept")],
-            [a],
-            [b],
-            SUMMARY,
-        ),
-    }
-    rows, trip_rows, year_ids, trip_ids, summary = cases[case]
-    _seed_albums(tmp_path, rows, trip_rows, summary)
-    before = _journal_albums(idle)
-    proc = _run_albums("1999", year_ids, trip_ids)
-    assert proc.returncode == 2
     year = "the picks of photos-1999.tsv are not the year ids"
     once = "the picks of tripphotos-1999.tsv are not the trip ids, each once"
     trip = (
         "a pick of tripphotos-1999.tsv has a trip that summary-1999.json does not have"
     )
-    message = {"other ids": year, "unknown trip": trip, "stale summary": trip,
-               "pick outside the trips": trip, "trip pick not given": once,
-               "trip pick twice": once, "trip pick as a year pick": year}  # fmt: skip
-    assert message[case] in proc.stdout + proc.stderr
+    cases = {
+        "other ids": ([(a, 0, "kept"), (b, -1, "exploit")], None, [a], [a], SUMMARY,
+                      year),
+        "unknown trip": (year_rows, None, [a, b], [a], SUMMARY, trip),
+        "stale summary": (year_rows, None, [a, b], [a], '{"trips": []}', trip),
+        "pick outside the trips": (year_rows, one, [a, b], [a], SUMMARY, trip),
+        "trip pick not given": (one, [(b, 0, "kept")], [a], [], SUMMARY, once),
+        "trip pick twice": (one, [(b, 0, "kept"), (b, 0, "x")], [a], [b], SUMMARY,
+                            once),
+        "trip pick as a year pick": ([*one, (b, -1, "kept")], [(b, 0, "kept")], [a],
+                                     [b], SUMMARY, year),
+    }  # fmt: skip
+    rows, trip_rows, year_ids, trip_ids, summary, message = cases[case]
+    _seed_albums(tmp_path, rows, trip_rows, summary)
+    before = _journal_albums(idle)
+    proc = _run_albums("1999", year_ids, trip_ids)
+    assert proc.returncode == 2
+    assert message in proc.stdout + proc.stderr
     assert _albums() == {}
     assert _journal_albums(idle) == before
 

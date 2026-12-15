@@ -238,6 +238,12 @@ def test_page_shows_the_trips(idle, tmp_path):
     assert newer < page.index("Trips in 1998, from the run of")
 
 
+def test_page_skips_a_text_file_over_the_cap(idle):
+    """A trips table over 1 MiB in the app data does not show on the page."""
+    www('cat >"$1/trips-1998.txt"', idle, stdin="x" * (1024 * 1024 + 1))
+    assert "Trips in 1998" not in _http("/settings/admin/rueckschau")[1]
+
+
 def test_bridge_refuses_an_empty_trips_table(idle, tmp_path):
     """An empty trips file writes nothing."""
     (tmp_path / "empty.txt").write_text("")

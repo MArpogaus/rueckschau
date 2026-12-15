@@ -96,25 +96,25 @@ bump per NC major. The engine came first; the app builds on it as 0.1.0.
   token (AppFramework defaults). "Withdraw the request" removes a
   waiting request.
 - The year page is a navigation entry for admins. It has 2 routes: `/`
-  shows the newest year whose file is valid, `/year/{year}` shows one year.
-  The routes have no `NoAdminRequired`, so a user outside the admin
-  group gets 403. A year run copies `select/<year>-year.photos.tsv`,
-  `select/<year>-year.json` and `select/<year>-trips.photos.tsv` through
+  shows the newest year whose file is valid, `/year/{year}` shows one
+  year. The routes have no `NoAdminRequired`, so a user outside the
+  admin group gets 403. A year run copies
+  `select/<year>-year.photos.tsv`, `select/<year>-year.json` and
+  `select/<year>-trips.photos.tsv` through
   `rueckschau-bridge.sh photos`. They become `photos-<year>.tsv`,
   `summary-<year>.json` and `tripphotos-<year>.tsv`, as one set. The
   bridge checks the year and the sizes (4 MiB and 1 MiB at most). It
   checks the header lines against the engine columns and the `trips`
-  list of the JSON. It checks all 3 files before it replaces them: if one
-  file is bad, the old files stay. The verbs `trips` and `report` copy
-  text files of at most 1 MiB.
-  A failed copy does not fail the run. The app checks the size and
-  the header again and skips malformed lines.
-  The page shows the years that have a file, the photo count per slot
-  and the photos in motive groups. It orders the groups by their best
-  score, and the photos in a group by score. Each photo shows a 256 px
-  preview from the core preview route, its slot, score and reason. The
-  query `?slot=` keeps one slot on the server. A year without a valid
-  file gives 404.
+  list of the JSON. It checks all 3 files before it replaces them: if
+  one file is bad, the old files stay. The verbs `trips` and `report`
+  copy text files of at most 1 MiB. A failed copy does not fail the run.
+  The app checks again that each file is a regular file within its cap.
+  It checks the header and skips malformed lines. The page shows the
+  years that have a file, the photo count per slot and the photos in
+  motive groups. It orders the groups by their best score, and the
+  photos in a group by score. Each photo shows a 256 px preview from the
+  core preview route, its slot, score and reason. The query `?slot=`
+  keeps one slot on the server. A year without a valid file gives 404.
 - The app refuses a request while one waits or a run is `running` or
   `ranked`. Such a status older than 37 h (the 36 h run limit plus 1 h)
   is stale, for example after a power loss. The page says so. The app

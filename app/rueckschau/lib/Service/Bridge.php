@@ -16,7 +16,7 @@ class Bridge {
 	public const PHOTOS_MAX = 4 * 1024 * 1024;
 	public const COPY_COLUMNS = ['group', 'fileid', 'keeper', 'cos', 'w', 'h'];
 	public const COPIES_MAX = 4 * 1024 * 1024;
-	public const SUMMARY_MAX = 1024 * 1024;
+	public const TEXT_MAX = 1024 * 1024;
 
 	public function __construct(
 		private IConfig $config,
@@ -112,8 +112,7 @@ class Bridge {
 			return null;
 		}
 		$path = $this->dir() . '/' . $prefix . '-' . $year . '.tsv';
-		$size = @filesize($path);
-		if ($size === false || $size > self::PHOTOS_MAX) {
+		if (!self::fits($path, self::PHOTOS_MAX)) {
 			return null;
 		}
 		$lines = @file($path, FILE_IGNORE_NEW_LINES);
@@ -147,8 +146,7 @@ class Bridge {
 			return null;
 		}
 		$path = $this->dir() . '/copies-' . $year . '.tsv';
-		$size = @filesize($path);
-		if ($size === false || $size > self::COPIES_MAX) {
+		if (!self::fits($path, self::COPIES_MAX)) {
 			return null;
 		}
 		$lines = @file($path, FILE_IGNORE_NEW_LINES);
@@ -182,8 +180,7 @@ class Bridge {
 			return null;
 		}
 		$path = $this->dir() . '/summary-' . $year . '.json';
-		$size = @filesize($path);
-		if ($size === false || $size > self::SUMMARY_MAX) {
+		if (!self::fits($path, self::TEXT_MAX)) {
 			return null;
 		}
 		$summary = json_decode((string)@file_get_contents($path), true);
@@ -201,9 +198,16 @@ class Bridge {
 		return $trips;
 	}
 
+	private static function fits(string $path, int $max): bool {
+		return is_file($path) && (int)@filesize($path) <= $max;
+	}
+
 	private function texts(string $prefix): array {
 		$texts = [];
 		foreach (glob($this->dir() . '/' . $prefix . '*.txt') ?: [] as $path) {
+			if (!self::fits($path, self::TEXT_MAX)) {
+				continue;
+			}
 			$texts[substr(basename($path, '.txt'), strlen($prefix))] = [
 				'text' => (string)file_get_contents($path),
 				'time' => (int)filemtime($path),

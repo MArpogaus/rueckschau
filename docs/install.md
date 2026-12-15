@@ -225,13 +225,13 @@ Then the script exports the manifest. It runs the engine target `index`,
 and then `collection year <year>` and `collection trips <year>`, or
 `evaluate`. The `params.yaml` of the state must name the collections
 `year` (filter `year`) and `trips` (filter `trips`), as in the template
-of the engine. `rueckschau-apply.sh <year>` makes the tag hold exactly the
-suggestions with one `occ rueckschau:apply` call, and touches no other
-tag and no favorite. Then it makes the albums `Rückschau <year>` and
-`Reise <start> bis <end>` with one `occ rueckschau:albums` call that gets
-the year picks and the trip picks. Each run resets these albums to the
-picks. The user must have the Photos app enabled. The app writes each run
-to `journal.tsv` in its app data.
+of the engine. `rueckschau-apply.sh <year>` makes the tag hold exactly
+the suggestions with one `occ rueckschau:apply` call, and touches no
+other tag and no favorite. Then one `occ rueckschau:albums` call gets
+the year picks and the trip picks. It makes the albums
+`Rückschau <year>` and `Reise <start> bis <end>`. Each run resets these
+albums to the picks. The user must have the Photos app enabled. The app
+writes each run to `journal.tsv` in its app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status.
 It also writes the backtest reports, the trips tables, the photos tables
 of both collections, the summaries and the copies tables. All 3 run as

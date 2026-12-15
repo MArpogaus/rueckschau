@@ -208,19 +208,19 @@ and adds again the picks that the user removed. So the user copies the
 photos to keep into an album of their own. After the tag, the app makes
 albums in the Photos app: `Rückschau <year>` holds the picks of the
 collection `year`, the rows of `photos-<year>.tsv` with a slot other
-than `empty`. One album `Reise <start> bis <end>` (with ` (<place>)`
-when the trip has a place) holds the picks of each trip in the
-collection `trips`, the rows of `tripphotos-<year>.tsv`. These picks
-need not be picks of the year. The `trips` list of `summary-<year>.json`
-gives start, end and place of the trip numbers. Both collections rank
-the same year, so they have the same trip list. The app skips a trip
-whose start or end is not a date `YYYY-MM-DD` of the year and counts it
-as "skipped". It replaces control characters and `/` in the place by a
-space, collapses spaces and cuts the place to 64 characters. A trip over
-New Year becomes two albums, one for each year, because each year run
-has its own trip list. The administration page shows `trips-<year>.txt`,
-a copy of `select/<year>-trips.trips.txt`. Its column `suggested` counts
-the picks of each trip album.
+than `empty`. Each trip in the collection `trips` gets one album
+`Reise <start> bis <end>`, with ` (<place>)` when the trip has a place.
+It holds the picks of the trip, the rows of `tripphotos-<year>.tsv`.
+These picks need not be picks of the year. The `trips` list of
+`summary-<year>.json` gives start, end and place of the trip numbers.
+Both collections rank the same year, so they have the same trip list.
+The app skips a trip whose start or end is not a date `YYYY-MM-DD` of
+the year and counts it as "skipped". It replaces control characters and
+`/` in the place by a space, collapses spaces and cuts the place to 64
+characters. A trip over New Year becomes two albums, one for each year,
+because each year run has its own trip list. The administration page
+shows `trips-<year>.txt`, a copy of `select/<year>-trips.trips.txt`. Its
+column `suggested` counts the picks of each trip album.
 
 The command reads two blocks of file ids on stdin with the rules of
 `rueckschau:apply`. The first block holds the year ids (at most 500). An
@@ -368,15 +368,15 @@ refused ids.
   the counts. Step 1 has no alert; the user checks the log.
 - Step 2: set the variables and run the playbook once. Each year, add
   the new year to `years`. When its favorites are complete, add it to
-  `book_years` and `assisted_years`, because some favorites came from the
-  suggestions. A favorite is a photo that the user likes. Start
-  with "Suggest photos" in the app, or with
-  `run0 systemctl start --no-block rueckschau@2026.service`.
-  The app shows the state and the backtest tables.
-  A failure alerts through ntfy. Review in Memories → Tags →
-  `rueckschau-2026`, or in the albums of the Photos app; favorites stay in
-  the tag. A re-run changes the tag only after new photos, a new size or
-  a new variant. Remove the tag when you do not need it with `occ tag:delete <id>`.
+  `book_years` and `assisted_years`, because some favorites came from
+  the suggestions. A favorite is a photo that the user likes. Start with
+  "Suggest photos" in the app, or with
+  `run0 systemctl start --no-block rueckschau@2026.service`. The app
+  shows the state and the backtest tables. A failure alerts through
+  ntfy. Review in Memories → Tags → `rueckschau-2026`, or in the albums
+  of the Photos app; favorites stay in the tag. A re-run changes the tag
+  only after new photos, a new size or a new variant. Remove the tag
+  when you do not need it with `occ tag:delete <id>`.
 
 ## 4. Tests
 

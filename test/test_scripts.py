@@ -391,7 +391,7 @@ def test_symlink_from_the_engine_fails_the_run(run):
     [("2024", "select/2024-year.txt"), ("evaluate", "evaluate/moment.txt")],
 )
 def test_fifo_from_the_engine_fails_the_run(run, tmp_path, target, path):
-    """A FIFO from the engine stops the run before the script reads it."""
+    """A FIFO from the engine stops the run before a script reads it."""
     proc, calls, state = run(target, f"fifo-{path}")
     assert proc.returncode == 2
     assert f"special file is in the state: {state}/{path}" in proc.stderr

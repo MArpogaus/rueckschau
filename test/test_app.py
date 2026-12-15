@@ -516,11 +516,12 @@ def _trip_summary(start, place):
     )
 
 
-def test_albums_skip_a_trip_with_a_bad_date(idle, tmp_path):
-    """A trip whose start is not YYYY-MM-DD makes no album and counts as skipped."""
+@pytest.mark.parametrize("start", ["1999-5-1", "1998-05-01"])
+def test_albums_skip_a_trip_with_a_bad_date(idle, tmp_path, start):
+    """A trip that starts on no date of the year makes no album; it is skipped."""
     a, b = _owned_ids()[:2]
     rows = [(a, 0, "kept"), (b, -1, "exploit")]
-    _seed_albums(tmp_path, rows, summary=_trip_summary("1999-5-1", "x"))
+    _seed_albums(tmp_path, rows, summary=_trip_summary(start, "x"))
     try:
         proc = _run_albums("1999", [a, b], [a])
         assert proc.stdout.strip() == "1 albums, 2 added, 0 removed, 1 skipped"

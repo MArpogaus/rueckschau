@@ -211,8 +211,8 @@ collection `trips`, the rows of `tripphotos-<year>.tsv`. These picks
 need not be picks of the year. The `trips` list of `summary-<year>.json`
 gives start, end and place of the trip numbers. Both collections rank
 the same year, so they have the same trip list. The app skips a trip
-whose start or end is not a date `YYYY-MM-DD` and counts it as
-"skipped". It replaces control characters and `/` in the place by a
+whose start or end is not a date `YYYY-MM-DD` of the year and counts it
+as "skipped". It replaces control characters and `/` in the place by a
 space, collapses spaces and cuts the place to 64 characters. A trip over
 New Year becomes two albums, one for each year, because each year run
 has its own trip list. The administration page shows `trips-<year>.txt`,

@@ -140,7 +140,7 @@ class ApplyService {
 			if (!preg_match('/^[0-9]+$/D', $row['trip']) || (int)$row['trip'] >= count($trips)) {
 				throw new RuntimeException('a pick of the trip photos file has a trip that the summary does not have');
 			}
-			$name = $this->tripName($trips[(int)$row['trip']]);
+			$name = $this->tripName($trips[(int)$row['trip']], $year);
 			if ($name === null) {
 				$bad[$row['trip']] = true;
 				continue;
@@ -343,8 +343,8 @@ class ApplyService {
 		return $a === $b;
 	}
 
-	private function tripName(array $trip): ?string {
-		$date = '/^\d{4}-\d{2}-\d{2}$/D';
+	private function tripName(array $trip, string $year): ?string {
+		$date = '/^' . $year . '-\d{2}-\d{2}$/D';
 		if (!preg_match($date, $trip['start']) || !preg_match($date, $trip['end'])) {
 			return null;
 		}

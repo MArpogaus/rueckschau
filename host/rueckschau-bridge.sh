@@ -26,7 +26,7 @@ instanceid=$(config instanceid)
 dir="$data/appdata_$instanceid/rueckschau"
 photos_max=4194304
 copies_max=4194304
-summary_max=1048576
+text_max=1048576
 photos_header=$'fileid\tevent\ttrip\tmoment\tmotive\tscene\tscore\tslot\treason'
 copies_header=$'group\tfileid\tkeeper\tcos\tw\th'
 target_re='^([0-9]{4}|evaluate)$'
@@ -54,7 +54,7 @@ report)
 	variant=${2:-} file=${3:-}
 	[[ $variant =~ ^[a-z0-9_-]+$ ]] || die "bad variant"
 	[[ -f $file ]] || die "$file is missing"
-	[[ $(wc -c <"$file") -le $summary_max ]] || die "$file is too large"
+	[[ $(wc -c <"$file") -le $text_max ]] || die "$file is too large"
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/report-$2.txt.XXXXXX") &&
 cat >"$tmp" && mv -f "$tmp" "$1/report-$2.txt"' sh "$dir" "$variant" <"$file"
 	;;
@@ -62,7 +62,7 @@ trips)
 	year=${2:-} file=${3:-}
 	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
 	[[ -f $file && -s $file ]] || die "$file is missing or empty"
-	[[ $(wc -c <"$file") -le $summary_max ]] || die "$file is too large"
+	[[ $(wc -c <"$file") -le $text_max ]] || die "$file is too large"
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/trips-$2.txt.XXXXXX") &&
 cat >"$tmp" && mv -f "$tmp" "$1/trips-$2.txt"' sh "$dir" "$year" <"$file"
 	;;
@@ -75,7 +75,7 @@ photos)
 		[[ $(head -n 1 -- "$file") == "$photos_header" ]] || die "$file has a wrong header"
 	done
 	[[ -f $json && -s $json ]] || die "$json is missing or empty"
-	[[ $(wc -c <"$json") -le $summary_max ]] || die "$json is too large"
+	[[ $(wc -c <"$json") -le $text_max ]] || die "$json is too large"
 	python3 -I -c 'import json, sys
 sys.exit(not isinstance(json.load(sys.stdin).get("trips"), list))' <"$json" ||
 		die "$json is not a summary with a trips list"

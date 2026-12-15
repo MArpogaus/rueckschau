@@ -99,13 +99,16 @@ class ApplyService {
 	 * Make the albums of the user hold the picks of the year: one album with
 	 * the picks of the year collection and one per trip with the picks of the
 	 * trips collection. Only albums with a stored id change. Refuses unless
-	 * the picks of the photos and trip photos files together are exactly $ids
-	 * and each trip index of the trip photos file exists in the summary.
+	 * the picks of the photos file are exactly $yearIds, the picks of the
+	 * trip photos file are exactly $tripIds with each id once, the summary
+	 * has at most one trip per day of a year and each trip index of the
+	 * trip photos file exists in the summary.
 	 *
-	 * @param int[] $ids
+	 * @param int[] $yearIds
+	 * @param int[] $tripIds
 	 * @return array{albums: int, added: int, removed: int, skipped: int}
 	 */
-	public function setAlbums(string $userId, string $year, array $ids): array {
+	public function setAlbums(string $userId, string $year, array $yearIds, array $tripIds): array {
 		$user = $this->users->get($userId);
 		if ($user === null || !$this->apps->isEnabledForUser('photos', $user)) {
 			throw new RuntimeException($user === null ? 'user not found' : 'the Photos app must be enabled for the user');
@@ -116,16 +119,18 @@ class ApplyService {
 		if ($rows === null || $tripRows === null || $trips === null) {
 			throw new RuntimeException("no valid photos, trip photos and summary files for $year");
 		}
-		$picked = static fn (array $rows): array => array_column(array_filter($rows, static fn (array $row): bool => $row['slot'] !== 'empty'), 'fileid');
-		$picks = array_unique($picked($rows));
-		$all = array_unique([...$picks, ...$picked($tripRows)]);
-		$given = array_unique($ids);
-		sort($all);
-		sort($given);
-		if ($all !== $given) {
-			throw new RuntimeException('the picks of the photos and trip photos files are not the given file ids');
+		$picks = self::picks($rows);
+		if (!self::same($picks, $yearIds)) {
+			throw new RuntimeException('the picks of the photos file are not the year ids');
 		}
-		$wanted = ["Rückschau $year" => array_values($picks)];
+		$tripPicks = self::picks($tripRows);
+		if (count($tripPicks) !== count(array_unique($tripPicks)) || !self::same($tripPicks, $tripIds)) {
+			throw new RuntimeException('the picks of the trip photos file are not the trip ids, each once');
+		}
+		if (count($trips) > 366) {
+			throw new RuntimeException('the summary has more trips than a year has days');
+		}
+		$wanted = ["Rückschau $year" => array_values(array_unique($picks))];
 		$bad = [];
 		foreach ($tripRows as $row) {
 			if ($row['slot'] === 'empty') {
@@ -320,6 +325,21 @@ class ApplyService {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * @return int[] the file ids of the rows with a slot other than empty
+	 */
+	private static function picks(array $rows): array {
+		return array_column(array_filter($rows, static fn (array $row): bool => $row['slot'] !== 'empty'), 'fileid');
+	}
+
+	private static function same(array $a, array $b): bool {
+		$a = array_values(array_unique($a));
+		$b = array_values(array_unique($b));
+		sort($a);
+		sort($b);
+		return $a === $b;
 	}
 
 	private function tripName(array $trip): ?string {

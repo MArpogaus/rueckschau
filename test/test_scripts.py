@@ -384,8 +384,7 @@ echo "$*" >>"$CALLS"
 if [[ $8 == rueckschau:albums ]]; then
 	[[ $7 == /var/www/html/occ && $9 == admin ]] || exit 2
 	[[ ${10} =~ ^[0-9]{4}$ && $# == 10 ]] || exit 2
-	mapfile -t ids
-	echo "${ids[*]}" >>"$CALLS"
+	paste -sd, - >>"$CALLS"
 	if [[ -n ${ALBUMS_FAIL:-} ]]; then
 		echo "no valid photos, trip photos and summary files"
 		exit 2
@@ -419,7 +418,7 @@ def apply(tmp_path):
     _executable(bin_dir / "podman", APPLY_PODMAN)
     (state / "export" / "manifest.tsv").write_text("1\tx\n2\tx\n3\tx\n")
 
-    def _run(selected, user="admin", albums_fail="", trips="1\n3\n"):
+    def _run(selected, user="admin", albums_fail="", trips="3\n"):
         (state / "select" / "2024-year.txt").write_text(selected)
         (state / "select" / "2024-trips.txt").write_text(trips)
         env = {**os.environ, "RUECKSCHAU_STATE": str(state), "CALLS": str(calls),
@@ -436,14 +435,14 @@ def apply(tmp_path):
 
 
 def test_apply_makes_one_occ_call_and_counts_not_changed(apply):
-    """The tag gets the year picks; the albums get the year and trip picks."""
+    """The tag gets the year picks; the albums get them, a gap, the trip picks."""
     proc, bridge, calls = apply("2\n3\n")
     assert proc.returncode == 0, proc.stderr
     occ = "nextcloud-app php /var/www/html/occ"
     assert calls == [
         f"exec -i -u www-data {occ} rueckschau:apply admin rueckschau-2024",
         f"exec -i -u www-data {occ} rueckschau:albums admin 2024",
-        "1 2 3",
+        "2,3,,3",
     ]
     summary = (
         "tag 1 added, 1 removed, 1 not changed, 2 suggestions, "
@@ -469,7 +468,8 @@ def test_apply_without_skips_omits_not_changed(apply):
      ("1\n\n3\n", "admin", "1\n", "bad fileid"),
      ("1\n", "admin", "3\n9\n", "not in the manifest"),
      ("1\n", "admin", "3\nx\n", "bad fileid in select/2024-trips.txt"),
-     ("1\n", "admin", "1\n" * 501, "501 picks in select/2024-trips.txt"),
+     ("1\n", "admin", "1\n" * 7, "select/2024-trips.txt is larger than the manifest"),
+     ("1\n" * 7, "admin", "1\n", "select/2024-year.txt is larger than the manifest"),
      ("1\n", "", "1\n", "RUECKSCHAU_USER")],
 )  # fmt: skip
 def test_apply_stops_before_occ(apply, selected, user, trips, message):
@@ -479,6 +479,24 @@ def test_apply_stops_before_occ(apply, selected, user, trips, message):
     assert message in proc.stderr
     assert calls == []
     assert bridge == ["status 2024 failed"]
+
+
+@pytest.mark.parametrize(
+    ("year", "trips", "message"),
+    [(500, 600, ""), (501, 0, "501 suggestions, more than 500")],
+)
+def test_only_the_year_file_has_a_count_cap(apply, tmp_path, year, trips, message):
+    """The trips collection picks per trip, so its file has no count cap."""
+    ids = range(1, 701)
+    manifest = tmp_path / "state" / "export" / "manifest.tsv"
+    manifest.write_text("".join(f"{i}\tx\n" for i in ids))
+    picks = lambda n: "".join(f"{i}\n" for i in ids[:n])  # noqa: E731
+    proc, _, calls = apply(picks(year), trips=picks(trips))
+    assert proc.returncode == (2 if message else 0), proc.stderr
+    assert message in proc.stderr
+    if not message:
+        sent = lambda n: picks(n).replace("\n", ",")[:-1]  # noqa: E731
+        assert calls[-1].split(",,") == [sent(500), sent(600)]
 
 
 def test_failed_albums_keep_the_tag_and_report_failed(apply):

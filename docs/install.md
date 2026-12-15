@@ -177,8 +177,9 @@ run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,
 
 Run `git -C "$SRC" fetch --tags && git -C "$SRC" checkout <tag>` and set `IMAGE` to the new digest.
 A new engine digest alone works with the installed tag when its release
-notes keep the contract number and the column list. Then only set the new digest with the block below. The run
-script stops before the export when the contract numbers differ.
+notes keep the contract number and the column list. Then only set the
+new digest with the block below. The run script stops before the export
+when the contract numbers differ.
 Copy the scripts again with the block "Host scripts". Run the blocks
 "App" and "Units". Then set the new digest and restart the path unit:
 
@@ -226,8 +227,8 @@ of the engine. `rueckschau-apply.sh <year>` makes the tag hold exactly the
 suggestions with one `occ rueckschau:apply` call, and touches no other
 tag and no favorite. Then it makes the albums `Rückschau <year>` and
 `Reise <start> bis <end>` with one `occ rueckschau:albums` call that gets
-the same ids. The
-user must have the Photos app enabled. The app writes each run to
+the year picks and the trip picks. Each run resets these albums to the
+picks. The user must have the Photos app enabled. The app writes each run to
 `journal.tsv` in its app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status.
 It also writes the backtest reports, the trips tables, the photos tables

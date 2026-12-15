@@ -35,7 +35,7 @@ class Apply extends Command {
 			return 2;
 		}
 		try {
-			$ids = self::ids((string)file_get_contents('php://stdin'));
+			$ids = self::ids((string)file_get_contents('php://stdin'), self::MAX_IDS);
 		} catch (RuntimeException $e) {
 			$output->writeln('<error>' . $e->getMessage() . '</error>');
 			return 2;
@@ -48,7 +48,7 @@ class Apply extends Command {
 	/**
 	 * @return int[] the file ids of stdin: digits only, one per line, 1 to $max
 	 */
-	public static function ids(string $raw, int $max = self::MAX_IDS): array {
+	public static function ids(string $raw, int $max): array {
 		if ($raw === '') {
 			throw new RuntimeException('no file ids on stdin');
 		}

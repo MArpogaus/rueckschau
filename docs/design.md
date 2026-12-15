@@ -173,12 +173,15 @@ host tests on the dev stack (`test/test_host.py`) check them.
 ### 2.3 Write-back (`rueckschau-apply.sh <year>`)
 
 1. Year matches `^[0-9]{4}$`.
-2. `select/<year>-year.txt` and `select/<year>-trips.txt`: every line
-   matches `^[0-9]+$`, at most 500 lines in each file, every id in
-   `export/manifest.tsv`; else stop.
+2. `select/<year>-year.txt` and `select/<year>-trips.txt`: each file
+   is at most as large as the manifest, every line matches `^[0-9]+$`
+   and every id is in `export/manifest.tsv`; else stop. The year file
+   has at most 500 lines. The trips file has no line cap, because the
+   collection `trips` picks its size per trip.
 3. One call: `occ rueckschau:apply <user> rueckschau-<year>` with the
-   ids of `select/<year>-year.txt` on stdin. The tag name must match `^rueckschau-[0-9]{4}$`; the
-   command takes at most 500 digit-only lines, else it exits 2.
+   ids of `select/<year>-year.txt` on stdin. The tag name must match
+   `^rueckschau-[0-9]{4}$`; the command takes at most 500 digit-only
+   lines, else it exits 2.
 4. `ApplyService` makes the restricted tag (visible, not assignable by
    users) hold exactly these ids. It creates the tag when it is missing.
    A new id that is not a file of the user at this time counts as "not
@@ -188,7 +191,7 @@ host tests on the dev stack (`test/test_host.py`) check them.
    (time, tag, added ids, removed ids), also when a run stops part way.
    Use it to undo a run by hand.
 6. Then the script calls `occ rueckschau:albums <user> <year>` once, with
-   the ids of both files on stdin, each id once (see "Albums"). A failure of
+   the year ids, an empty line and the trip ids on stdin (see "Albums"). A failure of
    this step leaves the tag as it is, but the status is `failed`. The
    status is `done` only when both steps succeed.
 
@@ -214,11 +217,14 @@ run has its own trip list. The administration page shows
 `trips-<year>.txt`, a copy of `select/<year>-trips.trips.txt`. Its column
 `suggested` counts the picks of each trip album.
 
-The command reads the file ids on stdin with the rules of
-`rueckschau:apply`, but takes at most 1000 lines. It stops with exit 2
-and changes nothing unless two things hold. The picks of
-`photos-<year>.tsv` and `tripphotos-<year>.tsv` together must be exactly
-these ids.
+The command reads two blocks of file ids on stdin with the rules of
+`rueckschau:apply`. The first block holds the year ids (at most 500).
+An empty line follows, then the trip ids. It stops with exit 2 and changes nothing unless
+these things hold. The picks of `photos-<year>.tsv` must be exactly the
+year ids. The picks of `tripphotos-<year>.tsv` must be exactly the trip
+ids, each id once. The summary must have at most 366 trips, because a
+trip lasts at least one day. So a changed engine cannot put other photos
+into the albums or make an album for each line of a large file.
 The trip number of each pick of `tripphotos-<year>.tsv` must exist in
 the summary. So tables and a summary that do not belong together, or a
 half copied set, make the albums step fail, and the status is `failed`. The

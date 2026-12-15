@@ -244,6 +244,12 @@ def test_page_skips_a_text_file_over_the_cap(idle):
     assert "Trips in 1998" not in _http("/settings/admin/rueckschau")[1]
 
 
+def test_page_skips_a_fifo_in_the_app_data(idle):
+    """A FIFO in place of a trips table does not hold up the page."""
+    www('mkfifo "$1/trips-1998.txt"', idle)
+    assert "Trips in 1998" not in _http("/settings/admin/rueckschau")[1]
+
+
 def test_bridge_refuses_an_empty_trips_table(idle, tmp_path):
     """An empty trips file writes nothing."""
     (tmp_path / "empty.txt").write_text("")

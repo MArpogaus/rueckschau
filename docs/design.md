@@ -78,7 +78,7 @@ App (0.1.0): Administration settings -> Rückschau -> Suggest photos
    └─ rueckschau-request.path (root) -> .service:
        rueckschau-bridge.sh request (www-data in nextcloud-app), regex, no active run
        -> systemctl start --no-block rueckschau@<target>.service
-  run and apply scripts -> rueckschau-bridge.sh status|report|trips|photos -> status.json, report-<variant>.txt, ...
+  run and apply scripts -> rueckschau-bridge.sh status|report|trips|photos|copies -> status.json, report-<variant>.txt, ...
 ```
 
 ### 2.1 The app and its bridge

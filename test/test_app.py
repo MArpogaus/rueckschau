@@ -595,7 +595,15 @@ def test_albums_refuse_files_that_do_not_match(idle, tmp_path, case):
     before = _journal_albums(idle)
     proc = _run_albums("1999", year_ids, trip_ids)
     assert proc.returncode == 2
-    assert "photos-1999.tsv" in proc.stdout + proc.stderr
+    year = "the picks of photos-1999.tsv are not the year ids"
+    once = "the picks of tripphotos-1999.tsv are not the trip ids, each once"
+    trip = (
+        "a pick of tripphotos-1999.tsv has a trip that summary-1999.json does not have"
+    )
+    message = {"other ids": year, "unknown trip": trip, "stale summary": trip,
+               "pick outside the trips": trip, "trip pick not given": once,
+               "trip pick twice": once, "trip pick as a year pick": year}  # fmt: skip
+    assert message[case] in proc.stdout + proc.stderr
     assert _albums() == {}
     assert _journal_albums(idle) == before
 

@@ -281,15 +281,15 @@ files that the script does not expect.
 
 Then the script starts the engine with these flags. The first call runs
 `index`. A year run then runs `collection year <year>` and
-`collection trips <year>`; step 1 runs `evaluate`. A failed call stops
-the run. After each call the script checks the state. It stops when a
-file is no regular file and no directory, for example a symlink or a
-FIFO. So no script reads a link or waits on a FIFO of the engine.
-It reads the verdict of a report only when the bridge
-takes the report. The
-engine writes the files `select/<year>-year.*` and
-`select/<year>-trips.*`. The year comes from the run, so the files of
-another year cannot replace the picks of the year.
+`collection trips <year>`; step 1 runs `evaluate`. The script reads the
+verdict of an `evaluate` report only when the bridge takes the report; a
+refused report counts as fail. A failed call stops the run. After each
+call the script checks the state. It stops when a file is no regular
+file and no directory, for example a symlink or a FIFO. So no script
+reads a link or waits on a FIFO of the engine. The engine writes the
+files `select/<year>-year.*` and `select/<year>-trips.*`. The year comes
+from the run, so the files of another year cannot replace the picks of
+the year.
 
 The host files (`rueckschau-run.sh`, `rueckschau-apply.sh`,
 `rueckschau-bridge.sh`, the units) and the app come from a checkout of

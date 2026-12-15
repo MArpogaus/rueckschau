@@ -605,6 +605,7 @@ def test_albums_refuse_more_trips_than_days(idle, tmp_path):
      ("1999", "1\n", "an empty line"), ("1999", "x\n\n", "digits only"),
      ("1999", "1\n\nx\n", "digits only"),
      ("1999", "1\n" * 501 + "\n", "more than 500"),
+     ("1996", "1\n\n" + "1\n" * 501, "no valid photos, trip photos and summary"),
      ("1996", "1\n\n", "no valid photos, trip photos and summary")],
 )  # fmt: skip
 def test_albums_command_rejects_bad_input(idle, year, stdin, message):

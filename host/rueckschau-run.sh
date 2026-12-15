@@ -108,7 +108,7 @@ if [[ $target == evaluate ]]; then
 	shopt -s nullglob
 	for report in "$state"/evaluate/*.txt; do
 		variant=$(basename "$report" .txt)
-		[[ $variant =~ ^[a-z0-9_-]+$ ]] || die "a report in $state/evaluate has no variant name"
+		[[ $variant =~ ^[a-z0-9_-]+$ ]] || die "$report has no variant name"
 		verdict=fail
 		if "$bridge" report "$variant" "$report"; then
 			[[ $(tail -n 1 "$report") == *": pass" ]] && verdict=pass

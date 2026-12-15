@@ -417,9 +417,9 @@ def test_fifo_from_the_engine_fails_the_run(run, tmp_path, target, path):
 
 def test_report_without_a_variant_name_fails_the_run(run):
     """A report name that the bridge refuses ends the run as failed."""
-    proc, calls, _ = run("evaluate", "badname")
+    proc, calls, state = run("evaluate", "badname")
     assert proc.returncode == 2
-    assert "has no variant name" in proc.stderr
+    assert f"{state}/evaluate/a;b.txt has no variant name" in proc.stderr
     assert calls == ["status evaluate running", "status evaluate failed"]
 
 

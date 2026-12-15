@@ -118,18 +118,18 @@ class ApplyService {
 		$tripRows = $this->bridge->tripPhotos($year);
 		$trips = $this->bridge->summary($year);
 		if ($rows === null || $tripRows === null || $trips === null) {
-			throw new RuntimeException("no valid photos, trip photos and summary files for $year");
+			throw new RuntimeException("no valid photos-$year.tsv, tripphotos-$year.tsv and summary-$year.json in the app data; run the year again");
 		}
 		if (count($trips) > self::MAX_TRIPS) {
 			throw new RuntimeException('the summary has more trips than a year has days');
 		}
 		$picks = self::picks($rows);
 		if (!self::same($picks, $yearIds)) {
-			throw new RuntimeException('the picks of the photos file are not the year ids');
+			throw new RuntimeException("the picks of photos-$year.tsv are not the year ids");
 		}
 		$tripPicks = self::picks($tripRows);
 		if (count($tripPicks) !== count(array_unique($tripPicks)) || !self::same($tripPicks, $tripIds)) {
-			throw new RuntimeException('the picks of the trip photos file are not the trip ids, each once');
+			throw new RuntimeException("the picks of tripphotos-$year.tsv are not the trip ids, each once");
 		}
 		$wanted = ["Rückschau $year" => $picks];
 		$bad = [];
@@ -138,7 +138,7 @@ class ApplyService {
 				continue;
 			}
 			if (!preg_match('/^[0-9]+$/D', $row['trip']) || (int)$row['trip'] >= count($trips)) {
-				throw new RuntimeException('a pick of the trip photos file has a trip that the summary does not have');
+				throw new RuntimeException("a pick of tripphotos-$year.tsv has a trip that summary-$year.json does not have");
 			}
 			$name = $this->tripName($trips[(int)$row['trip']], $year);
 			if ($name === null) {

@@ -425,7 +425,7 @@ if [[ $8 == rueckschau:albums ]]; then
 	[[ ${10} =~ ^[0-9]{4}$ && $# == 10 ]] || exit 2
 	paste -sd, - >>"$CALLS"
 	if [[ -n ${ALBUMS_FAIL:-} ]]; then
-		echo "no valid photos, trip photos and summary files"
+		echo "no valid photos-2024.tsv, tripphotos-2024.tsv and summary-2024.json"
 		exit 2
 	fi
 	echo "3 albums, 5 added, 0 removed, 1 skipped"
@@ -558,7 +558,10 @@ def test_failed_albums_keep_the_tag_and_report_failed(apply):
     proc, bridge, calls = apply("1\n3\n", albums_fail="1")
     assert proc.returncode == 2
     assert "the tag is set" in proc.stderr
-    assert "no valid photos, trip photos and summary files" in proc.stderr
+    assert (
+        "no valid photos-2024.tsv, tripphotos-2024.tsv and summary-2024.json"
+        in proc.stderr
+    )
     assert len(calls) == 3
     assert bridge == ["status 2024 failed"]
     assert "done apply" not in proc.stdout

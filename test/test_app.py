@@ -589,7 +589,7 @@ def test_albums_refuse_files_that_do_not_match(idle, tmp_path, case):
     before = _journal_albums(idle)
     proc = _run_albums("1999", year_ids, trip_ids)
     assert proc.returncode == 2
-    assert "photos file" in proc.stdout + proc.stderr
+    assert "photos-1999.tsv" in proc.stdout + proc.stderr
     assert _albums() == {}
     assert _journal_albums(idle) == before
 
@@ -611,8 +611,8 @@ def test_albums_refuse_more_trips_than_days(idle, tmp_path):
      ("1999", "1\n", "an empty line"), ("1999", "x\n\n", "digits only"),
      ("1999", "1\n\nx\n", "digits only"),
      ("1999", "1\n" * 501 + "\n", "more than 500"),
-     ("1996", "1\n\n" + "1\n" * 501, "no valid photos, trip photos and summary"),
-     ("1996", "1\n\n", "no valid photos, trip photos and summary")],
+     ("1996", "1\n\n" + "1\n" * 501, "no valid photos-1996.tsv"),
+     ("1996", "1\n\n", "no valid photos-1996.tsv")],
 )  # fmt: skip
 def test_albums_command_rejects_bad_input(idle, year, stdin, message):
     """A bad year, bad ids or a year without its 3 files exits 2."""

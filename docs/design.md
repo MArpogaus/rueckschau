@@ -66,7 +66,7 @@ Step 2: yearly run, after the backtest passes
        2 engine : podman run --network=none … contract, index, collection year and trips -> select/<year>-year.txt
    └─ rueckschau-apply.sh <year>: occ rueckschau:apply (one call)   -> tag rueckschau-<year>
                                   occ rueckschau:albums (one call)  -> albums of the picks
-  user: Photos -> albums Rückschau 2026 and Reise … -> keep, add, remove, print
+  user: Photos -> albums Rückschau 2026 and Reise … -> copy the photos to keep to own albums
 ```
 
 Step 1 runs the same chain with `index` and `evaluate`, and no apply.
@@ -192,8 +192,10 @@ host tests on the dev stack (`test/test_host.py`) check them.
 
 #### Albums
 
-The albums are a start for the photo books. The user keeps, adds and
-removes photos in them, and prints some of them. After the tag, the app
+The albums are a start for albums of the year and of its trips. Each
+run resets them to the picks: the app removes the photos that the user
+added and adds again the picks that the user removed. So the user copies
+the photos to keep into an album of their own. After the tag, the app
 makes albums in the Photos app: `Rückschau <year>` holds the picks of
 the collection `year`, the rows of `photos-<year>.tsv` with a slot other
 than `empty`. One album `Reise <start> bis <end>` (with ` (<place>)` when

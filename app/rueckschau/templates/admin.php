@@ -21,7 +21,7 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 		<?php elseif ($status['state'] === 'ranked'): ?>
 			<p>The engine picked the suggestions; the host now sets the tag and the albums. Runs are offered again when this one ends.</p>
 		<?php elseif ($status['state'] === 'done' && $status['target'] !== 'evaluate'): ?>
-			<p>The tag <code>rueckschau-<?php p($status['target']); ?></code> and the album <code>Rückschau <?php p($status['target']); ?></code> hold the suggestions of the year. Each album <code>Reise &lt;start&gt; bis &lt;end&gt;</code> holds the suggestions of one trip. Use the albums as a start for your photo books. Mark the photos that you like as favorites.</p>
+			<p>The tag <code>rueckschau-<?php p($status['target']); ?></code> and the album <code>Rückschau <?php p($status['target']); ?></code> hold the suggestions of the year. Each album <code>Reise &lt;start&gt; bis &lt;end&gt;</code> holds the suggestions of one trip. Each run resets these albums: copy the photos that you keep into an album of your own. Mark the photos that you like as favorites.</p>
 		<?php elseif ($status['state'] === 'done'): ?>
 			<p>The tables below hold the result. The yearly run follows a pass of variant <code>moment</code>.</p>
 		<?php elseif ($status['state'] === 'failed'): ?>

@@ -105,7 +105,9 @@ bump per NC major. The engine came first; the app builds on it as 0.1.0.
   `summary-<year>.json` and `tripphotos-<year>.tsv`, as one set. The
   bridge checks the year and the sizes. A photos table has at most
   4 MiB: a row has about 100 bytes, so the cap holds about 40,000 photos
-  of a year. The summary has at most 1 MiB. The bridge checks the header
+  of a year. The summary has at most 1 MiB. It holds at most 366 trips
+  and the ids of the photos without a preview: about 0.5 MB for 40,000
+  photos. The bridge checks the header
   lines against the engine columns and the `trips` list of the JSON. It
   checks all 3 files before it replaces them: if one file is bad, the
   old files stay. The verbs `trips` and `report` copy text files of at
@@ -324,8 +326,10 @@ reports a failed `rueckschau@` unit.
 
 The run script copies `select/<year>-year.copies.tsv` of the engine through
 the bridge verb `copies <year> <file>`. The verb checks the header
-against `test/golden/copies_columns.txt` and accepts at most 4 MiB. It
-replaces `copies-<year>.tsv` in one step. The run script logs a failure
+against `test/golden/copies_columns.txt` and accepts at most 4 MiB. A
+photo is in at most one row, and a row has about 50 bytes. So the cap
+holds the copies of about 80,000 photos. The verb replaces
+`copies-<year>.tsv` in one step. The run script logs a failure
 and the run goes on. The engine lists only members that reach
 `copies.cos` to the keeper.
 

@@ -86,7 +86,7 @@ App (0.1.0): Administration settings -> Rückschau -> Suggest photos
 A Nextcloud app is feasible, but it is not the more maintainable route
 for this job. The app is the engine plus a PHP app. It buys a settings
 page and a status view. It costs a second language and a `max-version`
-bump per NC major. The engine came first; the app builds on it as 0.1.0.
+bump per NC major.
 
 - The app (`app/rueckschau`) is an admin settings section with plain
   HTML forms and no JavaScript build. It reads `status.json` and

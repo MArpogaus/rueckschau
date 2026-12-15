@@ -80,28 +80,30 @@ def run(tmp_path):
         f'#!/bin/bash\necho "$*" >>{log}\n'
         '[[ $1 != trips ]] || exit "$TRIPS_RC"\n'
         '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n'
-        '[[ $1 != copies ]] || exit "$COPIES_RC"\n',
+        '[[ $1 != copies ]] || exit "$COPIES_RC"\n'
+        '[[ $1 != report ]] || exit "$REPORT_RC"\n',
     )
     (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
     def _env(engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
-             contract="1"):  # fmt: skip
+             contract="1", report_rc=0):  # fmt: skip
         return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
                "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
                "TRIPS_RC": str(trips_rc), "PHOTOS_RC": str(photos_rc),
                "COPIES_RC": str(copies_rc), "CONTRACT": contract,
-               "CALLS": str(calls_log)}  # fmt: skip
+               "REPORT_RC": str(report_rc), "CALLS": str(calls_log)}  # fmt: skip
 
     def _bridge_calls():
         return log.read_text().splitlines() if log.exists() else []
 
     def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
-             contract="1"):  # fmt: skip
-        env = _env(engine, export_rc, trips_rc, photos_rc, copies_rc, contract)
+             contract="1", report_rc=0):  # fmt: skip
+        env = _env(engine, export_rc, trips_rc, photos_rc, copies_rc, contract,
+                   report_rc)  # fmt: skip
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
                               capture_output=True, text=True, check=False,
                               timeout=60)  # fmt: skip
@@ -329,6 +331,14 @@ def test_evaluate_reports_the_tables_and_verdicts(run):
                      f"report moment {state}/evaluate/moment.txt",
                      f"report topk {state}/evaluate/topk.txt",
                      "status evaluate done moment pass, topk fail"]  # fmt: skip
+
+
+def test_evaluate_takes_no_verdict_from_a_refused_report(run):
+    """A report that the bridge refuses counts as fail; the script does not read it."""
+    proc, calls, _ = run("evaluate", "evaluate", report_rc=2)
+    assert proc.returncode == 0, proc.stderr
+    assert "cannot report moment" in proc.stderr
+    assert calls[-1] == "status evaluate done moment fail, topk fail"
 
 
 def test_evaluate_without_tables_reports_done(run):

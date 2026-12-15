@@ -123,7 +123,7 @@ class ApplyService {
 		if (count($trips) > self::MAX_TRIPS) {
 			throw new RuntimeException('the summary has more trips than a year has days');
 		}
-		$picks = array_values(array_unique(self::picks($rows)));
+		$picks = self::picks($rows);
 		if (!self::same($picks, $yearIds)) {
 			throw new RuntimeException('the picks of the photos file are not the year ids');
 		}

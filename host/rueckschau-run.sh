@@ -96,12 +96,6 @@ engine() {
 engine index
 if [[ $target == evaluate ]]; then
 	engine evaluate
-else
-	engine collection year "$target"
-	engine collection trips "$target"
-fi
-
-if [[ $target == evaluate ]]; then
 	verdicts=()
 	shopt -s nullglob
 	for report in "$state"/evaluate/*.txt; do
@@ -118,6 +112,8 @@ if [[ $target == evaluate ]]; then
 	status "done" "${detail%, }"
 	echo "rueckschau: done evaluate; results in $state/evaluate/"
 else
+	engine collection year "$target"
+	engine collection trips "$target"
 	year_files=$state/select/$target-year
 	trip_files=$state/select/$target-trips
 	count=$(wc -l <"$year_files.txt")

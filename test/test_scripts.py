@@ -39,8 +39,6 @@ late) sleep 1; echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 fail) exit 1 ;;
 exit2) exit 2 ;;
 collection-*) [[ ${*: -2:1} != "${ENGINE#collection-}" ]] || exit 1 ;;
-year)
-	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024-year.txt" ;;
 link)
 	mkdir -p "$STATE/select"
 	ln -s /etc/hostname "$STATE/select/2024-year.trips.txt"

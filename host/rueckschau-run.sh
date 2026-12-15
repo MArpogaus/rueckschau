@@ -127,10 +127,6 @@ else
 	engine collection trips "$target"
 	year_files=$state/select/$target-year
 	trip_files=$state/select/$target-trips
-	[[ -f $year_files.txt ]] || die "$year_files.txt is missing"
-	(($(wc -c <"$year_files.txt") <= $(wc -c <"$state/export/manifest.tsv"))) ||
-		die "$year_files.txt is larger than the manifest"
-	count=$(wc -l <"$year_files.txt")
 	"$bridge" trips "$target" "$trip_files.trips.txt" ||
 		echo "rueckschau: cannot report the trips" >&2
 	"$bridge" photos "$target" "$year_files.photos.tsv" "$year_files.json" "$trip_files.photos.tsv" ||
@@ -138,6 +134,6 @@ else
 	"$bridge" copies "$target" "$year_files.copies.tsv" ||
 		echo "rueckschau: cannot report the copies" >&2
 	trap - EXIT
-	status ranked "$count suggestions"
-	echo "rueckschau: done $target; $count suggestions"
+	status ranked
+	echo "rueckschau: done $target"
 fi

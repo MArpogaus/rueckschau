@@ -285,9 +285,7 @@ Then the script starts the engine with these flags. The first call runs
 the run. After each call the script checks the state. It stops when a
 file is no regular file and no directory, for example a symlink or a
 FIFO. So no script reads a link or waits on a FIFO of the engine.
-Before it counts the year picks, the script checks that
-`select/<year>-year.txt` is a regular file with at most as many bytes as
-the manifest. It reads the verdict of a report only when the bridge
+It reads the verdict of a report only when the bridge
 takes the report. The
 engine writes the files `select/<year>-year.*` and
 `select/<year>-trips.*`. The year comes from the run, so the files of

@@ -41,7 +41,6 @@ exit2) exit 2 ;;
 collection-*) [[ ${*: -2:1} != "${ENGINE#collection-}" ]] || exit 1 ;;
 year)
 	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024-year.txt" ;;
-bigyear) mkdir -p "$STATE/select" && seq 10 >"$STATE/select/2024-year.txt" ;;
 link)
 	mkdir -p "$STATE/select"
 	ln -s /etc/hostname "$STATE/select/2024-year.trips.txt"
@@ -130,7 +129,7 @@ def test_year_reports_running_then_ranked(run):
                      f"trips 2024 {trips}.trips.txt",
                      f"photos 2024 {photos}",
                      f"copies 2024 {year}.copies.tsv",
-                     "status 2024 ranked 3 suggestions"]  # fmt: skip
+                     "status 2024 ranked"]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -303,7 +302,7 @@ def test_failed_trips_report_keeps_the_run(run):
     """A bridge that cannot take the trips table leaves the run ranked."""
     proc, calls, _ = run("2024", "year", trips_rc=2)
     assert proc.returncode == 0, proc.stderr
-    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert calls[-1] == "status 2024 ranked"
     assert "cannot report the trips" in proc.stderr
 
 
@@ -311,7 +310,7 @@ def test_failed_photos_report_keeps_the_run(run):
     """A bridge that cannot take the photos files leaves the run ranked."""
     proc, calls, _ = run("2024", "year", photos_rc=2)
     assert proc.returncode == 0, proc.stderr
-    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert calls[-1] == "status 2024 ranked"
     assert "cannot report the photos" in proc.stderr
 
 
@@ -320,7 +319,7 @@ def test_failed_copies_report_keeps_the_run(run):
     proc, calls, _ = run("2024", "year", copies_rc=2)
     assert proc.returncode == 0, proc.stderr
     assert "cannot report the copies" in proc.stderr
-    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert calls[-1] == "status 2024 ranked"
 
 
 def test_evaluate_reports_the_tables_and_verdicts(run):
@@ -348,27 +347,13 @@ def test_evaluate_without_tables_reports_done(run):
     assert calls == ["status evaluate running", "status evaluate done "]
 
 
-@pytest.mark.parametrize(
-    ("engine", "export_rc"), [("fail", 0), ("year", 1), ("none", 0)]
-)
+@pytest.mark.parametrize(("engine", "export_rc"), [("fail", 0), ("year", 1)])
 def test_failure_reports_failed_once(run, engine, export_rc):
-    """A failed engine, export or count reports failed once, without partial files."""
+    """A failed engine or export reports failed once, without partial files."""
     proc, calls, state = run("2024", engine, export_rc)
     assert proc.returncode != 0
     assert calls == ["status 2024 running", "status 2024 failed"]
     assert not (state / "export" / "manifest.tsv.tmp").exists()
-
-
-@pytest.mark.parametrize(
-    ("engine", "error"),
-    [("none", "is missing"), ("bigyear", "is larger than the manifest")],
-)
-def test_year_picks_must_fit_the_manifest(run, engine, error):
-    """A missing year pick file, or one larger than the manifest, fails the run."""
-    proc, calls, state = run("2024", engine)
-    assert proc.returncode == 2
-    assert f"{state / 'select' / '2024-year.txt'} {error}" in proc.stderr
-    assert calls == ["status 2024 running", "status 2024 failed"]
 
 
 def test_held_lock_reports_nothing(run, tmp_path):

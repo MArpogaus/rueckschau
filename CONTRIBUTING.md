@@ -36,8 +36,9 @@ Copy it again when the engine changes them.
 `test/golden/copies_columns.txt` is a copy of the header of the engine's
 copies file. `test/golden/contract.txt` is a copy of the engine's
 `test/golden/contract.txt`. The engine raises the contract when it changes
-a target or the name of a file. Copy it again and change the run script
-to match.
+a target, the name of a file or the largest `size`. Copy it again and
+change the run script to match. A new largest `size` also changes
+`max_ids` of the apply script and `MAX_IDS` of the app.
 
 ## Code conventions
 

@@ -35,6 +35,7 @@ manifest_bytes=$(wc -c <"$state/export/manifest.tsv")
 read_ids() {
 	local -n ids=$1
 	local file=select/$year-$2.txt id
+	[[ -f $state/$file ]] || die "$file is missing or no regular file"
 	(($(wc -c <"$state/$file") <= manifest_bytes)) || die "$file is larger than the manifest"
 	mapfile -t ids <"$state/$file"
 	for id in "${ids[@]}"; do

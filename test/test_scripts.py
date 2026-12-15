@@ -421,14 +421,16 @@ def apply(tmp_path):
 
     def _run(selected, user="admin", albums_fail="", trips="3\n"):
         (state / "select" / "2024-year.txt").write_text(selected)
-        (state / "select" / "2024-trips.txt").write_text(trips)
+        if trips is not None:
+            (state / "select" / "2024-trips.txt").write_text(trips)
         env = {**os.environ, "RUECKSCHAU_STATE": str(state), "CALLS": str(calls),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"),
                "ALBUMS_FAIL": albums_fail}  # fmt: skip
         if user:
             env["RUECKSCHAU_USER"] = user
         proc = subprocess.run([str(bin_dir / "rueckschau-apply.sh"), "2024"], env=env,
-                              capture_output=True, text=True, check=False)  # fmt: skip
+                              capture_output=True, text=True, check=False,
+                              timeout=30)  # fmt: skip
         lines = lambda p: p.read_text().splitlines() if p.exists() else []  # noqa: E731
         return proc, lines(log), lines(calls)
 
@@ -498,6 +500,18 @@ def test_only_the_year_file_has_a_count_cap(apply, tmp_path, year, trips, messag
     if not message:
         sent = lambda n: picks(n).replace("\n", ",")[:-1]  # noqa: E731
         assert calls[-1].split(",,") == [sent(500), sent(600)]
+
+
+@pytest.mark.parametrize("kind", ["fifo", "missing"])
+def test_apply_reads_only_a_regular_pick_file(apply, tmp_path, kind):
+    """A planted FIFO or a missing trips file stops apply before it reads."""
+    if kind == "fifo":
+        os.mkfifo(tmp_path / "state" / "select" / "2024-trips.txt")
+    proc, bridge, calls = apply("1\n", trips=None)
+    assert proc.returncode == 2
+    assert "select/2024-trips.txt is missing or no regular file" in proc.stderr
+    assert calls == []
+    assert bridge == ["status 2024 failed"]
 
 
 def test_failed_albums_keep_the_tag_and_report_failed(apply):

@@ -48,6 +48,9 @@ fifo-*)
 	mkdir -p "$STATE/select" "$STATE/evaluate"
 	mkfifo "$STATE/${ENGINE#fifo-}"
 	;;
+badname)
+	mkdir -p "$STATE/evaluate" && echo pass >"$STATE/evaluate/a;b.txt"
+	;;
 evaluate)
 	e=$STATE/evaluate && mkdir -p "$e"
 	printf 'table\\nmargin recall@2fav: +0.27: pass\\n' >"$e/moment.txt"
@@ -375,6 +378,14 @@ def test_fifo_from_the_engine_fails_the_run(run, tmp_path, target, path):
     assert proc.returncode == 2
     assert f"special file is in the state: {state}/{path}" in proc.stderr
     assert calls == [f"status {target} running", f"status {target} failed"]
+
+
+def test_report_without_a_variant_name_fails_the_run(run):
+    """A report name that the bridge refuses ends the run as failed."""
+    proc, calls, _ = run("evaluate", "badname")
+    assert proc.returncode == 2
+    assert "has no variant name" in proc.stderr
+    assert calls == ["status evaluate running", "status evaluate failed"]
 
 
 def test_evaluate_drops_old_tables(run, tmp_path):

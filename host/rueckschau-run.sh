@@ -30,10 +30,10 @@ flock -n 9 || die "another run holds the lock on $state"
 bridge="$(dirname "$0")/rueckschau-bridge.sh"
 export_sql="$(dirname "$0")/rueckschau-export.sql"
 [[ -f $export_sql ]] || die "$export_sql is missing"
-no_links() {
-	local link
-	link=$(find "$state" -type l -print -quit)
-	[[ -z $link ]] || die "a symlink is in the state: $link"
+only_files() {
+	local other
+	other=$(find "$state" ! -type f ! -type d -print -quit)
+	[[ -z $other ]] || die "a symlink or special file is in the state: $other"
 }
 status() {
 	"$bridge" status "$target" "$@" || echo "rueckschau: cannot report the status" >&2
@@ -51,7 +51,7 @@ stop_all() {
 }
 trap stop_all TERM INT
 status running
-no_links
+only_files
 
 run_opts=()
 [[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
@@ -90,7 +90,7 @@ engine() {
 	wait $job
 	cname=
 	job=
-	no_links
+	only_files
 }
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
 engine index

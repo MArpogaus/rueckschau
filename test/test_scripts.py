@@ -43,6 +43,10 @@ link)
 	mkdir -p "$STATE/select"
 	ln -s /etc/hostname "$STATE/select/2024-year.trips.txt"
 	;;
+fifo-*)
+	mkdir -p "$STATE/select" "$STATE/evaluate"
+	mkfifo "$STATE/${ENGINE#fifo-}"
+	;;
 evaluate)
 	e=$STATE/evaluate && mkdir -p "$e"
 	printf 'table\\nmargin recall@2fav: +0.27: pass\\n' >"$e/moment.txt"
@@ -93,7 +97,8 @@ def run(tmp_path):
              contract="1"):  # fmt: skip
         env = _env(engine, export_rc, trips_rc, photos_rc, copies_rc, contract)
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
-                              capture_output=True, text=True, check=False)  # fmt: skip
+                              capture_output=True, text=True, check=False,
+                              timeout=60)  # fmt: skip
         return proc, _bridge_calls(), state
 
     _run.bridge_calls = _bridge_calls
@@ -349,6 +354,18 @@ def test_symlink_from_the_engine_fails_the_run(run):
     assert proc.returncode == 2
     assert "symlink" in proc.stderr
     assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+@pytest.mark.parametrize(
+    ("target", "path"),
+    [("2024", "select/2024-year.txt"), ("evaluate", "evaluate/moment.txt")],
+)
+def test_fifo_from_the_engine_fails_the_run(run, tmp_path, target, path):
+    """A FIFO from the engine stops the run before the script reads it."""
+    proc, calls, state = run(target, f"fifo-{path}")
+    assert proc.returncode == 2
+    assert f"special file is in the state: {state}/{path}" in proc.stderr
+    assert calls == [f"status {target} running", f"status {target} failed"]
 
 
 def test_evaluate_drops_old_tables(run, tmp_path):

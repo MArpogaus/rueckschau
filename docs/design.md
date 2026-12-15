@@ -269,8 +269,11 @@ numbers differ, the script exits 2 before the export. Thus an older or a
 newer image cannot write files that the script does not expect.
 
 Then the script starts the engine with these flags. The first call runs
-`index`. A year run then runs `collection year <year>` and `collection
-trips <year>`; step 1 runs `evaluate`. A failed call stops the run. The
+`index`. A year run then runs `collection year <year>` and
+`collection trips <year>`; step 1 runs `evaluate`. A failed call stops
+the run. After each call the script checks the state. It stops when a
+file is no regular file and no directory, for example a symlink or a
+FIFO. So no script reads a link or waits on a FIFO of the engine. The
 engine writes the files `select/<year>-year.*` and
 `select/<year>-trips.*`. The year comes from the run, so the files of
 another year cannot replace the picks of the year.

@@ -61,7 +61,7 @@ start() {
 	"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
 		--security-opt=no-new-privileges --read-only --pids-limit=512 "$@" &
 	job=$!
-	wait $job
+	wait "$job"
 	cname=
 	job=
 }
@@ -87,7 +87,7 @@ mkdir -p "$state/export"
 	psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
 	-v uid="$user" <"$export_sql" >"$state/export/manifest.tsv.tmp" &
 job=$!
-wait $job
+wait "$job"
 job=
 mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
 echo "rueckschau: $(wc -l <"$state/export/manifest.tsv") photos exported"

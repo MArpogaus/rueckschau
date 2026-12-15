@@ -58,7 +58,7 @@ run_opts=()
 contract=1
 got=$("$podman" run --rm "${run_opts[@]}" --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only "$image" contract </dev/null) || got=
-[[ $got == "$contract" ]] || die "the image has the engine contract ${got:-none}; this script needs $contract"
+[[ $got == "$contract" ]] || die "the image has the engine contract ${got:-none}; this script needs $contract: use an image with contract $contract or the rueckschau tag that fits the image"
 
 instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
 	config:system:get instanceid </dev/null)

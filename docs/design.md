@@ -174,10 +174,12 @@ host tests on the dev stack (`test/test_host.py`) check them.
 
 1. Year matches `^[0-9]{4}$`.
 2. `select/<year>-year.txt` and `select/<year>-trips.txt`: each file is
-   a regular file, at most as large as the manifest. Every line matches
-   `^[0-9]+$` and every id is in `export/manifest.tsv`; else stop. The
-   year file has at most 500 lines. The trips file has no line cap,
-   because the collection `trips` picks its size per trip.
+   a regular file. It has at most as many lines and bytes as the
+   manifest, because a pick is one manifest id, each once. Every line
+   matches `^[0-9]+$` and every id is in `export/manifest.tsv`; else
+   stop. The year file has at most 500 lines, the largest `size` of the
+   engine. The trips file has no line cap of its own, because the
+   collection `trips` picks its size per trip.
 3. One call: `occ rueckschau:apply <user> rueckschau-<year>` with the
    ids of `select/<year>-year.txt` on stdin. The tag name must match
    `^rueckschau-[0-9]{4}$`; the command takes at most 500 digit-only

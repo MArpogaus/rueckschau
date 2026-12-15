@@ -32,11 +32,13 @@ while IFS=$'\t' read -r fileid _; do
 done <"$state/export/manifest.tsv"
 
 manifest_bytes=$(wc -c <"$state/export/manifest.tsv")
+manifest_lines=$(wc -l <"$state/export/manifest.tsv")
 read_ids() {
 	local -n ids=$1
 	local file=select/$year-$2.txt id
 	[[ -f $state/$file ]] || die "$file is missing or no regular file"
 	(($(wc -c <"$state/$file") <= manifest_bytes)) || die "$file is larger than the manifest"
+	(($(wc -l <"$state/$file") <= manifest_lines)) || die "$file has more lines than the manifest"
 	mapfile -t ids <"$state/$file"
 	for id in "${ids[@]}"; do
 		[[ $id =~ ^[0-9]+$ ]] || die "bad fileid in $file"

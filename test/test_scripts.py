@@ -511,6 +511,7 @@ def test_apply_without_skips_omits_not_changed(apply):
      ("1\n", "admin", "3\nx\n", "bad fileid in select/2024-trips.txt"),
      ("1\n", "admin", "1\n" * 7, "select/2024-trips.txt is larger than the manifest"),
      ("1\n" * 7, "admin", "1\n", "select/2024-year.txt is larger than the manifest"),
+     ("1\n", "admin", "1\n" * 4, "2024-trips.txt has more lines than the manifest"),
      ("1\n", "", "1\n", "RUECKSCHAU_USER")],
 )  # fmt: skip
 def test_apply_stops_before_occ(apply, selected, user, trips, message):

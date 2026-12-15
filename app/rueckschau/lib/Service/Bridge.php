@@ -93,10 +93,25 @@ class Bridge {
 	 *   null when the year has no valid file
 	 */
 	public function photos(string $year): ?array {
+		return $this->photoTable('photos', $year);
+	}
+
+	/**
+	 * @return list<array{fileid: int, event: string, trip: string, moment: string, motive: string, scene: string, score: float, slot: string, reason: string}>|null
+	 *   the rows of the trips collection; null when the year has no valid file
+	 */
+	public function tripPhotos(string $year): ?array {
+		return $this->photoTable('tripphotos', $year);
+	}
+
+	/**
+	 * @return list<array{fileid: int, event: string, trip: string, moment: string, motive: string, scene: string, score: float, slot: string, reason: string}>|null
+	 */
+	private function photoTable(string $prefix, string $year): ?array {
 		if (!preg_match('/^[0-9]{4}$/D', $year)) {
 			return null;
 		}
-		$path = $this->dir() . '/photos-' . $year . '.tsv';
+		$path = $this->dir() . '/' . $prefix . '-' . $year . '.tsv';
 		$size = @filesize($path);
 		if ($size === false || $size > self::PHOTOS_MAX) {
 			return null;

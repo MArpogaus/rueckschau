@@ -65,24 +65,27 @@ trips)
 cat >"$tmp" && mv -f "$tmp" "$1/trips-$2.txt"' sh "$dir" "$year" <"$file"
 	;;
 photos)
-	year=${2:-} tsv=${3:-} json=${4:-}
+	year=${2:-} tsv=${3:-} json=${4:-} trip_tsv=${5:-}
 	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
-	[[ -f $tsv && -s $tsv ]] || die "$tsv is missing or empty"
+	for file in "$tsv" "$trip_tsv"; do
+		[[ -f $file && -s $file ]] || die "$file is missing or empty"
+		[[ $(wc -c <"$file") -le $photos_max ]] || die "$file is too large"
+		[[ $(head -n 1 -- "$file") == "$photos_header" ]] || die "$file has a wrong header"
+	done
 	[[ -f $json && -s $json ]] || die "$json is missing or empty"
-	[[ $(wc -c <"$tsv") -le $photos_max ]] || die "$tsv is too large"
 	[[ $(wc -c <"$json") -le $summary_max ]] || die "$json is too large"
-	[[ $(head -n 1 -- "$tsv") == "$photos_header" ]] || die "$tsv has a wrong header"
 	python3 -I -c 'import json, sys
 sys.exit(not isinstance(json.load(sys.stdin).get("trips"), list))' <"$json" ||
 		die "$json is not a summary with a trips list"
 	stage='umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"'
-	new_tsv="" new_json=""
-	trap 'if [[ -n $new_tsv || -n $new_json ]]; then www rm -f -- ${new_tsv:+"$new_tsv"} ${new_json:+"$new_json"} </dev/null || true; fi' EXIT
+	new_tsv="" new_json="" new_trips=""
+	trap 'if [[ -n $new_tsv$new_json$new_trips ]]; then www rm -f -- ${new_tsv:+"$new_tsv"} ${new_json:+"$new_json"} ${new_trips:+"$new_trips"} </dev/null || true; fi' EXIT
 	new_tsv=$(www sh -c "$stage" sh "$dir" "photos-$year.tsv" <"$tsv") || die "cannot copy $tsv"
 	new_json=$(www sh -c "$stage" sh "$dir" "summary-$year.json" <"$json") || die "cannot copy $json"
-	www sh -c 'mv -f "$1" "$3/photos-$4.tsv" && mv -f "$2" "$3/summary-$4.json"' sh \
-		"$new_tsv" "$new_json" "$dir" "$year" </dev/null || die "cannot replace the pair"
-	new_tsv="" new_json=""
+	new_trips=$(www sh -c "$stage" sh "$dir" "tripphotos-$year.tsv" <"$trip_tsv") || die "cannot copy $trip_tsv"
+	www sh -c 'mv -f "$1" "$4/photos-$5.tsv" && mv -f "$2" "$4/summary-$5.json" && mv -f "$3" "$4/tripphotos-$5.tsv"' sh \
+		"$new_tsv" "$new_json" "$new_trips" "$dir" "$year" </dev/null || die "cannot replace the files"
+	new_tsv="" new_json="" new_trips=""
 	;;
 copies)
 	year=${2:-} tsv=${3:-}
@@ -96,5 +99,5 @@ copies)
 	www sh -c 'mv -f "$1" "$2/copies-$3.tsv"' sh "$new" "$dir" "$year" </dev/null || die "cannot replace the copies file"
 	new=""
 	;;
-*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json> | copies <year> <file>" ;;
+*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json> <trip tsv> | copies <year> <file>" ;;
 esac

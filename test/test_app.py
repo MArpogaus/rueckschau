@@ -109,7 +109,8 @@ def idle(enabled):
     www(
         'rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt '
         '"$1"/photos-199[789].tsv "$1"/photos-999[789].tsv '
-        '"$1"/summary-199[789].json "$1"/summary-999[789].json',
+        '"$1"/summary-199[789].json "$1"/summary-999[789].json '
+        '"$1"/tripphotos-199[789].tsv "$1"/tripphotos-999[789].tsv',
         enabled,
         REPORT,
     )
@@ -253,12 +254,16 @@ PHOTO_ROWS = (
 
 
 def _seed_photos(
-    tmp_path, year="1999", text=PHOTO_HEADER + PHOTO_ROWS, summary='{"trips": []}'
+    tmp_path,
+    year="1999",
+    text=PHOTO_HEADER + PHOTO_ROWS,
+    summary='{"trips": []}',
+    trips=PHOTO_HEADER,
 ):
-    (tmp_path / "photos.tsv").write_text(text)
-    (tmp_path / "summary.json").write_text(summary)
-    pair = (str(tmp_path / "photos.tsv"), str(tmp_path / "summary.json"))
-    assert _bridge("photos", year, *pair).returncode == 0
+    files = {"photos.tsv": text, "summary.json": summary, "trips.tsv": trips}
+    for name, content in files.items():
+        (tmp_path / name).write_text(content)
+    assert _bridge("photos", year, *(str(tmp_path / n) for n in files)).returncode == 0
 
 
 def _previews(page):
@@ -353,8 +358,8 @@ def test_year_page_is_for_admins_only(idle, tmp_path):
         ("report", "../x", "/dev/null"),
         ("trips", "evaluate", "/dev/null"),
         ("trips", "1999", "/nonexistent"),
-        ("photos", "evaluate", "/dev/null", "/dev/null"),
-        ("photos", "1999", "/dev/null", "/dev/null"),
+        ("photos", "evaluate", "/dev/null", "/dev/null", "/dev/null"),
+        ("photos", "1999", "/dev/null", "/dev/null", "/dev/null"),
     ],
 )
 def test_bridge_refuses_bad_values(idle, args):
@@ -403,8 +408,12 @@ def _photos_table(rows):
     )
 
 
-def _seed_albums(tmp_path, rows):
-    _seed_photos(tmp_path, "1999", _photos_table(rows), SUMMARY)
+def _seed_albums(tmp_path, rows, trip_rows=None, summary=SUMMARY):
+    if trip_rows is None:
+        trip_rows = [row for row in rows if row[1] >= 0]
+    _seed_photos(
+        tmp_path, "1999", _photos_table(rows), summary, _photos_table(trip_rows)
+    )
 
 
 def _journal_albums(bridge_dir):
@@ -501,7 +510,7 @@ def test_albums_skip_a_trip_with_a_bad_date(idle, tmp_path):
     """A trip whose start is not YYYY-MM-DD makes no album and counts as skipped."""
     a, b = _owned_ids()[:2]
     rows = [(a, 0, "kept"), (b, -1, "exploit")]
-    _seed_photos(tmp_path, "1999", _photos_table(rows), _trip_summary("1999-5-1", "x"))
+    _seed_albums(tmp_path, rows, summary=_trip_summary("1999-5-1", "x"))
     try:
         proc = _run_albums("1999", [a, b])
         assert proc.stdout.strip() == "1 albums, 2 added, 0 removed, 1 skipped"
@@ -515,7 +524,7 @@ def test_albums_clean_the_place_name(idle, tmp_path):
     """The place loses control characters and slashes and is capped at 64 characters."""
     a = _owned_ids()[0]
     summary = _trip_summary("1999-05-01", "Foo/Bar\t  Baz " + "x" * 80)
-    _seed_photos(tmp_path, "1999", _photos_table([(a, 0, "kept")]), summary)
+    _seed_albums(tmp_path, [(a, 0, "kept")], summary=summary)
     try:
         assert _run_albums("1999", [a]).returncode == 0
         (trip,) = [n for n in _albums() if n.startswith("Reise")]
@@ -525,11 +534,28 @@ def test_albums_clean_the_place_name(idle, tmp_path):
             _dav_album("DELETE", name)
 
 
-@pytest.mark.parametrize("case", ["other ids", "unknown trip", "stale summary"])
-def test_albums_refuse_a_pair_that_does_not_match(idle, tmp_path, case):
+def test_trip_albums_follow_the_trips_collection(idle, tmp_path):
+    """A trip album holds the picks of the trips collection, not those of the year."""
+    a, b, c = _owned_ids()[:3]
+    rows = [(a, -1, "kept"), (b, -1, "exploit")]
+    _seed_albums(tmp_path, rows, [(c, 0, "exploit"), (a, 0, "kept"), (b, 0, "empty")])
+    try:
+        proc = _run_albums("1999", [a, b])
+        assert proc.stdout.strip() == "2 albums, 4 added, 0 removed, 0 skipped"
+        found = {n: f for n, (_, f) in _albums().items()}
+        assert found == {"Rückschau 1999": [a, b], TRIP: sorted([a, c])}
+    finally:
+        for name in _albums():
+            _dav_album("DELETE", name)
+
+
+@pytest.mark.parametrize(
+    "case", ["other ids", "unknown trip", "stale summary", "pick outside the trips"]
+)
+def test_albums_refuse_files_that_do_not_match(idle, tmp_path, case):
     """Picks that differ from the ids or point to a missing trip change nothing."""
     a, b = _owned_ids()[:2]
-    rows = [(a, 0, "kept"), (b, -1, "exploit")]
+    rows, trip_rows = [(a, 0, "kept"), (b, -1, "exploit")], None
     ids, summary = [a], SUMMARY
     if case == "unknown trip":
         rows, ids = [(a, 1, "kept"), (b, -1, "exploit")], [a, b]
@@ -539,7 +565,9 @@ def test_albums_refuse_a_pair_that_does_not_match(idle, tmp_path, case):
             [a, b],
             '{"trips": []}',
         )
-    _seed_photos(tmp_path, "1999", _photos_table(rows), summary)
+    if case == "pick outside the trips":
+        ids, trip_rows = [a, b], [(a, -1, "kept")]
+    _seed_albums(tmp_path, rows, trip_rows, summary)
     before = _journal_albums(idle)
     proc = _run_albums("1999", ids)
     assert proc.returncode == 2
@@ -551,7 +579,8 @@ def test_albums_refuse_a_pair_that_does_not_match(idle, tmp_path, case):
 @pytest.mark.parametrize(
     ("year", "stdin", "message"),
     [("99", "1\n", "4 digits"), ("1999", "", "no file ids"),
-     ("1999", "x\n", "digits only"), ("1996", "1\n", "no valid photos and summary")],
+     ("1999", "x\n", "digits only"),
+     ("1996", "1\n", "no valid photos, trip photos and summary")],
 )  # fmt: skip
 def test_albums_command_rejects_bad_input(idle, year, stdin, message):
     """A bad year, bad ids or a year without photos and summary files exits 2."""

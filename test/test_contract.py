@@ -28,3 +28,10 @@ def test_bridge_accepts_the_engine_variant_names(name):
         ["bash", "-c", "[[ $1 =~ $2 ]]", "_", name, pattern], check=False
     ).returncode == 0  # fmt: skip
     assert in_bridge == (VARIANT.fullmatch(name) is not None)
+
+
+def test_run_script_needs_the_golden_contract():
+    """The run script needs the contract of ``test/golden/contract.txt``."""
+    golden = (REPO / "test" / "golden" / "contract.txt").read_text().strip()
+    script = (REPO / "host" / "rueckschau-run.sh").read_text()
+    assert re.findall(r"^contract=(\S+)$", script, re.MULTILINE) == [golden]

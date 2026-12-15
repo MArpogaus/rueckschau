@@ -13,8 +13,10 @@ photos. This repository connects it to a Nextcloud server.
   previews per year.
 - `host/rueckschau-run.sh` exports the manifest and runs the engine image.
   `host/rueckschau-apply.sh` sets the restricted tag `rueckschau-<year>`
-  and makes the Photos albums of the picks, one for the year and one per
-  trip, with two `occ` calls. It journals each change and touches no
+  and makes the Photos albums of the picks, with two `occ` calls. The
+  album of the year holds the picks of the collection `year`. Each trip
+  album holds the picks of that trip in the collection `trips`. The
+  albums are a start for the photo books. It journals each change and touches no
   other tag or album. `host/rueckschau-bridge.sh` and the systemd units
   connect the app to the host.
 - `app/rueckschau` is the Nextcloud app. It shows the last run, its trips
@@ -23,7 +25,8 @@ photos. This repository connects it to a Nextcloud server.
   A second page shows the strict copies of a year, one group at a time.
   It moves the checked photos to the trash of the user.
 - `test/golden/columns.txt` lists the manifest columns, a copy of the
-  engine's file. The export must keep them.
+  engine's file. The export must keep them. `test/golden/contract.txt`
+  holds the number of the engine contract that the run script needs.
 
 ## Getting Started
 

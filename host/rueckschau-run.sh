@@ -53,6 +53,13 @@ trap stop_all TERM INT
 status running
 no_links
 
+run_opts=()
+[[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
+contract=1
+got=$("$podman" run --rm "${run_opts[@]}" --network=none --cap-drop=all \
+	--security-opt=no-new-privileges --read-only "$image" contract </dev/null) || got=
+[[ $got == "$contract" ]] || die "the image has the engine contract ${got:-none}; this script needs $contract"
+
 instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
 	config:system:get instanceid </dev/null)
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
@@ -70,8 +77,6 @@ job=
 mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
 echo "rueckschau: $(wc -l <"$state/export/manifest.tsv") photos exported"
 
-run_opts=()
-[[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
 engine() {
 	echo "rueckschau: engine $*"
 	cname=rueckschau-$target-$1-$$
@@ -92,13 +97,8 @@ engine index
 if [[ $target == evaluate ]]; then
 	engine evaluate
 else
-	started=$(date +%s)
-	engine collection book
-	book=$state/select/$target.json
-	if [[ ! -f $book ]] || (($(stat -c %Y "$book") < started)) ||
-		! grep -qx " \"year\": $target," "$book"; then
-		die "the collection book wrote no files for $target; set its year and output to $target"
-	fi
+	engine collection year "$target"
+	engine collection trips "$target"
 fi
 
 if [[ $target == evaluate ]]; then
@@ -118,12 +118,14 @@ if [[ $target == evaluate ]]; then
 	status "done" "${detail%, }"
 	echo "rueckschau: done evaluate; results in $state/evaluate/"
 else
-	count=$(wc -l <"$state/select/$target.txt")
-	"$bridge" trips "$target" "$state/select/$target.trips.txt" ||
+	year_files=$state/select/$target-year
+	trip_files=$state/select/$target-trips
+	count=$(wc -l <"$year_files.txt")
+	"$bridge" trips "$target" "$trip_files.trips.txt" ||
 		echo "rueckschau: cannot report the trips" >&2
-	"$bridge" photos "$target" "$state/select/$target.photos.tsv" "$state/select/$target.json" ||
+	"$bridge" photos "$target" "$year_files.photos.tsv" "$year_files.json" "$trip_files.photos.tsv" ||
 		echo "rueckschau: cannot report the photos" >&2
-	"$bridge" copies "$target" "$state/select/$target.copies.tsv" ||
+	"$bridge" copies "$target" "$year_files.copies.tsv" ||
 		echo "rueckschau: cannot report the copies" >&2
 	trap - EXIT
 	status ranked "$count suggestions"

@@ -96,10 +96,11 @@ class ApplyService {
 	}
 
 	/**
-	 * Make the albums of the user hold the picks of the year: one album for the
-	 * year and one per trip. Only albums with a stored id change. Refuses
-	 * unless the picks of the photos file are exactly $ids and each trip index
-	 * of a pick exists in the summary.
+	 * Make the albums of the user hold the picks of the year: one album with
+	 * the picks of the year collection and one per trip with the picks of the
+	 * trips collection. Only albums with a stored id change. Refuses unless
+	 * the picks of the photos file are exactly $ids and each trip index of the
+	 * trip photos file exists in the summary.
 	 *
 	 * @param int[] $ids
 	 * @return array{albums: int, added: int, removed: int, skipped: int}
@@ -110,20 +111,12 @@ class ApplyService {
 			throw new RuntimeException($user === null ? 'user not found' : 'the Photos app must be enabled for the user');
 		}
 		$rows = $this->bridge->photos($year);
+		$tripRows = $this->bridge->tripPhotos($year);
 		$trips = $this->bridge->summary($year);
-		if ($rows === null || $trips === null) {
-			throw new RuntimeException("no valid photos and summary files for $year");
+		if ($rows === null || $tripRows === null || $trips === null) {
+			throw new RuntimeException("no valid photos, trip photos and summary files for $year");
 		}
-		$picks = [];
-		foreach ($rows as $row) {
-			if ($row['slot'] === 'empty') {
-				continue;
-			}
-			if (!preg_match('/^-?[0-9]+$/D', $row['trip']) || (int)$row['trip'] >= count($trips)) {
-				throw new RuntimeException("a pick of the photos file has a trip that the summary does not have");
-			}
-			$picks[] = $row['fileid'];
-		}
+		$picks = array_column(array_filter($rows, static fn (array $row): bool => $row['slot'] !== 'empty'), 'fileid');
 		$picks = array_unique($picks);
 		$given = array_unique($ids);
 		sort($picks);
@@ -131,15 +124,14 @@ class ApplyService {
 		if ($picks !== $given) {
 			throw new RuntimeException('the picks of the photos file are not the given file ids');
 		}
-		$wanted = ["Rückschau $year" => []];
+		$wanted = ["Rückschau $year" => $picks];
 		$bad = [];
-		foreach ($rows as $row) {
+		foreach ($tripRows as $row) {
 			if ($row['slot'] === 'empty') {
 				continue;
 			}
-			$wanted["Rückschau $year"][] = $row['fileid'];
-			if ((int)$row['trip'] < 0) {
-				continue;
+			if (!preg_match('/^[0-9]+$/D', $row['trip']) || (int)$row['trip'] >= count($trips)) {
+				throw new RuntimeException('a pick of the trip photos file has a trip that the summary does not have');
 			}
 			$name = $this->tripName($trips[(int)$row['trip']]);
 			if ($name === null) {

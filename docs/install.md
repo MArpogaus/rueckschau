@@ -90,8 +90,9 @@ run0 cat "$SRC/sql/inventory.sql" |
   psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$NC_USER"
 ```
 
-- Compare `favorites` with the sizes of the printed books. A year whose
-  favorites match a book is a book year.
+- A favorite is a photo that you like. A year in which you marked all
+  the photos that you like is a book year. The engine trains on its
+  favorites.
 - `no_exif_date` counts photos without an EXIF capture date, for example
   photos saved from messengers. Memories dates them by the file time,
   which can be years off.
@@ -215,23 +216,26 @@ skips while any `rueckschau-*` unit of the service user runs.
 
 ## Host scripts and variables
 
-`rueckschau-run.sh <year>|evaluate` exports the manifest. Then it runs
-the engine target `index`, and then `collection book` or `evaluate`. Set
-the year and the output of the collection `book` to the year of the
-run. Else the year run fails. `rueckschau-apply.sh <year>` makes the tag hold exactly the
+`rueckschau-run.sh <year>|evaluate` first checks the contract of the
+image. An image with another contract stops the run before the export.
+Then the script exports the manifest. It runs the engine target `index`,
+and then `collection year <year>` and `collection trips <year>`, or
+`evaluate`. The `params.yaml` of the state must name the collections
+`year` (filter `year`) and `trips` (filter `trips`), as in the template
+of the engine. `rueckschau-apply.sh <year>` makes the tag hold exactly the
 suggestions with one `occ rueckschau:apply` call, and touches no other
 tag and no favorite. Then it makes the albums `Rückschau <year>` and
 `Reise <start> bis <end>` with one `occ rueckschau:albums` call that gets
 the same ids. The
 user must have the Photos app enabled. The app writes each run to
 `journal.tsv` in its app data.
-`rueckschau-bridge.sh` reads a request of the app and writes its status,
-the backtest reports, the trips tables, the photos tables, the
-summaries and the copies tables. All 3 run as the service user. The bridge reads and writes
-the app's files inside `nextcloud-app` as `www-data`. Without the
-bridge, the run script works and the apply script sets the tag. The
-albums step then stops, because it needs the photos table and the
-summary that the bridge copies.
+`rueckschau-bridge.sh` reads a request of the app and writes its status.
+It also writes the backtest reports, the trips tables, the photos tables
+of both collections, the summaries and the copies tables. All 3 run as
+the service user. The bridge reads and writes the app's files inside
+`nextcloud-app` as `www-data`. Without the bridge, the run script works
+and the apply script sets the tag. The albums step then stops, because
+it needs the photos tables and the summary that the bridge copies.
 
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|

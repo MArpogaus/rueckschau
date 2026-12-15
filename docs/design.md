@@ -103,18 +103,21 @@ bump per NC major. The engine came first; the app builds on it as 0.1.0.
   `select/<year>-trips.photos.tsv` through
   `rueckschau-bridge.sh photos`. They become `photos-<year>.tsv`,
   `summary-<year>.json` and `tripphotos-<year>.tsv`, as one set. The
-  bridge checks the year and the sizes (4 MiB and 1 MiB at most). It
-  checks the header lines against the engine columns and the `trips`
-  list of the JSON. It checks all 3 files before it replaces them: if
-  one file is bad, the old files stay. The verbs `trips` and `report`
-  copy text files of at most 1 MiB. A failed copy does not fail the run.
-  The app checks again that each file is a regular file within its cap.
-  It checks the header and skips malformed lines. The page shows the
-  years that have a file, the photo count per slot and the photos in
-  motive groups. It orders the groups by their best score, and the
-  photos in a group by score. Each photo shows a 256 px preview from the
-  core preview route, its slot, score and reason. The query `?slot=`
-  keeps one slot on the server. A year without a valid file gives 404.
+  bridge checks the year and the sizes. A photos table has at most
+  4 MiB: a row has about 100 bytes, so the cap holds about 40,000 photos
+  of a year. The summary has at most 1 MiB. The bridge checks the header
+  lines against the engine columns and the `trips` list of the JSON. It
+  checks all 3 files before it replaces them: if one file is bad, the
+  old files stay. The verbs `trips` and `report` copy text files of at
+  most 1 MiB. A trips table has at most 366 rows, and a report has a few
+  KB. A failed copy does not fail the run. The app checks again that
+  each file is a regular file within its cap. It checks the header and
+  skips malformed lines. The page shows the years that have a file, the
+  photo count per slot and the photos in motive groups. It orders the
+  groups by their best score, and the photos in a group by score. Each
+  photo shows a 256 px preview from the core preview route, its slot,
+  score and reason. The query `?slot=` keeps one slot on the server. A
+  year without a valid file gives 404.
 - The app refuses a request while one waits or a run is `running` or
   `ranked`. Such a status older than 37 h (the 36 h run limit plus 1 h)
   is stale, for example after a power loss. The page says so. The app

@@ -31,20 +31,35 @@ while IFS=$'\t' read -r fileid _; do
 	known[$fileid]=1
 done <"$state/export/manifest.tsv"
 
-mapfile -t wanted <"$state/select/$year.txt"
-((${#wanted[@]} <= max_ids)) || die "${#wanted[@]} suggestions, more than $max_ids"
-for id in "${wanted[@]}"; do
-	[[ $id =~ ^[0-9]+$ ]] || die "bad fileid in select/$year.txt"
-	[[ -n ${known[$id]+x} ]] || die "fileid $id is not in the manifest"
-done
+manifest_bytes=$(wc -c <"$state/export/manifest.tsv")
+manifest_lines=$(wc -l <"$state/export/manifest.tsv")
+read_ids() {
+	local -n ids=$1
+	local file=select/$year-$2.txt id
+	[[ -f $state/$file ]] || die "$file is missing or no regular file"
+	(($(wc -c <"$state/$file") <= manifest_bytes)) || die "$file is larger than the manifest"
+	(($(wc -l <"$state/$file") <= manifest_lines)) || die "$file has more lines than the manifest"
+	mapfile -t ids <"$state/$file"
+	for id in "${ids[@]}"; do
+		[[ $id =~ ^[0-9]+$ ]] || die "bad fileid in $file"
+		[[ -n ${known[$id]+x} ]] || die "fileid $id is not in the manifest"
+	done
+}
+send() {
+	(($# == 0)) || printf '%s\n' "$@"
+}
+year_ids=() trip_ids=()
+read_ids year_ids year
+read_ids trip_ids trips
+((${#year_ids[@]} <= max_ids)) || die "${#year_ids[@]} suggestions, more than $max_ids"
 
-out=$("$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:apply "$user" "$tag" <"$state/select/$year.txt") ||
+out=$(send "${year_ids[@]}" | "$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:apply "$user" "$tag") ||
 	die "occ rueckschau:apply failed: ${out:-no output}"
 re='^([0-9]+) added, ([0-9]+) removed, ([0-9]+) not changed$'
 [[ $out =~ $re ]] || die "unexpected output of rueckschau:apply: $out"
 added=${BASH_REMATCH[1]} removed=${BASH_REMATCH[2]} failed=${BASH_REMATCH[3]}
 echo "rueckschau: tag $tag set: $added added, $removed removed"
-albums=$("$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:albums "$user" "$year" <"$state/select/$year.txt") ||
+albums=$({ send "${year_ids[@]}"; echo; send "${trip_ids[@]}"; } | "$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:albums "$user" "$year") ||
 	die "occ rueckschau:albums failed, the tag is set: ${albums:-no output}"
 re='^([0-9]+) albums, ([0-9]+) added, ([0-9]+) removed, ([0-9]+) skipped$'
 [[ $albums =~ $re ]] || die "unexpected output of rueckschau:albums: $albums"
@@ -53,6 +68,6 @@ summary="tag $added added, $removed removed"
 if ((failed > 0)); then
 	summary+=", $failed not changed"
 fi
-summary+=", ${#wanted[@]} suggestions, albums ${BASH_REMATCH[1]}, ${BASH_REMATCH[2]} added, ${BASH_REMATCH[3]} removed, ${BASH_REMATCH[4]} skipped"
+summary+=", ${#year_ids[@]} suggestions, albums ${BASH_REMATCH[1]}, ${BASH_REMATCH[2]} added, ${BASH_REMATCH[3]} removed, ${BASH_REMATCH[4]} skipped"
 status "done" "$summary"
 echo "rueckschau: done apply $tag: $summary"

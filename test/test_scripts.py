@@ -24,16 +24,32 @@ if [[ $1 == exec && $2 == -u ]]; then echo abc123; exit 0; fi
 if [[ $1 == exec ]]; then
 	cat >"$CALLS.sql"; printf '1\\tx\\n2\\tx\\n'; exit "$EXPORT_RC"
 fi
+if [[ ${*: -1} == contract ]]; then
+	[[ $ENGINE == contract-block ]] && { echo $$ >"$CALLS.pid"; exec sleep 60; }
+	[[ $ENGINE == contract-flood ]] && { yes 1 | head -c 100000000; exit 0; }
+	[[ ${CONTRACT-1} == fail ]] && exit 1
+	echo "${CONTRACT-1}"; exit 0
+fi
+if [[ ${*: -1} == index ]]; then
+	case $ENGINE in block | late | fail | exit2) ;; *) exit 0 ;; esac
+fi
 case $ENGINE in
 block) echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 late) sleep 1; echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 fail) exit 1 ;;
 exit2) exit 2 ;;
-year)
-	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024.txt"
-	echo "Trips of 2024: none found." >"$STATE/select/2024.trips.txt"
+collection-*) [[ ${*: -2:1} != "${ENGINE#collection-}" ]] || exit 1 ;;
+link)
+	mkdir -p "$STATE/select"
+	ln -s /etc/hostname "$STATE/select/2024-year.trips.txt"
 	;;
-link) mkdir -p "$STATE/select" && ln -s /etc/hostname "$STATE/select/2024.trips.txt" ;;
+fifo-*)
+	mkdir -p "$STATE/select" "$STATE/evaluate"
+	mkfifo "$STATE/${ENGINE#fifo-}"
+	;;
+badname)
+	mkdir -p "$STATE/evaluate" && echo pass >"$STATE/evaluate/a;b.txt"
+	;;
 evaluate)
 	e=$STATE/evaluate && mkdir -p "$e"
 	printf 'table\\nmargin recall@2fav: +0.27: pass\\n' >"$e/moment.txt"
@@ -61,28 +77,33 @@ def run(tmp_path):
         f'#!/bin/bash\necho "$*" >>{log}\n'
         '[[ $1 != trips ]] || exit "$TRIPS_RC"\n'
         '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n'
-        '[[ $1 != copies ]] || exit "$COPIES_RC"\n',
+        '[[ $1 != copies ]] || exit "$COPIES_RC"\n'
+        '[[ $1 != report ]] || exit "$REPORT_RC"\n',
     )
     (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
-    def _env(engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0):
+    def _env(engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
+             contract="1", report_rc=0):  # fmt: skip
         return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
                "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
                "TRIPS_RC": str(trips_rc), "PHOTOS_RC": str(photos_rc),
-               "COPIES_RC": str(copies_rc),
-               "CALLS": str(calls_log)}  # fmt: skip
+               "COPIES_RC": str(copies_rc), "CONTRACT": contract,
+               "REPORT_RC": str(report_rc), "CALLS": str(calls_log)}  # fmt: skip
 
     def _bridge_calls():
         return log.read_text().splitlines() if log.exists() else []
 
-    def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0):
-        env = _env(engine, export_rc, trips_rc, photos_rc, copies_rc)
+    def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
+             contract="1", report_rc=0):  # fmt: skip
+        env = _env(engine, export_rc, trips_rc, photos_rc, copies_rc, contract,
+                   report_rc)  # fmt: skip
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
-                              capture_output=True, text=True, check=False)  # fmt: skip
+                              capture_output=True, text=True, check=False,
+                              timeout=60)  # fmt: skip
         return proc, _bridge_calls(), state
 
     _run.bridge_calls = _bridge_calls
@@ -97,39 +118,112 @@ def run(tmp_path):
 
 
 def test_year_reports_running_then_ranked(run):
-    """A year run reports running, trips, photos pair, copies, then ranked."""
+    """A year run reports running, trips, photos files, copies, then ranked."""
     proc, calls, state = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
-    pair = f"{state}/select/2024.photos.tsv {state}/select/2024.json"
+    year, trips = f"{state}/select/2024-year", f"{state}/select/2024-trips"
+    photos = f"{year}.photos.tsv {year}.json {trips}.photos.tsv"
     assert calls == ["status 2024 running",
-                     f"trips 2024 {state}/select/2024.trips.txt",
-                     f"photos 2024 {pair}",
-                     f"copies 2024 {state}/select/2024.copies.tsv",
-                     "status 2024 ranked 3 suggestions"]  # fmt: skip
+                     f"trips 2024 {trips}.trips.txt",
+                     f"photos 2024 {photos}",
+                     f"copies 2024 {year}.copies.tsv",
+                     "status 2024 ranked"]  # fmt: skip
 
 
-@pytest.mark.parametrize("target", ["2024", "evaluate"])
-def test_engine_call_is_locked_down(run, tmp_path, target):
-    """The engine runs without network, rights and writable root; target is last."""
-    proc, _, state = run(target, "year" if target == "2024" else "evaluate")
+@pytest.mark.parametrize(
+    ("contract", "shown"),
+    [("2", "2"), ("", "none"), ("fail", "none"), ("1abc", "none")],
+)
+def test_other_contract_stops_before_the_export(run, contract, shown):
+    """An image with another contract, or none, stops the run before the export."""
+    proc, calls, _ = run("2024", "year", contract=contract)
+    assert proc.returncode == 2
+    assert (
+        f"the image has the engine contract {shown}; this script needs 1: "
+        "use an image with contract 1, or the rueckschau release that fits the image"
+        in proc.stderr
+    )
+    assert not any(c.startswith("exec -i") for c in run.podman_calls())
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+def test_contract_answer_is_cut_while_it_is_written(run):
+    """An endless contract answer fills no disk: the script keeps 16 bytes."""
+    proc, calls, state = run("2024", "contract-flood")
+    assert proc.returncode == 2
+    assert "the image has the engine contract none;" in proc.stderr
+    assert (state / "contract.txt").stat().st_size == 16
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+def test_contract_call_is_locked_down(run):
+    """The contract call runs without network, rights, writable root and mounts."""
+    proc, _, _ = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
-    (engine,) = [c for c in run.podman_calls() if "--read-only --tmpfs" in c]
-    args = engine.split()
-    assert re.fullmatch(rf"rueckschau-{target}-\d+", args.pop(2))
-    assert args == [
-        "run", "--name", "--rm", "--cgroups=split", "--network=none", "--cap-drop=all",
-        "--security-opt=no-new-privileges", "--read-only", "--tmpfs",
-        "/tmp:size=256m", "--pids-limit=512", "-e", "OMP_NUM_THREADS=3",
-        "-e", "HOME=/tmp",
-        "-v", f"{tmp_path}/appdata_abc123/preview:/previews:ro",
-        "-v", f"{state}:/state:Z", "-v", f"{state}/export:/state/export:ro",
-        "img", target,
+    (call,) = [c.split() for c in run.podman_calls() if c.endswith(" contract")]
+    assert re.fullmatch(r"rueckschau-2024-contract-\d+", call.pop(2))
+    assert call == [
+        "run", "--name", "--rm", "--cgroups=split", "--network=none",
+        "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only",
+        "--pids-limit=512", "img", "contract",
     ]  # fmt: skip
 
 
-def _signal_during_engine(
-    run, engine="block", sig=signal.SIGTERM, marker="--read-only --tmpfs"
-):
+def test_term_during_the_contract_call_stops_it(run):
+    """TERM while the contract call runs stops that container; exit 143."""
+    proc = _signal_during_engine(run, "contract-block", marker=" contract")
+    (call,) = [c.split() for c in run.podman_calls() if c.endswith(" contract")]
+    assert f"stop -t 30 {call[call.index('--name') + 1]}" in run.podman_calls()
+    assert proc.returncode == 143
+
+
+def _engine_calls(run):
+    return [c.split() for c in run.podman_calls() if "--tmpfs" in c]
+
+
+@pytest.mark.parametrize(
+    ("target", "verbs"),
+    [("2024", [["index"], ["collection", "year", "2024"],
+               ["collection", "trips", "2024"]]),
+     ("evaluate", [["index"], ["evaluate"]])],
+)  # fmt: skip
+def test_engine_calls_are_locked_down(run, tmp_path, target, verbs):
+    """Each engine call runs without network, rights and writable root; index first."""
+    proc, _, state = run(target, "year" if target == "2024" else "evaluate")
+    assert proc.returncode == 0, proc.stderr
+    calls = _engine_calls(run)
+    assert [args[args.index("img") + 1 :] for args in calls] == verbs
+    for args, verb in zip(calls, verbs, strict=True):
+        assert re.fullmatch(rf"rueckschau-{target}-{verb[0]}-\d+", args.pop(2))
+        assert args == [
+            "run", "--name", "--rm", "--cgroups=split", "--network=none",
+            "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only",
+            "--pids-limit=512", "--tmpfs", "/tmp:size=256m", "-e",
+            "OMP_NUM_THREADS=3", "-e", "HOME=/tmp",
+            "-v", f"{tmp_path}/appdata_abc123/preview:/previews:ro",
+            "-v", f"{state}:/state:Z", "-v", f"{state}/export:/state/export:ro",
+            "img", *verb,
+        ]  # fmt: skip
+
+
+def test_failed_index_stops_before_the_pick(run):
+    """An index that exits 2 ends the run before the collection runs."""
+    proc, calls, _ = run("2024", "exit2")
+    assert proc.returncode == 2
+    assert [args[-1] for args in _engine_calls(run)] == ["index"]
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+@pytest.mark.parametrize("name", ["year", "trips"])
+def test_failed_collection_stops_the_run(run, name):
+    """A collection that fails ends the run before any file goes to the app."""
+    proc, calls, _ = run("2024", f"collection-{name}")
+    assert proc.returncode != 0
+    assert _engine_calls(run)[-1][-2:] == [name, "2024"]
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+def _signal_during_engine(run, engine="block", sig=signal.SIGTERM, marker="--tmpfs"):
     started = time.monotonic()
     proc = run.start("2024", engine)
     try:
@@ -150,7 +244,7 @@ def test_signal_stops_the_named_engine(run, sig):
     """TERM or INT during the engine stops that container; exit 143, failed."""
     proc = _signal_during_engine(run, sig=sig)
     calls = run.podman_calls()
-    (engine,) = [c.split() for c in calls if "--read-only --tmpfs" in c]
+    (engine,) = [c.split() for c in calls if "--tmpfs" in c]
     name = engine[engine.index("--name") + 1]
     assert f"stop -t 30 {name}" in calls
     assert proc.returncode == 143
@@ -206,15 +300,15 @@ def test_failed_trips_report_keeps_the_run(run):
     """A bridge that cannot take the trips table leaves the run ranked."""
     proc, calls, _ = run("2024", "year", trips_rc=2)
     assert proc.returncode == 0, proc.stderr
-    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert calls[-1] == "status 2024 ranked"
     assert "cannot report the trips" in proc.stderr
 
 
 def test_failed_photos_report_keeps_the_run(run):
-    """A bridge that cannot take the photos pair leaves the run ranked."""
+    """A bridge that cannot take the photos files leaves the run ranked."""
     proc, calls, _ = run("2024", "year", photos_rc=2)
     assert proc.returncode == 0, proc.stderr
-    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert calls[-1] == "status 2024 ranked"
     assert "cannot report the photos" in proc.stderr
 
 
@@ -223,7 +317,7 @@ def test_failed_copies_report_keeps_the_run(run):
     proc, calls, _ = run("2024", "year", copies_rc=2)
     assert proc.returncode == 0, proc.stderr
     assert "cannot report the copies" in proc.stderr
-    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert calls[-1] == "status 2024 ranked"
 
 
 def test_evaluate_reports_the_tables_and_verdicts(run):
@@ -236,6 +330,14 @@ def test_evaluate_reports_the_tables_and_verdicts(run):
                      "status evaluate done moment pass, topk fail"]  # fmt: skip
 
 
+def test_evaluate_takes_no_verdict_from_a_refused_report(run):
+    """A report that the bridge refuses counts as fail; the script does not read it."""
+    proc, calls, _ = run("evaluate", "evaluate", report_rc=2)
+    assert proc.returncode == 0, proc.stderr
+    assert "cannot report moment" in proc.stderr
+    assert calls[-1] == "status evaluate done moment fail, topk fail"
+
+
 def test_evaluate_without_tables_reports_done(run):
     """No table gives done with an empty detail, not a literal glob."""
     proc, calls, _ = run("evaluate", "none")
@@ -243,11 +345,9 @@ def test_evaluate_without_tables_reports_done(run):
     assert calls == ["status evaluate running", "status evaluate done "]
 
 
-@pytest.mark.parametrize(
-    ("engine", "export_rc"), [("fail", 0), ("year", 1), ("none", 0)]
-)
+@pytest.mark.parametrize(("engine", "export_rc"), [("fail", 0), ("year", 1)])
 def test_failure_reports_failed_once(run, engine, export_rc):
-    """A failed engine, export or count reports failed once, without partial files."""
+    """A failed engine or export reports failed once, without partial files."""
     proc, calls, state = run("2024", engine, export_rc)
     assert proc.returncode != 0
     assert calls == ["status 2024 running", "status 2024 failed"]
@@ -286,6 +386,26 @@ def test_symlink_from_the_engine_fails_the_run(run):
     assert calls == ["status 2024 running", "status 2024 failed"]
 
 
+@pytest.mark.parametrize(
+    ("target", "path"),
+    [("2024", "select/2024-year.txt"), ("evaluate", "evaluate/moment.txt")],
+)
+def test_fifo_from_the_engine_fails_the_run(run, tmp_path, target, path):
+    """A FIFO from the engine stops the run before a script reads it."""
+    proc, calls, state = run(target, f"fifo-{path}")
+    assert proc.returncode == 2
+    assert f"special file is in the state: {state}/{path}" in proc.stderr
+    assert calls == [f"status {target} running", f"status {target} failed"]
+
+
+def test_report_without_a_variant_name_fails_the_run(run):
+    """A report name outside the variant pattern ends the run as failed."""
+    proc, calls, state = run("evaluate", "badname")
+    assert proc.returncode == 2
+    assert f"{state}/evaluate/a;b.txt has no variant name" in proc.stderr
+    assert calls == ["status evaluate running", "status evaluate failed"]
+
+
 def test_evaluate_drops_old_tables(run, tmp_path):
     """A table of a variant that the run no longer makes is not reported."""
     old = tmp_path / "state" / "evaluate"
@@ -302,7 +422,7 @@ def test_cleanup_is_scoped_to_evaluate_tables(run, tmp_path):
     old.mkdir(parents=True)
     (old / "x.txt").write_text("t\n")
     (old / "x.json").write_text("{}")
-    kept = tmp_path / "state" / "select" / "2023.txt"
+    kept = tmp_path / "state" / "select" / "2023-year.txt"
     kept.parent.mkdir(parents=True, exist_ok=True)
     kept.write_text("1\n")
     proc, _, _ = run("2024", "year")
@@ -320,9 +440,11 @@ echo "$*" >>"$CALLS"
 if [[ $8 == rueckschau:albums ]]; then
 	[[ $7 == /var/www/html/occ && $9 == admin ]] || exit 2
 	[[ ${10} =~ ^[0-9]{4}$ && $# == 10 ]] || exit 2
-	mapfile -t ids
-	echo "${ids[*]}" >>"$CALLS"
-	[[ -z ${ALBUMS_FAIL:-} ]] || { echo "no valid photos and summary files"; exit 2; }
+	paste -sd, - >>"$CALLS"
+	if [[ -n ${ALBUMS_FAIL:-} ]]; then
+		echo "no valid photos-2024.tsv, tripphotos-2024.tsv and summary-2024.json"
+		exit 2
+	fi
 	echo "3 albums, 5 added, 0 removed, 1 skipped"
 	exit 0
 fi
@@ -352,15 +474,18 @@ def apply(tmp_path):
     _executable(bin_dir / "podman", APPLY_PODMAN)
     (state / "export" / "manifest.tsv").write_text("1\tx\n2\tx\n3\tx\n")
 
-    def _run(selected, user="admin", albums_fail=""):
-        (state / "select" / "2024.txt").write_text(selected)
+    def _run(selected, user="admin", albums_fail="", trips="3\n"):
+        (state / "select" / "2024-year.txt").write_text(selected)
+        if trips is not None:
+            (state / "select" / "2024-trips.txt").write_text(trips)
         env = {**os.environ, "RUECKSCHAU_STATE": str(state), "CALLS": str(calls),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"),
                "ALBUMS_FAIL": albums_fail}  # fmt: skip
         if user:
             env["RUECKSCHAU_USER"] = user
         proc = subprocess.run([str(bin_dir / "rueckschau-apply.sh"), "2024"], env=env,
-                              capture_output=True, text=True, check=False)  # fmt: skip
+                              capture_output=True, text=True, check=False,
+                              timeout=30)  # fmt: skip
         lines = lambda p: p.read_text().splitlines() if p.exists() else []  # noqa: E731
         return proc, lines(log), lines(calls)
 
@@ -368,14 +493,14 @@ def apply(tmp_path):
 
 
 def test_apply_makes_one_occ_call_and_counts_not_changed(apply):
-    """The whole set goes to one occ call; a skipped id is counted, not fatal."""
+    """The tag gets the year picks; the albums get them, a gap, the trip picks."""
     proc, bridge, calls = apply("2\n3\n")
     assert proc.returncode == 0, proc.stderr
     occ = "nextcloud-app php /var/www/html/occ"
     assert calls == [
         f"exec -i -u www-data {occ} rueckschau:apply admin rueckschau-2024",
         f"exec -i -u www-data {occ} rueckschau:albums admin 2024",
-        "2 3",
+        "2,3,,3",
     ]
     summary = (
         "tag 1 added, 1 removed, 1 not changed, 2 suggestions, "
@@ -396,16 +521,51 @@ def test_apply_without_skips_omits_not_changed(apply):
 
 
 @pytest.mark.parametrize(
-    ("selected", "user", "message"),
-    [("1\n9\n", "admin", "not in the manifest"),
-     ("1\n\n3\n", "admin", "bad fileid"),
-     ("1\n", "", "RUECKSCHAU_USER")],
+    ("selected", "user", "trips", "message"),
+    [("1\n9\n", "admin", "1\n", "not in the manifest"),
+     ("1\n\n3\n", "admin", "1\n", "bad fileid"),
+     ("1\n", "admin", "3\n9\n", "not in the manifest"),
+     ("1\n", "admin", "3\nx\n", "bad fileid in select/2024-trips.txt"),
+     ("1\n", "admin", "1\n" * 7, "select/2024-trips.txt is larger than the manifest"),
+     ("1\n" * 7, "admin", "1\n", "select/2024-year.txt is larger than the manifest"),
+     ("1\n", "admin", "1\n" * 4, "2024-trips.txt has more lines than the manifest"),
+     ("1\n", "", "1\n", "RUECKSCHAU_USER")],
 )  # fmt: skip
-def test_apply_stops_before_occ(apply, selected, user, message):
+def test_apply_stops_before_occ(apply, selected, user, trips, message):
     """A bad id, an unknown id or a missing user exits 2 before the occ call."""
-    proc, bridge, calls = apply(selected, user)
+    proc, bridge, calls = apply(selected, user, trips=trips)
     assert proc.returncode == 2
     assert message in proc.stderr
+    assert calls == []
+    assert bridge == ["status 2024 failed"]
+
+
+@pytest.mark.parametrize(
+    ("year", "trips", "message"),
+    [(500, 600, ""), (501, 0, "501 suggestions, more than 500")],
+)
+def test_only_the_year_file_has_a_count_cap(apply, tmp_path, year, trips, message):
+    """The trips collection picks per trip, so its file has no count cap."""
+
+    def picks(n, end="\n"):
+        return "".join(f"{i}{end}" for i in range(1, n + 1))
+
+    (tmp_path / "state" / "export" / "manifest.tsv").write_text(picks(700, "\tx\n"))
+    proc, _, calls = apply(picks(year), trips=picks(trips))
+    assert proc.returncode == (2 if message else 0), proc.stderr
+    assert message in proc.stderr
+    if not message:
+        assert calls[-1] == picks(500, ",") + "," + picks(600, ",")[:-1]
+
+
+@pytest.mark.parametrize("kind", ["fifo", "missing"])
+def test_apply_reads_only_a_regular_pick_file(apply, tmp_path, kind):
+    """A planted FIFO or a missing trips file stops apply before it reads."""
+    if kind == "fifo":
+        os.mkfifo(tmp_path / "state" / "select" / "2024-trips.txt")
+    proc, bridge, calls = apply("1\n", trips=None)
+    assert proc.returncode == 2
+    assert "select/2024-trips.txt is missing or no regular file" in proc.stderr
     assert calls == []
     assert bridge == ["status 2024 failed"]
 
@@ -415,7 +575,10 @@ def test_failed_albums_keep_the_tag_and_report_failed(apply):
     proc, bridge, calls = apply("1\n3\n", albums_fail="1")
     assert proc.returncode == 2
     assert "the tag is set" in proc.stderr
-    assert "no valid photos and summary files" in proc.stderr
+    assert (
+        "no valid photos-2024.tsv, tripphotos-2024.tsv and summary-2024.json"
+        in proc.stderr
+    )
     assert len(calls) == 3
     assert bridge == ["status 2024 failed"]
     assert "done apply" not in proc.stdout
@@ -477,6 +640,8 @@ exec "$@"
 
 SUMMARY = json.dumps({"year": 2024, "trips": [{"start": "2024-06-01"}]})
 TABLE = "\t".join(COLUMNS) + "\n1\t0\t-1\t0\t\t\t0.5\tkept\tfavorite kept\n"
+TRIPS = "\t".join(COLUMNS) + "\n5\t0\t0\t0\t\t\t0.7\texploit\ttop of the trip\n"
+FILES = ["photos-2024.tsv", "summary-2024.json", "tripphotos-2024.tsv"]
 
 
 @pytest.fixture
@@ -487,30 +652,31 @@ def photos(tmp_path):
            "DATADIR": str(tmp_path / "data")}  # fmt: skip
     target = tmp_path / "data" / "appdata_abc123" / "rueckschau"
 
-    def _photos(text, summary=SUMMARY, year="2024", mkfile=True, link=None, fail_mv=""):
+    def _photos(text, summary=SUMMARY, year="2024", mkfile=True, link=None, fail_mv="",
+                trips=TRIPS):  # fmt: skip
         env["FAIL_MV"] = fail_mv
         tsv, json_file = tmp_path / "photos.tsv", tmp_path / "summary.json"
+        trip_tsv = tmp_path / "trips.tsv"
         if mkfile:
             tsv.write_text(text)
             json_file.write_text(summary)
+            trip_tsv.write_text(trips)
         cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "photos", year,
-               str(link or tsv), str(json_file)]  # fmt: skip
+               str(link or tsv), str(json_file), str(trip_tsv)]  # fmt: skip
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
         return proc, target
 
     return _photos
 
 
-def test_photos_verb_writes_the_pair(photos):
-    """The table and the summary land together, no temp file stays."""
+def test_photos_verb_writes_the_three_files(photos):
+    """The two tables and the summary land together, no temp file stays."""
     proc, target = photos(TABLE)
     assert proc.returncode == 0, proc.stderr
     assert (target / "photos-2024.tsv").read_text() == TABLE
     assert (target / "summary-2024.json").read_text() == SUMMARY
-    assert sorted(p.name for p in target.iterdir()) == [
-        "photos-2024.tsv",
-        "summary-2024.json",
-    ]
+    assert (target / "tripphotos-2024.tsv").read_text() == TRIPS
+    assert sorted(p.name for p in target.iterdir()) == FILES
 
 
 HEADER = "\t".join(COLUMNS) + "\n"
@@ -541,30 +707,41 @@ def test_photos_verb_refuses_bad_input(photos, text, summary, year, message):
     assert not target.exists()
 
 
-def test_photos_verb_keeps_the_old_pair_when_one_file_is_bad(photos):
-    """A half pair is refused and the old pair stays."""
+def test_photos_verb_keeps_the_old_files_when_one_file_is_bad(photos):
+    """A bad summary is refused and the old files stay."""
     assert photos(TABLE)[0].returncode == 0
     proc, target = photos(HEADER + "2\t0\t-1\t0\t\t\t0.5\tkept\tr\n", "not json")
     assert proc.returncode == 2
     assert (target / "photos-2024.tsv").read_text() == TABLE
     assert (target / "summary-2024.json").read_text() == SUMMARY
-    assert sorted(p.name for p in target.iterdir()) == [
-        "photos-2024.tsv",
-        "summary-2024.json",
-    ]
+    assert sorted(p.name for p in target.iterdir()) == FILES
+
+
+@pytest.mark.parametrize(
+    ("trips", "message"),
+    [("", "missing or empty"),
+     ("fileid\tslot\n5\texploit\n", "wrong header"),
+     (HEADER + "x" * 4194304, "too large")],
+)  # fmt: skip
+def test_photos_verb_refuses_a_bad_trip_table(photos, trips, message):
+    """A bad table of the trips collection is refused and the old files stay."""
+    assert photos(TABLE)[0].returncode == 0
+    proc, target = photos(HEADER + "2\t0\t-1\t0\t\t\t0.5\tkept\tr\n", trips=trips)
+    assert proc.returncode == 2
+    assert message in proc.stderr
+    assert (target / "photos-2024.tsv").read_text() == TABLE
+    assert (target / "tripphotos-2024.tsv").read_text() == TRIPS
+    assert sorted(p.name for p in target.iterdir()) == FILES
 
 
 def test_photos_verb_leaves_no_temp_file_when_the_move_fails(photos):
-    """A failed move exits 2, removes both temp files and keeps the old pair."""
+    """A failed move exits 2, removes the temp files and keeps the old files."""
     assert photos(TABLE)[0].returncode == 0
     proc, target = photos(HEADER + "2\t0\t-1\t0\t\t\t0.5\tkept\tr\n", fail_mv="1")
     assert proc.returncode == 2
-    assert "cannot replace the pair" in proc.stderr
+    assert "cannot replace the files" in proc.stderr
     assert (target / "photos-2024.tsv").read_text() == TABLE
-    assert sorted(p.name for p in target.iterdir()) == [
-        "photos-2024.tsv",
-        "summary-2024.json",
-    ]
+    assert sorted(p.name for p in target.iterdir()) == FILES
 
 
 def test_photos_verb_refuses_a_missing_file(photos):
@@ -676,6 +853,21 @@ def test_copies_verb_measures_the_target_of_a_symlink(copies, tmp_path):
     proc, _ = copies(COPIES, link=link)
     assert proc.returncode == 2
     assert "too large" in proc.stderr
+
+
+@pytest.mark.parametrize(("verb", "name"), [("trips", "2024"), ("report", "moment")])
+def test_text_verbs_refuse_a_large_file(tmp_path, verb, name):
+    """The trips and report verbs refuse a file over 1 MiB and write nothing."""
+    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
+           "DATADIR": str(tmp_path / "data")}  # fmt: skip
+    big = tmp_path / "big.txt"
+    big.write_text("x" * 1048577)
+    cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), verb, name, str(big)]
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+    assert proc.returncode == 2
+    assert "too large" in proc.stderr
+    assert not (tmp_path / "data").exists()
 
 
 def test_copy_columns_match_the_golden_file():

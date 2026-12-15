@@ -90,8 +90,9 @@ run0 cat "$SRC/sql/inventory.sql" |
   psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$NC_USER"
 ```
 
-- Compare `favorites` with the sizes of the printed books. A year whose
-  favorites match a book is a book year.
+- A favorite is a photo that you like. A year in which you marked all
+  the photos that you like is a book year. The engine trains on its
+  favorites.
 - `no_exif_date` counts photos without an EXIF capture date, for example
   photos saved from messengers. Memories dates them by the file time,
   which can be years off.
@@ -161,8 +162,8 @@ ncu podman exec -u www-data nextcloud-app php occ config:system:get trashbin_ret
 ```
 
 No output means that the default `auto` is in force: Nextcloud removes
-files when the trash needs space, or after 30 days. Set a longer time,
-for example `30, 365`, if you want to review the trash later.
+files when the trash needs space, at any age. Set two numbers, for
+example `30, 365`, if you want to review the trash later.
 
 ## Update
 
@@ -175,9 +176,12 @@ run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,
 ```
 
 Run `git -C "$SRC" fetch --tags && git -C "$SRC" checkout <tag>` and set `IMAGE` to the new digest.
-A new engine digest alone works with the installed tag when the release
-notes of the engine say that the column list stays the same. Then only set
-the new digest with the block below.
+A new engine digest alone works with the installed tag when its release
+notes keep the contract number and the column list. Then only set the
+new digest with the block below. The run script stops before the export
+when the contract numbers differ. In that case, use an image with the
+contract number in `test/golden/contract.txt` of the installed release.
+Or check out the release of rueckschau that fits the image.
 Copy the scripts again with the block "Host scripts". Run the blocks
 "App" and "Units". Then set the new digest and restart the path unit:
 
@@ -185,6 +189,12 @@ Copy the scripts again with the block "Host scripts". Run the blocks
 run0 sed -i "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" /etc/rueckschau.env
 run0 systemctl restart rueckschau-request.path
 ```
+
+When the state holds the folders `embed/` and `quality/`, run the engine
+target `import-npz` once before the next run. The section "Index" of
+the engine
+[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
+shows the command.
 
 ## States
 
@@ -210,21 +220,26 @@ skips while any `rueckschau-*` unit of the service user runs.
 
 ## Host scripts and variables
 
-`rueckschau-run.sh <year>|evaluate` exports the manifest and runs the
-engine. `rueckschau-apply.sh <year>` makes the tag hold exactly the
-suggestions with one `occ rueckschau:apply` call, and touches no other
-tag and no favorite. Then it makes the albums `Rückschau <year>` and
-`Reise <start> bis <end>` with one `occ rueckschau:albums` call that gets
-the same ids. The
-user must have the Photos app enabled. The app writes each run to
-`journal.tsv` in its app data.
-`rueckschau-bridge.sh` reads a request of the app and writes its status,
-the backtest reports, the trips tables, the photos tables, the
-summaries and the copies tables. All 3 run as the service user. The bridge reads and writes
-the app's files inside `nextcloud-app` as `www-data`. Without the
-bridge, the run script works and the apply script sets the tag. The
-albums step then stops, because it needs the photos table and the
-summary that the bridge copies.
+`rueckschau-run.sh <year>|evaluate` first checks the contract of the
+image. An image with another contract stops the run before the export.
+Then the script exports the manifest. It runs the engine target `index`,
+and then `collection year <year>` and `collection trips <year>`, or
+`evaluate`. The `params.yaml` of the state must name the collections
+`year` (filter `year`) and `trips` (filter `trips`), as in the template
+of the engine. `rueckschau-apply.sh <year>` makes the tag hold exactly
+the suggestions with one `occ rueckschau:apply` call, and touches no
+other tag and no favorite. Then one `occ rueckschau:albums` call gets
+the year picks and the trip picks. It makes the albums
+`Rückschau <year>` and `Reise <start> bis <end>`. Each run resets these
+albums to the picks. The user must have the Photos app enabled. The app
+writes each run to `journal.tsv` in its app data.
+`rueckschau-bridge.sh` reads a request of the app and writes its status.
+It also writes the backtest reports, the trips tables, the photos tables
+of both collections, the summaries and the copies tables. All 3 run as
+the service user. The bridge reads and writes the app's files inside
+`nextcloud-app` as `www-data`. Without the bridge, the run script works
+and the apply script sets the tag. The albums step then stops, because
+it needs the photos tables and the summary that the bridge copies.
 
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|

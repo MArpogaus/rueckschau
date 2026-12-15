@@ -30,10 +30,10 @@ flock -n 9 || die "another run holds the lock on $state"
 bridge="$(dirname "$0")/rueckschau-bridge.sh"
 export_sql="$(dirname "$0")/rueckschau-export.sql"
 [[ -f $export_sql ]] || die "$export_sql is missing"
-no_links() {
-	local link
-	link=$(find "$state" -type l -print -quit)
-	[[ -z $link ]] || die "a symlink is in the state: $link"
+only_files() {
+	local other
+	other=$(find "$state" ! -type f ! -type d -print -quit)
+	[[ -z $other ]] || die "a symlink or special file is in the state: $other"
 }
 status() {
 	"$bridge" status "$target" "$@" || echo "rueckschau: cannot report the status" >&2
@@ -46,12 +46,34 @@ stop_all() {
 		"$podman" stop -t 30 "$cname" >/dev/null 2>&1 || sleep 1
 	done
 	kill "$job" 2>/dev/null || true
-	wait || true
+	[[ -z $job ]] || wait "$job" || true
 	exit 143
 }
 trap stop_all TERM INT
 status running
-no_links
+only_files
+
+run_opts=()
+[[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
+start() {
+	cname=rueckschau-$target-$1-$$
+	shift
+	"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
+		--security-opt=no-new-privileges --read-only --pids-limit=512 "$@" &
+	job=$!
+	wait "$job"
+	cname=
+	job=
+}
+contract=1
+exec {answer}> >(head -c 16 >"$state/contract.txt")
+reader=$!
+start contract "$image" contract </dev/null >&"$answer" || true
+exec {answer}>&-
+wait "$reader"
+got=$(<"$state/contract.txt")
+[[ $got =~ ^[0-9]+$ ]] || got=none
+[[ $got == "$contract" ]] || die "the image has the engine contract $got; this script needs $contract: use an image with contract $contract, or the rueckschau release that fits the image"
 
 instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
 	config:system:get instanceid </dev/null)
@@ -65,37 +87,34 @@ mkdir -p "$state/export"
 	psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
 	-v uid="$user" <"$export_sql" >"$state/export/manifest.tsv.tmp" &
 job=$!
-wait $job
+wait "$job"
 job=
 mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
 echo "rueckschau: $(wc -l <"$state/export/manifest.tsv") photos exported"
 
-run_opts=()
-[[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
-echo "rueckschau: engine $target"
+engine() {
+	echo "rueckschau: engine $*"
+	start "$1" --tmpfs /tmp:size=256m -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
+		-v "$previews:/previews:ro" \
+		-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
+		"$image" "$@"
+	only_files
+}
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
-cname=rueckschau-$target-$$
-"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
-	--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
-	--pids-limit=512 -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
-	-v "$previews:/previews:ro" \
-	-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
-	"$image" "$target" &
-job=$!
-wait $job
-cname=
-job=
-no_links
-
+engine index
 if [[ $target == evaluate ]]; then
+	engine evaluate
 	verdicts=()
 	shopt -s nullglob
 	for report in "$state"/evaluate/*.txt; do
 		variant=$(basename "$report" .txt)
-		"$bridge" report "$variant" "$report" ||
-			echo "rueckschau: cannot report $variant" >&2
+		[[ $variant =~ ^[a-z0-9_-]+$ ]] || die "$report has no variant name"
 		verdict=fail
-		[[ $(tail -n 1 "$report") == *": pass" ]] && verdict=pass
+		if "$bridge" report "$variant" "$report"; then
+			[[ $(tail -n 1 "$report") == *": pass" ]] && verdict=pass
+		else
+			echo "rueckschau: cannot report $variant" >&2
+		fi
 		verdicts+=("$variant $verdict")
 	done
 	shopt -u nullglob
@@ -104,14 +123,17 @@ if [[ $target == evaluate ]]; then
 	status "done" "${detail%, }"
 	echo "rueckschau: done evaluate; results in $state/evaluate/"
 else
-	count=$(wc -l <"$state/select/$target.txt")
-	"$bridge" trips "$target" "$state/select/$target.trips.txt" ||
+	engine collection year "$target"
+	engine collection trips "$target"
+	year_files=$state/select/$target-year
+	trip_files=$state/select/$target-trips
+	"$bridge" trips "$target" "$trip_files.trips.txt" ||
 		echo "rueckschau: cannot report the trips" >&2
-	"$bridge" photos "$target" "$state/select/$target.photos.tsv" "$state/select/$target.json" ||
+	"$bridge" photos "$target" "$year_files.photos.tsv" "$year_files.json" "$trip_files.photos.tsv" ||
 		echo "rueckschau: cannot report the photos" >&2
-	"$bridge" copies "$target" "$state/select/$target.copies.tsv" ||
+	"$bridge" copies "$target" "$year_files.copies.tsv" ||
 		echo "rueckschau: cannot report the copies" >&2
 	trap - EXIT
-	status ranked "$count suggestions"
-	echo "rueckschau: done $target; $count suggestions"
+	status ranked
+	echo "rueckschau: done $target"
 fi

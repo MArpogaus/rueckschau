@@ -1,6 +1,6 @@
 [project]
 dependencies = []
-description = "Nextcloud app and host adapter for the photosieve photo book engine"
+description = "Nextcloud app and host adapter for the photosieve engine"
 license = { text = "MIT" }
 name = "rueckschau"
 readme = "README.md"

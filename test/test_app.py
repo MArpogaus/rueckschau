@@ -587,7 +587,7 @@ def test_albums_refuse_files_that_do_not_match(idle, tmp_path, case):
      ("1996", "1\n", "no valid photos, trip photos and summary")],
 )  # fmt: skip
 def test_albums_command_rejects_bad_input(idle, year, stdin, message):
-    """A bad year, bad ids or a year without photos and summary files exits 2."""
+    """A bad year, bad ids or a year without its 3 files exits 2."""
     cmd = [PODMAN, "exec", "-i", "-u", "www-data", APP, "php", "/var/www/html/occ",
            "rueckschau:albums", USER, year]  # fmt: skip
     proc = subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)

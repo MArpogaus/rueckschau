@@ -540,7 +540,7 @@ def test_trip_albums_follow_the_trips_collection(idle, tmp_path):
     rows = [(a, -1, "kept"), (b, -1, "exploit")]
     _seed_albums(tmp_path, rows, [(c, 0, "exploit"), (a, 0, "kept"), (b, 0, "empty")])
     try:
-        proc = _run_albums("1999", [a, b])
+        proc = _run_albums("1999", [a, b, c])
         assert proc.stdout.strip() == "2 albums, 4 added, 0 removed, 0 skipped"
         found = {n: f for n, (_, f) in _albums().items()}
         assert found == {"Rückschau 1999": [a, b], TRIP: sorted([a, c])}
@@ -550,8 +550,10 @@ def test_trip_albums_follow_the_trips_collection(idle, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "case", ["other ids", "unknown trip", "stale summary", "pick outside the trips"]
-)
+    "case",
+    ["other ids", "unknown trip", "stale summary", "pick outside the trips",
+     "trip pick not given"],
+)  # fmt: skip
 def test_albums_refuse_files_that_do_not_match(idle, tmp_path, case):
     """Picks that differ from the ids or point to a missing trip change nothing."""
     a, b = _owned_ids()[:2]
@@ -567,6 +569,8 @@ def test_albums_refuse_files_that_do_not_match(idle, tmp_path, case):
         )
     if case == "pick outside the trips":
         ids, trip_rows = [a, b], [(a, -1, "kept")]
+    if case == "trip pick not given":
+        rows, ids, trip_rows = [(a, -1, "kept")], [a], [(b, 0, "exploit")]
     _seed_albums(tmp_path, rows, trip_rows, summary)
     before = _journal_albums(idle)
     proc = _run_albums("1999", ids)
@@ -579,7 +583,7 @@ def test_albums_refuse_files_that_do_not_match(idle, tmp_path, case):
 @pytest.mark.parametrize(
     ("year", "stdin", "message"),
     [("99", "1\n", "4 digits"), ("1999", "", "no file ids"),
-     ("1999", "x\n", "digits only"),
+     ("1999", "x\n", "digits only"), ("1999", "1\n" * 1001, "more than 1000"),
      ("1996", "1\n", "no valid photos, trip photos and summary")],
 )  # fmt: skip
 def test_albums_command_rejects_bad_input(idle, year, stdin, message):

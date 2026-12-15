@@ -31,20 +31,24 @@ while IFS=$'\t' read -r fileid _; do
 	known[$fileid]=1
 done <"$state/export/manifest.tsv"
 
-mapfile -t wanted <"$state/select/$year-year.txt"
-((${#wanted[@]} <= max_ids)) || die "${#wanted[@]} suggestions, more than $max_ids"
-for id in "${wanted[@]}"; do
-	[[ $id =~ ^[0-9]+$ ]] || die "bad fileid in select/$year-year.txt"
-	[[ -n ${known[$id]+x} ]] || die "fileid $id is not in the manifest"
+picks=$state/select/$year
+for name in year trips; do
+	mapfile -t ids <"$picks-$name.txt"
+	((${#ids[@]} <= max_ids)) || die "${#ids[@]} picks in select/$year-$name.txt, more than $max_ids"
+	for id in "${ids[@]}"; do
+		[[ $id =~ ^[0-9]+$ ]] || die "bad fileid in select/$year-$name.txt"
+		[[ -n ${known[$id]+x} ]] || die "fileid $id is not in the manifest"
+	done
 done
+mapfile -t wanted <"$picks-year.txt"
 
-out=$("$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:apply "$user" "$tag" <"$state/select/$year-year.txt") ||
+out=$("$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:apply "$user" "$tag" <"$picks-year.txt") ||
 	die "occ rueckschau:apply failed: ${out:-no output}"
 re='^([0-9]+) added, ([0-9]+) removed, ([0-9]+) not changed$'
 [[ $out =~ $re ]] || die "unexpected output of rueckschau:apply: $out"
 added=${BASH_REMATCH[1]} removed=${BASH_REMATCH[2]} failed=${BASH_REMATCH[3]}
 echo "rueckschau: tag $tag set: $added added, $removed removed"
-albums=$("$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:albums "$user" "$year" <"$state/select/$year-year.txt") ||
+albums=$(sort -u "$picks-year.txt" "$picks-trips.txt" | "$podman" exec -i -u www-data "$app" php /var/www/html/occ rueckschau:albums "$user" "$year") ||
 	die "occ rueckschau:albums failed, the tag is set: ${albums:-no output}"
 re='^([0-9]+) albums, ([0-9]+) added, ([0-9]+) removed, ([0-9]+) skipped$'
 [[ $albums =~ $re ]] || die "unexpected output of rueckschau:albums: $albums"

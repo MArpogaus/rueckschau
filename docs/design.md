@@ -171,10 +171,11 @@ host tests on the dev stack (`test/test_host.py`) check them.
 ### 2.3 Write-back (`rueckschau-apply.sh <year>`)
 
 1. Year matches `^[0-9]{4}$`.
-2. `select/<year>-year.txt`: every line matches `^[0-9]+$`, at most 500
-   lines, every id in `export/manifest.tsv`; else stop.
+2. `select/<year>-year.txt` and `select/<year>-trips.txt`: every line
+   matches `^[0-9]+$`, at most 500 lines in each file, every id in
+   `export/manifest.tsv`; else stop.
 3. One call: `occ rueckschau:apply <user> rueckschau-<year>` with the
-   ids on stdin. The tag name must match `^rueckschau-[0-9]{4}$`; the
+   ids of `select/<year>-year.txt` on stdin. The tag name must match `^rueckschau-[0-9]{4}$`; the
    command takes at most 500 digit-only lines, else it exits 2.
 4. `ApplyService` makes the restricted tag (visible, not assignable by
    users) hold exactly these ids. It creates the tag when it is missing.
@@ -185,7 +186,7 @@ host tests on the dev stack (`test/test_host.py`) check them.
    (time, tag, added ids, removed ids), also when a run stops part way.
    Use it to undo a run by hand.
 6. Then the script calls `occ rueckschau:albums <user> <year>` once, with
-   the same `select/<year>-year.txt` on stdin (see "Albums"). A failure of
+   the ids of both files on stdin, each id once (see "Albums"). A failure of
    this step leaves the tag as it is, but the status is `failed`. The
    status is `done` only when both steps succeed.
 
@@ -210,8 +211,10 @@ run has its own trip list. The administration page shows
 `suggested` counts the picks of each trip album.
 
 The command reads the file ids on stdin with the rules of
-`rueckschau:apply`. It stops with exit 2 and changes nothing unless two
-things hold. The picks of `photos-<year>.tsv` must be exactly these ids.
+`rueckschau:apply`, but takes at most 1000 lines. It stops with exit 2
+and changes nothing unless two things hold. The picks of
+`photos-<year>.tsv` and `tripphotos-<year>.tsv` together must be exactly
+these ids.
 The trip number of each pick of `tripphotos-<year>.tsv` must exist in
 the summary. So tables and a summary that do not belong together, or a
 half copied set, make the albums step fail, and the status is `failed`. The

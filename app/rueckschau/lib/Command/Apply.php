@@ -46,15 +46,15 @@ class Apply extends Command {
 	}
 
 	/**
-	 * @return int[] the file ids of stdin: digits only, one per line, 1 to MAX_IDS
+	 * @return int[] the file ids of stdin: digits only, one per line, 1 to $max
 	 */
-	public static function ids(string $raw): array {
+	public static function ids(string $raw, int $max = self::MAX_IDS): array {
 		if ($raw === '') {
 			throw new RuntimeException('no file ids on stdin');
 		}
 		$lines = explode("\n", preg_replace('/\n\z/', '', $raw));
-		if (count($lines) > self::MAX_IDS) {
-			throw new RuntimeException('more than ' . self::MAX_IDS . ' file ids');
+		if (count($lines) > $max) {
+			throw new RuntimeException("more than $max file ids");
 		}
 		foreach ($lines as $line) {
 			if (!preg_match('/^[0-9]+$/D', $line)) {

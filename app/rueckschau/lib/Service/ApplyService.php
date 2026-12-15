@@ -99,8 +99,8 @@ class ApplyService {
 	 * Make the albums of the user hold the picks of the year: one album with
 	 * the picks of the year collection and one per trip with the picks of the
 	 * trips collection. Only albums with a stored id change. Refuses unless
-	 * the picks of the photos file are exactly $ids and each trip index of the
-	 * trip photos file exists in the summary.
+	 * the picks of the photos and trip photos files together are exactly $ids
+	 * and each trip index of the trip photos file exists in the summary.
 	 *
 	 * @param int[] $ids
 	 * @return array{albums: int, added: int, removed: int, skipped: int}
@@ -116,15 +116,16 @@ class ApplyService {
 		if ($rows === null || $tripRows === null || $trips === null) {
 			throw new RuntimeException("no valid photos, trip photos and summary files for $year");
 		}
-		$picks = array_column(array_filter($rows, static fn (array $row): bool => $row['slot'] !== 'empty'), 'fileid');
-		$picks = array_unique($picks);
+		$picked = static fn (array $rows): array => array_column(array_filter($rows, static fn (array $row): bool => $row['slot'] !== 'empty'), 'fileid');
+		$picks = array_unique($picked($rows));
+		$all = array_unique([...$picks, ...$picked($tripRows)]);
 		$given = array_unique($ids);
-		sort($picks);
+		sort($all);
 		sort($given);
-		if ($picks !== $given) {
-			throw new RuntimeException('the picks of the photos file are not the given file ids');
+		if ($all !== $given) {
+			throw new RuntimeException('the picks of the photos and trip photos files are not the given file ids');
 		}
-		$wanted = ["Rückschau $year" => $picks];
+		$wanted = ["Rückschau $year" => array_values($picks)];
 		$bad = [];
 		foreach ($tripRows as $row) {
 			if ($row['slot'] === 'empty') {

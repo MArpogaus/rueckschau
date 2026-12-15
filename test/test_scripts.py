@@ -409,8 +409,9 @@ def apply(tmp_path):
     _executable(bin_dir / "podman", APPLY_PODMAN)
     (state / "export" / "manifest.tsv").write_text("1\tx\n2\tx\n3\tx\n")
 
-    def _run(selected, user="admin", albums_fail=""):
+    def _run(selected, user="admin", albums_fail="", trips="1\n3\n"):
         (state / "select" / "2024-year.txt").write_text(selected)
+        (state / "select" / "2024-trips.txt").write_text(trips)
         env = {**os.environ, "RUECKSCHAU_STATE": str(state), "CALLS": str(calls),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"),
                "ALBUMS_FAIL": albums_fail}  # fmt: skip
@@ -425,14 +426,14 @@ def apply(tmp_path):
 
 
 def test_apply_makes_one_occ_call_and_counts_not_changed(apply):
-    """The whole set goes to one occ call; a skipped id is counted, not fatal."""
+    """The tag gets the year picks; the albums get the year and trip picks."""
     proc, bridge, calls = apply("2\n3\n")
     assert proc.returncode == 0, proc.stderr
     occ = "nextcloud-app php /var/www/html/occ"
     assert calls == [
         f"exec -i -u www-data {occ} rueckschau:apply admin rueckschau-2024",
         f"exec -i -u www-data {occ} rueckschau:albums admin 2024",
-        "2 3",
+        "1 2 3",
     ]
     summary = (
         "tag 1 added, 1 removed, 1 not changed, 2 suggestions, "
@@ -453,14 +454,17 @@ def test_apply_without_skips_omits_not_changed(apply):
 
 
 @pytest.mark.parametrize(
-    ("selected", "user", "message"),
-    [("1\n9\n", "admin", "not in the manifest"),
-     ("1\n\n3\n", "admin", "bad fileid"),
-     ("1\n", "", "RUECKSCHAU_USER")],
+    ("selected", "user", "trips", "message"),
+    [("1\n9\n", "admin", "1\n", "not in the manifest"),
+     ("1\n\n3\n", "admin", "1\n", "bad fileid"),
+     ("1\n", "admin", "3\n9\n", "not in the manifest"),
+     ("1\n", "admin", "3\nx\n", "bad fileid in select/2024-trips.txt"),
+     ("1\n", "admin", "1\n" * 501, "501 picks in select/2024-trips.txt"),
+     ("1\n", "", "1\n", "RUECKSCHAU_USER")],
 )  # fmt: skip
-def test_apply_stops_before_occ(apply, selected, user, message):
+def test_apply_stops_before_occ(apply, selected, user, trips, message):
     """A bad id, an unknown id or a missing user exits 2 before the occ call."""
-    proc, bridge, calls = apply(selected, user)
+    proc, bridge, calls = apply(selected, user, trips=trips)
     assert proc.returncode == 2
     assert message in proc.stderr
     assert calls == []

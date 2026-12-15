@@ -190,8 +190,8 @@ run0 sed -i "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" /etc/rueckschau.en
 run0 systemctl restart rueckschau-request.path
 ```
 
-An engine with the index needs the target `import-npz` once. The
-section "Index" of the engine
+When the state holds the folders `embed/` and `quality/`, run the engine
+target `import-npz` once. The section "Index" of the engine
 [operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
 shows the command.
 

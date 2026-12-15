@@ -27,6 +27,7 @@ use RuntimeException;
 
 class ApplyService {
 	public const JOURNAL = 'journal.tsv';
+	private const MAX_TRIPS = 366;
 	public const WHY = [
 		'trash_off' => 'the trash is not enabled for the user',
 		'favorites_unreadable' => 'the favorites cannot be read',
@@ -119,7 +120,10 @@ class ApplyService {
 		if ($rows === null || $tripRows === null || $trips === null) {
 			throw new RuntimeException("no valid photos, trip photos and summary files for $year");
 		}
-		$picks = self::picks($rows);
+		if (count($trips) > self::MAX_TRIPS) {
+			throw new RuntimeException('the summary has more trips than a year has days');
+		}
+		$picks = array_values(array_unique(self::picks($rows)));
 		if (!self::same($picks, $yearIds)) {
 			throw new RuntimeException('the picks of the photos file are not the year ids');
 		}
@@ -127,10 +131,7 @@ class ApplyService {
 		if (count($tripPicks) !== count(array_unique($tripPicks)) || !self::same($tripPicks, $tripIds)) {
 			throw new RuntimeException('the picks of the trip photos file are not the trip ids, each once');
 		}
-		if (count($trips) > 366) {
-			throw new RuntimeException('the summary has more trips than a year has days');
-		}
-		$wanted = ["Rückschau $year" => array_values(array_unique($picks))];
+		$wanted = ["Rückschau $year" => $picks];
 		$bad = [];
 		foreach ($tripRows as $row) {
 			if ($row['slot'] === 'empty') {

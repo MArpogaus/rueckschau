@@ -68,7 +68,7 @@ start() {
 contract=1
 start contract "$image" contract </dev/null >"$state/contract.txt" || true
 got=$(head -c 16 "$state/contract.txt" | tr -cd 0-9)
-[[ $got == "$contract" ]] || die "the image has the engine contract ${got:-none}; this script needs $contract: use an image with contract $contract"
+[[ $got == "$contract" ]] || die "the image has the engine contract ${got:-none}; this script needs $contract: use an image with contract $contract, or the rueckschau release that fits the image"
 
 instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
 	config:system:get instanceid </dev/null)

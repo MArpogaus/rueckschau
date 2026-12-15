@@ -138,7 +138,8 @@ def test_other_contract_stops_before_the_export(run, contract, shown):
     assert proc.returncode == 2
     assert (
         f"the image has the engine contract {shown}; this script needs 1: "
-        "use an image with contract 1" in proc.stderr
+        "use an image with contract 1, or the rueckschau release that fits the image"
+        in proc.stderr
     )
     assert not any(c.startswith("exec -i") for c in run.podman_calls())
     assert calls == ["status 2024 running", "status 2024 failed"]

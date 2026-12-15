@@ -191,8 +191,8 @@ run0 systemctl restart rueckschau-request.path
 ```
 
 When the state holds the folders `embed/` and `quality/`, run the engine
-target `import-npz` once before the next run. The section "Index" of the
-engine
+target `import-npz` once before the next run. The section "Index" of
+the engine
 [operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
 shows the command.
 

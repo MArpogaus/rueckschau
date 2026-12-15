@@ -100,10 +100,10 @@ class ApplyService {
 	 * Make the albums of the user hold the picks of the year: one album with
 	 * the picks of the year collection and one per trip with the picks of the
 	 * trips collection. Only albums with a stored id change. Refuses unless
-	 * the picks of the photos file are exactly $yearIds, the picks of the
-	 * trip photos file are exactly $tripIds with each id once, the summary
-	 * has at most one trip per day of a year and each trip index of the
-	 * trip photos file exists in the summary.
+	 * the picks of photos-<year>.tsv are exactly $yearIds, the picks of
+	 * tripphotos-<year>.tsv are exactly $tripIds with each id once,
+	 * summary-<year>.json has at most one trip per day of a year and each
+	 * trip index of tripphotos-<year>.tsv exists in summary-<year>.json.
 	 *
 	 * @param int[] $yearIds
 	 * @param int[] $tripIds

@@ -176,9 +176,9 @@ run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,
 ```
 
 Run `git -C "$SRC" fetch --tags && git -C "$SRC" checkout <tag>` and set `IMAGE` to the new digest.
-A new engine digest alone works with the installed tag when the release
-notes of the engine say that the column list stays the same. Then only set
-the new digest with the block below.
+A new engine digest alone works with the installed tag when its release
+notes keep the contract number and the column list. Then only set the new digest with the block below. The run
+script stops before the export when the contract numbers differ.
 Copy the scripts again with the block "Host scripts". Run the blocks
 "App" and "Units". Then set the new digest and restart the path unit:
 

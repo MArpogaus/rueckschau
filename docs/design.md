@@ -62,8 +62,9 @@ Step 1: backtest (the user starts it once on the host)
 Step 2: yearly run, after the backtest passes
   run0 systemctl start --no-block rueckschau@2026.service   (root unit, C2)
    └─ systemd-run --machine=nextcloud@ --user (limits) rueckschau-run.sh <year>
+       0 check  : podman run --network=none … contract -> 1, else stop
        1 export : rueckschau-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
-       2 engine : podman run --network=none … contract, index, collection year and trips -> select/<year>-year.txt
+       2 engine : podman run --network=none … index, collection year and trips -> select/<year>-*
    └─ rueckschau-apply.sh <year>: occ rueckschau:apply (one call)   -> tag rueckschau-<year>
                                   occ rueckschau:albums (one call)  -> albums of the picks
   user: Photos -> albums Rückschau 2026 and Reise … -> copy the photos to keep to own albums
@@ -91,7 +92,7 @@ bump per NC major. The engine came first; the app builds on it as 0.1.0.
   HTML forms and no JavaScript build. It reads `status.json` and
   `report-<variant>.txt` from `<datadirectory>/appdata_<instanceid>/rueckschau`
   and writes `request`. A request holds the target only: a year or
-  `evaluate`; no K and no uid. The route needs an admin and the CSRF
+  `evaluate`; no size and no uid. The route needs an admin and the CSRF
   token (AppFramework defaults). "Withdraw the request" removes a
   waiting request.
 - The year page is a navigation entry for admins. It has 2 routes: `/`
@@ -276,13 +277,14 @@ environment file (image, uid, limits). Root unit
 `success`), and reports `failed` to the app on failure. The run
 script holds a `flock` on the state directory, so a manual step 1 run
 and a unit run cannot overlap. The script gives each container a name
-(`rueckschau-<target>-<step>-<pid>`) and starts it in the
+(`rueckschau-<target>-<engine target>-<pid>`) and starts it in the
 background. When the unit stops, the script gets TERM and runs
 `podman stop -t 30` on the container. While the stop fails, for example
 before the container exists, it tries again every second. It exits with 143
-only when the container is gone. The stop takes up to 30 s, because the
-engine does not handle TERM and podman kills it after 30 s. The next run
-continues from the last checkpoint, at most 10 minutes old. The lock stays
+only when the container is gone. The target `index` finishes its batch,
+commits and exits 0, and the next run goes on from there. The stop of
+`collection` or `evaluate` takes up to 30 s, because they do not handle
+TERM and podman kills them after 30 s. The lock stays
 held until the container is gone, also during start-up.
 
 Role changes in the deployment (step 2): the subvolume, the copy of the
@@ -356,7 +358,7 @@ refused ids.
   A failure alerts through ntfy. Review in Memories → Tags →
   `rueckschau-2026`, or in the albums of the Photos app; favorites stay in
   the tag. A re-run changes the tag only after new photos, a new size or
-  a new variant. Remove the tag after the books with `occ tag:delete <id>`.
+  a new variant. Remove the tag when you do not need it with `occ tag:delete <id>`.
 
 ## 4. Tests
 

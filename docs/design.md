@@ -373,8 +373,8 @@ refused ids.
 - Step 1: the agent hands over exact commands. They are `root-gate on
   --timer 1h`, one-time setup, start, stop
   (`run0 systemctl --machine=nextcloud@ --user stop rueckschau-run`),
-  status, log and result. The last log line says "done" and
-  the counts. Step 1 has no alert; the user checks the log.
+  status, log and result. The run script logs "done evaluate" and the
+  folder of the results. Step 1 has no alert; the user checks the log.
 - Step 2: set the variables and run the playbook once. Each year, add
   the new year to `years`. When its favorites are complete, add it to
   `book_years` and `assisted_years`, because some favorites came from

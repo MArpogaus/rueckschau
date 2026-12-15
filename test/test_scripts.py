@@ -36,6 +36,7 @@ block) echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 late) sleep 1; echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 fail) exit 1 ;;
 exit2) exit 2 ;;
+collection-*) [[ ${*: -2:1} != "${ENGINE#collection-}" ]] || exit 1 ;;
 year)
 	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024-year.txt" ;;
 link)
@@ -178,6 +179,15 @@ def test_failed_index_stops_before_the_pick(run):
     proc, calls, _ = run("2024", "exit2")
     assert proc.returncode == 2
     assert [args[-1] for args in _engine_calls(run)] == ["index"]
+    assert calls == ["status 2024 running", "status 2024 failed"]
+
+
+@pytest.mark.parametrize("name", ["year", "trips"])
+def test_failed_collection_stops_the_run(run, name):
+    """A collection that fails ends the run before any file goes to the app."""
+    proc, calls, _ = run("2024", f"collection-{name}")
+    assert proc.returncode != 0
+    assert _engine_calls(run)[-1][-2:] == [name, "2024"]
     assert calls == ["status 2024 running", "status 2024 failed"]
 
 

@@ -274,7 +274,7 @@ prints the number of its contract: the targets, the names of the files
 that the script uses and the largest `size`. The script keeps only the
 first 16 bytes of the answer, in `contract.txt` of the state. A contract
 number has far fewer digits. The script drops the trailing newlines of
-the answer. Any other character than a digit gives no number. The script
+the answer. Any character other than a digit gives no number. The script
 holds the number that it needs, a copy of `test/golden/contract.txt`. If
 the numbers differ, the script exits 2 before the export. Thus an older
 or a newer image cannot write files that the script does not expect.

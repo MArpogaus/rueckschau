@@ -185,50 +185,52 @@ host tests on the dev stack (`test/test_host.py`) check them.
 4. `ApplyService` makes the restricted tag (visible, not assignable by
    users) hold exactly these ids. It creates the tag when it is missing.
    A new id that is not a file of the user at this time counts as "not
-   changed". Empty input exits 2. The tag id stays; re-runs touch only changed files. No
-   other tag and no favorite change.
+   changed". Empty input exits 2. The tag id stays; re-runs touch only
+   changed files. No other tag and no favorite change.
 5. The service adds one line per run to `journal.tsv` in the app data
    (time, tag, added ids, removed ids), also when a run stops part way.
    Use it to undo a run by hand.
 6. Then the script calls `occ rueckschau:albums <user> <year>` once, with
-   the year ids, an empty line and the trip ids on stdin (see "Albums"). A failure of
-   this step leaves the tag as it is, but the status is `failed`. The
-   status is `done` only when both steps succeed.
+   the year ids, an empty line and the trip ids on stdin (see "Albums").
+   A failure of this step leaves the tag as it is, but the status is
+   `failed`. The status is `done` only when both steps succeed.
 
 #### Albums
 
-The albums are a start for albums of the year and of its trips. Each
-run resets them to the picks: the app removes the photos that the user
-added and adds again the picks that the user removed. So the user copies
-the photos to keep into an album of their own. After the tag, the app
-makes albums in the Photos app: `Rückschau <year>` holds the picks of
-the collection `year`, the rows of `photos-<year>.tsv` with a slot other
-than `empty`. One album `Reise <start> bis <end>` (with ` (<place>)` when
-the trip has a place) holds the picks of each trip in the collection
-`trips`, the rows of `tripphotos-<year>.tsv`. These picks need not be
-picks of the year. The `trips` list of `summary-<year>.json` gives start,
-end and place of the trip numbers. Both collections rank the same year,
-so they have the same trip list. The app
-skips a trip whose start or end is not a date `YYYY-MM-DD` and counts it
-as "skipped". It replaces control characters and `/` in the place by a
-space, collapses spaces and cuts the place to 64 characters. A trip
-over New Year becomes two albums, one for each year, because each year
-run has its own trip list. The administration page shows
-`trips-<year>.txt`, a copy of `select/<year>-trips.trips.txt`. Its column
-`suggested` counts the picks of each trip album.
+The albums are a start for albums of the year and of its trips. Each run
+resets them to the picks: the app removes the photos that the user added
+and adds again the picks that the user removed. So the user copies the
+photos to keep into an album of their own. After the tag, the app makes
+albums in the Photos app: `Rückschau <year>` holds the picks of the
+collection `year`, the rows of `photos-<year>.tsv` with a slot other
+than `empty`. One album `Reise <start> bis <end>` (with ` (<place>)`
+when the trip has a place) holds the picks of each trip in the
+collection `trips`, the rows of `tripphotos-<year>.tsv`. These picks
+need not be picks of the year. The `trips` list of `summary-<year>.json`
+gives start, end and place of the trip numbers. Both collections rank
+the same year, so they have the same trip list. The app skips a trip
+whose start or end is not a date `YYYY-MM-DD` and counts it as
+"skipped". It replaces control characters and `/` in the place by a
+space, collapses spaces and cuts the place to 64 characters. A trip over
+New Year becomes two albums, one for each year, because each year run
+has its own trip list. The administration page shows `trips-<year>.txt`,
+a copy of `select/<year>-trips.trips.txt`. Its column `suggested` counts
+the picks of each trip album.
 
 The command reads two blocks of file ids on stdin with the rules of
-`rueckschau:apply`. The first block holds the year ids (at most 500).
-An empty line follows, then the trip ids. It stops with exit 2 and changes nothing unless
-these things hold. The picks of `photos-<year>.tsv` must be exactly the
-year ids. The picks of `tripphotos-<year>.tsv` must be exactly the trip
-ids, each id once. The summary must have at most 366 trips, because a
-trip lasts at least one day. So a changed engine cannot put other photos
-into the albums or make an album for each line of a large file.
-The trip number of each pick of `tripphotos-<year>.tsv` must exist in
-the summary. So tables and a summary that do not belong together, or a
-half copied set, make the albums step fail, and the status is `failed`. The
-app counts a pick that the user does not own as "skipped".
+`rueckschau:apply`. The first block holds the year ids (at most 500). An
+empty line follows, then the trip ids. The trip block has no line cap,
+because the collection `trips` picks its size per trip. The command
+stops with exit 2 and changes nothing unless these things hold. The
+picks of `photos-<year>.tsv` must be exactly the year ids. The picks of
+`tripphotos-<year>.tsv` must be exactly the trip ids, each id once. The
+summary must have at most 366 trips, because a trip lasts at least one
+day. So a changed engine cannot put other photos into the albums or make
+an album for each line of a large file. The trip number of each pick of
+`tripphotos-<year>.tsv` must exist in the summary. So tables and a
+summary that do not belong together, or a half copied set, make the
+albums step fail, and the status is `failed`. The app counts a pick that
+the user does not own as "skipped".
 
 The app uses the album classes of the Photos app in the same process.
 It stops with a message when the user has not enabled the Photos app.

@@ -117,20 +117,20 @@ ncu podman exec -u www-data nextcloud-app php occ app:enable rueckschau
 
 ## Units
 
-Write the 3 units with the instance id and reload systemd. Create
+Write the 4 units with the instance id and reload systemd. Create
 `/etc/rueckschau.env` from the template once; a second run
 keeps it. The template sets the image, the user id and the limits.
 
 ```sh
 ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid) && test -n "$ID" &&
-for f in rueckschau@.service rueckschau-request.service rueckschau-request.path; do
+for f in rueckschau@.service rueckschau-request.service rueckschau-request.path rueckschau-feed.timer; do
   sed "s/INSTANCEID/$ID/" "$SRC/host/$f" | run0 tee "/etc/systemd/system/$f" >/dev/null
 done
 run0 systemctl daemon-reload
 run0 test -e /etc/rueckschau.env || {
   run0 cp "$SRC/host/rueckschau.env.example" /etc/rueckschau.env
   run0 sed -i -e "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" -e "s|^RUECKSCHAU_USER=.*|RUECKSCHAU_USER=$NC_USER|" /etc/rueckschau.env; }
-run0 systemctl --no-pager cat rueckschau@.service rueckschau-request.service rueckschau-request.path
+run0 systemctl --no-pager cat rueckschau@.service rueckschau-request.service rueckschau-request.path rueckschau-feed.timer
 ```
 
 Read the units. Enable the path unit only after a backtest passed, as
@@ -220,7 +220,7 @@ skips while any `rueckschau-*` unit of the service user runs.
 
 ## Host scripts and variables
 
-`rueckschau-run.sh <year>|evaluate` first checks the contract of the
+`rueckschau-run.sh <year>|evaluate|feed` first checks the contract of the
 image. An image with another contract stops the run before the export.
 Then the script exports the manifest. It runs the engine target `index`,
 and then `collection year <year>` and `collection trips <year>`, or
@@ -244,7 +244,7 @@ it needs the photos tables and the summary that the bridge copies.
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|
 | `RUECKSCHAU_IMAGE` | required | run | Engine image, pinned by digest |
-| `RUECKSCHAU_USER` | required | run, apply | Nextcloud user id |
+| `RUECKSCHAU_USER` | required for a year and `evaluate` | run, apply | Nextcloud user id |
 | `RUECKSCHAU_STATE` | `~/data/photosieve` | run, apply | State directory, a 0700 subvolume |
 | `RUECKSCHAU_DATA` | `~/data/data` | run | Nextcloud data directory on the host |
 | `RUECKSCHAU_THREADS` | 3 | run | CPU threads of the engine |
@@ -253,6 +253,7 @@ it needs the photos tables and the summary that the bridge copies.
 | `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
 | `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
 | `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
+| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a feed run; the index of each user stops at the rest |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_USER`, `RUECKSCHAU_MEMORY` and
@@ -267,3 +268,29 @@ the memory limit, see the peak memory in section 6 of the engine's
 The backtest and the yearly run are in the
 [operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
 of the engine.
+
+## Feed
+
+The feed run makes the results of each user who turns the feed on
+(`docs/design.md` 2.6). It needs an image with contract 2 and the
+`params.yaml` of the state. `RUECKSCHAU_USER` does not apply to it.
+Enable the nightly timer:
+
+```sh
+run0 systemctl enable --now rueckschau-feed.timer
+```
+
+Until the settings page of the user exists, turn the feed on for a user
+with occ. The scopes file of the user is then empty, so the engine
+takes its template scopes. `occ rueckschau:user` prints the file.
+
+```sh
+ncu podman exec -u www-data nextcloud-app php occ user:setting <user> rueckschau feed 1
+ncu podman exec -u www-data nextcloud-app php occ rueckschau:users
+ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
+```
+
+The first run indexes all years of all users, one hour each night.
+The feed of a year appears once each photo of the year has its index
+row. The status of the admin page shows the users of the last run and
+names the failed ones.

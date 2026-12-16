@@ -62,7 +62,7 @@ Step 1: backtest (the user starts it once on the host)
 Step 2: yearly run, after the backtest passes
   run0 systemctl start --no-block rueckschau@2026.service   (root unit, C2)
    └─ systemd-run --machine=nextcloud@ --user (limits) rueckschau-run.sh <year>
-       0 check  : podman run --network=none … contract -> 1, else stop
+       0 check  : podman run --network=none … contract -> 2, else stop
        1 export : rueckschau-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
        2 engine : podman run --network=none … index, collection year and trips -> select/<year>-*
    └─ rueckschau-apply.sh <year>: occ rueckschau:apply (one call)   -> tag rueckschau-<year>
@@ -71,6 +71,7 @@ Step 2: yearly run, after the backtest passes
 ```
 
 Step 1 runs the same chain with `index` and `evaluate`, and no apply.
+The feed (2.6) runs the chain for each user who turns it on.
 
 ```
 App (0.1.0): Administration settings -> Rückschau -> Suggest photos
@@ -166,8 +167,9 @@ mistakes, not against hostile SQL; the installed file is the anchor.
 Output: TSV with the columns of `test/golden/columns.txt`, `ORDER BY
 fileid`. `preview` is the F1 path relative to the preview root (extension from the
 mimetype), empty when missing. Filters: `home::<uid>`, `files/%`,
-`isvideo = 0`, `orphan = 0`. The script writes to a `.tmp` file and
-moves it; `set -euo pipefail`.
+`isvideo = 0`, `orphan = 0`. With `-v shares=1`, the export also takes
+the files below a share with the user (2.6). The year run leaves it out.
+The script writes to a `.tmp` file and moves it; `set -euo pipefail`.
 
 The contract with the engine is `test/golden/columns.txt`, a copy of
 the engine's file. It names the manifest columns in order. The alias test
@@ -367,6 +369,74 @@ trash retention of the host (`trashbin_retention_obligation`) also
 removes trashed files after its time. Each call adds one line to
 `journal.tsv`: time, `trash:<year>:<group>`, the trashed ids and the
 refused ids.
+
+### 2.6 Feed for each user
+
+The feed shows the results of the engine target `feed` (photosieve
+`docs/design.md` 3.4) to each user who turns Rückschau on. The year run,
+its tag and its albums stay until the feed replaces them.
+
+Settings: the section "Rückschau" of the personal settings holds a
+switch, the book years and a form with one row per scope. A row has a
+name, a grouping (year, trip, month or place), a least number of photos,
+a size and a spread. "Add scope" adds an empty row, and an empty name
+removes a row. The app checks each value with the rules of the engine
+and shows each error next to its row. It stores the switch (`feed`,
+`1` for on) and the JSON lists `scopes`, `book_years` and
+`assisted_years` as user values of the app. A user without own scopes
+gets the scopes of the engine template, and the form shows the scopes
+of the last run.
+
+Run: the timer `rueckschau-feed.timer` starts `rueckschau@feed.service`
+each night at 03:30. `rueckschau-run.sh feed` checks the contract 2.
+`occ rueckschau:users` lists the enabled users with the switch on. For
+each user, the script copies `params.yaml` of the state into
+`users/<uid>/`. `occ rueckschau:user <uid>` prints the user values as
+JSON, and the script writes them to `users/<uid>/scopes.yaml`. The
+export (2.2) with shares writes `users/<uid>/export/manifest.tsv`. The
+engine runs with `/state` on `users/<uid>`:
+
+1. `index --all-years` with a deadline: the rest of one hour since the
+   start (`RUECKSCHAU_FEED_BUDGET`, seconds). A first index can take
+   several nights. Until then the feed leaves out the years with
+   photos without an index row.
+2. `evaluate`, only for a user with book years, and only when the
+   scopes file changed or the last backtest is older than 7 days. A
+   failed backtest removes the verdict, so the feed takes the quality
+   score.
+3. `feed`.
+
+All runs share one index in `index/` (`PHOTOSIEVE_INDEX_DIR`), so a
+shared file gets its features once. The year run and `evaluate` use it
+too. The script moves an `index.sqlite` of an older release into
+`index/`. The bridge verb `feed <uid>` copies `feed/results.json` and
+`feed/photos.tsv` into `users/<uid>/` of the app data. A failed user
+does not stop the others, and the status names it. A user id outside
+`[A-Za-z0-9_.@-]+`, and the ids `.` and `..`, get no run.
+
+Export: the files of a user are the files in the home storage of the
+user and the files below a share with the user. A share with a group
+counts for each member. The favorites and the faces are those of the
+user.
+
+Pages: "Rückschau" is a navigation entry for all users. The feed lists
+the results of the user as cards, newest first, without hidden results.
+A card shows the cover, the title, the dates and the counts of the
+views. A result page shows one view as a grid of previews. The user can
+mark photos and then add them to the favorites, add them to an album or
+hide them. On the view `delete`, the user can move marked photos to the
+trash. A result has the buttons "Hide" and "Save as album". A saved
+result becomes an album of the Photos app with the picks that are not
+hidden. The run never changes it.
+
+Decisions: the table `rueckschau_decisions` holds the hides and the
+saved results, per user. A hidden photo stays hidden in each result. A
+hidden result stays hidden while its id stays.
+
+Checks: each page reads the files of the session user only. Each action
+reads the file through the user folder of the session user. The trash
+takes only files that the user owns, with the checks of 2.5. An album
+takes only files that the user can read.
 
 ## 3. Usability
 

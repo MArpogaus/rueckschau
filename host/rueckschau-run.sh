@@ -92,11 +92,6 @@ instanceid=$(occ config:system:get instanceid)
 previews="$data/appdata_$instanceid/preview"
 
 mkdir -p "$state/index"
-if [[ -f $state/index.sqlite && ! -e $state/index/index.sqlite ]]; then
-	for file in "$state"/index.sqlite "$state"/index.sqlite-wal "$state"/index.sqlite-shm; do
-		[[ ! -f $file ]] || mv "$file" "$state/index/"
-	done
-fi
 
 export_files() {
 	echo "rueckschau: export $1"
@@ -110,7 +105,6 @@ export_files() {
 	wait "$job" || rc=$?
 	job=
 	((rc == 0)) || return "$rc"
-	job=
 	mv "$2/export/manifest.tsv.tmp" "$2/export/manifest.tsv"
 	echo "rueckschau: $(wc -l <"$2/export/manifest.tsv") photos exported"
 }
@@ -133,11 +127,18 @@ engine() {
 
 evaluate_user() {
 	local dir=$2 last=$2/evaluate/scopes.yaml
-	if [[ $(<"$dir/scopes.yaml") != *'"book_years"'* ]]; then
+	if ! python3 -I -c 'import json, sys
+sys.exit(not json.load(sys.stdin).get("book_years"))' <"$dir/scopes.yaml"; then
 		rm -rf "$dir/evaluate"
 		return 0
 	fi
-	if [[ -f $last ]] && cmp -s "$dir/scopes.yaml" "$last" && [[ -z $(find "$last" -mtime +6) ]]; then
+	if [[ -f $last ]] && cmp -s "$dir/scopes.yaml" "$last"; then
+		[[ -n $(find "$last" -mtime +6) ]] || return 0
+	else
+		rm -rf "$dir/evaluate"
+	fi
+	if ((SECONDS >= budget)); then
+		echo "rueckschau: the backtest of $1 waits for the next night: the budget is spent"
 		return 0
 	fi
 	rm -rf "$dir/evaluate"
@@ -153,9 +154,13 @@ feed_user() {
 	local uid=$1 dir=$state/users/$1 left
 	mkdir -p "$dir"
 	cp "$state/params.yaml" "$dir/params.yaml" || return 1
-	occ rueckschau:user "$uid" >"$dir/scopes.yaml.tmp" || return 1
+	occ rueckschau:user -- "$uid" >"$dir/scopes.yaml.tmp" || return 1
 	mv "$dir/scopes.yaml.tmp" "$dir/scopes.yaml" || return 1
 	export_files "$uid" "$dir" 1 || return 1
+	if [[ ! -s $dir/export/manifest.tsv ]]; then
+		echo "rueckschau: $uid has no photos"
+		return 0
+	fi
 	left=$((budget - SECONDS))
 	((left >= 60)) || left=60
 	engine_in "$dir" index --all-years --deadline "$left" || return 1
@@ -169,6 +174,15 @@ if [[ $target == feed ]]; then
 	list=$(occ rueckschau:users) || die "cannot list the users of the feed"
 	users=()
 	[[ -z $list ]] || mapfile -t users <<<"$list"
+	declare -A feed_on=()
+	for uid in "${users[@]}"; do
+		feed_on[$uid]=1
+	done
+	for dir in "$state"/users/*/; do
+		[[ -d $dir ]] || continue
+		uid=$(basename "$dir")
+		[[ -n ${feed_on[$uid]:-} ]] || rm -rf -- "${state:?}/users/$uid"
+	done
 	done_users=0
 	failed=()
 	for uid in "${users[@]}"; do
@@ -182,7 +196,7 @@ if [[ $target == feed ]]; then
 			failed+=("$uid")
 		fi
 	done
-	detail="$done_users users"
+	detail="$done_users users in $((SECONDS / 60)) min"
 	((${#failed[@]} == 0)) || detail+=", failed: $(printf '%s ' "${failed[@]}")"
 	trap - EXIT
 	status "done" "${detail% }"

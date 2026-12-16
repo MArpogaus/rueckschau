@@ -1,3 +1,30 @@
+\if :{?shares}
+\else
+\set shares 0
+\endif
+WITH roots AS (
+	SELECT s.numeric_id AS storage, 'files' AS path
+	FROM oc_storages s
+	WHERE s.id = 'home::' || :'uid'
+	UNION
+	SELECT fc.storage, fc.path
+	FROM oc_share sh
+	JOIN oc_filecache fc ON fc.fileid = sh.file_source
+	LEFT JOIN oc_share own ON own.parent = sh.id
+		AND own.share_type = 2
+		AND own.share_with = :'uid'
+	WHERE :'shares' = '1'
+		AND sh.item_type IN ('file', 'folder')
+		AND (sh.expiration IS NULL OR sh.expiration > now())
+		AND (
+			(sh.share_type = 0 AND sh.share_with = :'uid')
+			OR (sh.share_type = 1 AND sh.share_with IN (
+				SELECT gid FROM oc_group_user WHERE uid = :'uid'
+			))
+		)
+		AND coalesce(own.accepted, sh.accepted) = 1
+		AND coalesce(own.permissions, sh.permissions) & 1 = 1
+)
 SELECT
 	m.fileid AS fileid,
 	fc.etag AS etag,
@@ -24,7 +51,6 @@ SELECT
 	coalesce(pl.name, '') AS place
 FROM oc_memories m
 JOIN oc_filecache fc ON fc.fileid = m.fileid
-JOIN oc_storages s ON s.numeric_id = fc.storage
 LEFT JOIN LATERAL (
 	SELECT concat_ws(
 		'/',
@@ -68,8 +94,12 @@ LEFT JOIN LATERAL (
 	ORDER BY pp.admin_level DESC, pp.osm_id
 	LIMIT 1
 ) pl ON TRUE
-WHERE s.id = 'home::' || :'uid'
-	AND fc.path LIKE 'files/%'
+WHERE EXISTS (
+		SELECT 1
+		FROM roots r
+		WHERE r.storage = fc.storage
+			AND (fc.path = r.path OR left(fc.path, length(r.path) + 1) = r.path || '/')
+	)
 	AND NOT m.isvideo
 	AND NOT m.orphan
 ORDER BY m.fileid;

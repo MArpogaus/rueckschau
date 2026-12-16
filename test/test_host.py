@@ -106,14 +106,18 @@ def test_export_parses_and_previews_exist(manifest):
             )
 
 
-def _rolled_back(setup: str, script: str) -> str:
-    """Run setup and a script of the repo in one transaction, then roll back."""
+def _rolled_back(setup: str, script: str, *args: str) -> str:
+    """Run setup and a script of the repo in one transaction, then roll back.
+
+    ``args`` are more psql options; the default user is the test user.
+    """
     sql = f"BEGIN;\n{setup}\n{(REPO / 'sql' / script).read_text()}\nROLLBACK;\n"
     cmd = [PODMAN, "exec", "-i", "-u", "postgres", DB, "psql", "-q", "-U",
            "nextcloud", "-d", "nextcloud", "-At", "-F", "\t", "-v",
-           "ON_ERROR_STOP=1", "-v", f"uid={USER}"]  # fmt: skip
+           "ON_ERROR_STOP=1", "-v", f"uid={USER}", *args]  # fmt: skip
     out = subprocess.run(cmd, input=sql, capture_output=True, text=True, check=True)
     assert psql("SELECT count(*) FROM oc_memories_planet WHERE osm_id < 0;") == "0\n"
+    assert psql("SELECT count(*) FROM oc_share WHERE id < 0;") == "0\n"
     return out.stdout
 
 
@@ -139,6 +143,63 @@ def test_export_place_is_the_smallest_named_area(manifest):
     assert place[town] == "Test town"
     assert place[country] == "Test land"
     assert {v for k, v in place.items() if k not in (town, country)} == {""}
+
+
+GUEST = "rueckschau-test-guest"
+
+
+def _share(sid: int, kind: int, to: str, source: int, **extra: object) -> str:
+    """One row of ``oc_share`` from the test user; ``extra`` overrides columns."""
+    row = {"id": sid, "share_type": kind, "share_with": f"'{to}'",
+           "uid_owner": f"'{USER}'", "item_type": "'folder'",
+           "file_source": source, "permissions": 31, "accepted": 1}  # fmt: skip
+    row.update(extra)
+    cols, vals = ", ".join(row), ", ".join(str(v) for v in row.values())
+    return f"INSERT INTO oc_share ({cols}) VALUES ({vals});\n"
+
+
+def _under(folder: str) -> tuple[int, set[int]]:
+    """The file id of a folder of the test user and the photos below it."""
+    home = f"(SELECT numeric_id FROM oc_storages WHERE id = 'home::{USER}')"
+    fid = psql(f"SELECT fileid FROM oc_filecache WHERE storage = {home} "
+               f"AND path = 'files/{folder}';")  # fmt: skip
+    ids = psql(
+        "SELECT m.fileid FROM oc_memories m "
+        "JOIN oc_filecache fc ON fc.fileid = m.fileid "
+        f"WHERE fc.storage = {home} AND fc.path LIKE 'files/{folder}/%' "
+        "AND NOT m.isvideo AND NOT m.orphan;"
+    )
+    return int(fid), {int(i) for i in ids.split()}
+
+
+def test_export_shares_count_only_when_asked_for_and_accepted(manifest, tmp_path):
+    """Shares to the user or a group of the user count; refused or pending do not."""
+    folders = [_under(f"Synthetic/{year}") for year in (2021, 2022, 2023, 2024)]
+    if any(not ids for _, ids in folders):
+        pytest.skip("needs photos in Synthetic/2021 to Synthetic/2024 of the test user")
+    (user, mine), (group, ours), (refused, _), (pending, later) = folders
+    single = min(later)
+    setup = (
+        "INSERT INTO oc_group_user (gid, uid) VALUES ('rueckschau-test', "
+        f"'{GUEST}');\n"
+        + _share(-9101, 0, GUEST, user)
+        + _share(-9102, 1, "rueckschau-test", group)
+        + _share(-9103, 1, "rueckschau-test", refused)
+        + _share(-9104, 2, GUEST, refused, parent=-9103, permissions=0)
+        + _share(-9105, 0, GUEST, pending, accepted=0)
+        + _share(-9106, 0, GUEST, pending, expiration="now() - interval '1 day'")
+        + _share(-9107, 0, GUEST, single, item_type="'file'")
+        + _share(-9108, 0, "rueckschau-test-other", pending)
+    )
+    path = tmp_path / "shares.tsv"
+    path.write_text(
+        _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}", "-v", "shares=1")
+    )
+    assert _engine_rejects(path) == ""
+    assert {int(r["fileid"]) for r in _rows(path)} == mine | ours | {single}
+    assert not _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}")
+    owner = _rolled_back(setup, "export.sql", "-v", "shares=1")
+    assert owner == (manifest / "export" / "manifest.tsv").read_text()
 
 
 def test_inventory_counts_gps_and_places(manifest):

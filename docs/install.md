@@ -280,12 +280,12 @@ Enable the nightly timer:
 run0 systemctl enable --now rueckschau-feed.timer
 ```
 
-Until the settings page of the user exists, turn the feed on for a user
-with occ. The scopes file of the user is then empty, so the engine
-takes its template scopes. `occ rueckschau:user` prints the file.
+Each user turns the feed on in the personal settings, section
+"Rückschau". The same section holds the scopes and the years of the
+user. `occ rueckschau:users` lists the users with the feed on, and
+`occ rueckschau:user` prints the scopes file of a user.
 
 ```sh
-ncu podman exec -u www-data nextcloud-app php occ user:setting <user> rueckschau feed 1
 ncu podman exec -u www-data nextcloud-app php occ rueckschau:users
 ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
 ```

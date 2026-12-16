@@ -96,10 +96,10 @@ bump per NC major.
   `evaluate`; no size and no uid. The route needs an admin and the CSRF
   token (AppFramework defaults). "Withdraw the request" removes a
   waiting request.
-- The year page is a navigation entry for admins. It has 2 routes: `/`
-  shows the newest year whose file is valid, `/year/{year}` shows one
-  year. The routes have no `NoAdminRequired`, so a user outside the
-  admin group gets 403. A year run copies
+- The year page is for admins, and the feed (2.6) links to it for an
+  admin. It has 2 routes: `/` shows the newest year whose file is
+  valid, `/year/{year}` shows one year. The routes have no
+  `NoAdminRequired`, so a user outside the admin group gets 403. A year run copies
   `select/<year>-year.photos.tsv`, `select/<year>-year.json` and
   `select/<year>-trips.photos.tsv` through
   `rueckschau-bridge.sh photos`. They become `photos-<year>.tsv`,
@@ -377,15 +377,18 @@ The feed shows the results of the engine target `feed` (photosieve
 its tag and its albums stay until the feed replaces them.
 
 Settings: the section "Rückschau" of the personal settings holds a
-switch, the book years and a form with one row per scope. A row has a
-name, a grouping (year, trip, month or place), a least number of photos,
-a size and a spread. "Add scope" adds an empty row, and an empty name
-removes a row. The app checks each value with the rules of the engine
-and shows each error next to its row. It stores the switch (`feed`,
-`1` for on) and the JSON lists `scopes`, `book_years` and
-`assisted_years` as user values of the app. A user without own scopes
-gets the scopes of the engine template, and the form shows the scopes
-of the last run.
+switch, a form with one row per scope, the book years and the assisted
+years. A row has a name, a grouping (year, trip, month or place), a
+least number of photos, a size and a spread. "Add a scope" adds an
+empty row, and "Remove" takes a row away. A row with an empty name
+does not count, so the form also works without JavaScript. The app
+checks each value with the rules of the engine (`ScopeRules`) and shows
+each error next to its row. A failed check stores nothing, and the form
+keeps the entered values. The app stores the switch (`feed`, `1` for
+on) and the JSON lists `scopes`, `book_years` and `assisted_years` as
+user values of the app. A user without own scopes gets the scopes of
+the engine template, and the form shows them. `test/golden/scopes.json`
+is a copy of the engine file with the cases that both checks share.
 
 Run: the timer `rueckschau-feed.timer` starts `rueckschau@feed.service`
 each night at 03:30. `rueckschau-run.sh feed` checks the contract 2.
@@ -419,24 +422,32 @@ user and the files below a share with the user. A share with a group
 counts for each member. The favorites and the faces are those of the
 user.
 
-Pages: "Rückschau" is a navigation entry for all users. The feed lists
-the results of the user as cards, newest first, without hidden results.
-A card shows the cover, the title, the dates and the counts of the
-views. A result page shows one view as a grid of previews. The user can
-mark photos and then add them to the favorites, add them to an album or
-hide them. On the view `delete`, the user can move marked photos to the
-trash. A result has the buttons "Hide" and "Save as album". A saved
-result becomes an album of the Photos app with the picks that are not
-hidden. The run never changes it.
+Pages: "Rückschau" is a navigation entry for all users. The feed
+`/feed` lists the live results of the user as cards, newest first by
+the end date, 24 on a page. A filter keeps the results of one scope. A
+card shows the cover, the title, the dates and the counts of the views.
+The page `/feed/{result}/{view}` shows one view as a grid of previews,
+60 on a page, in the order of the engine. A star marks a favorite. The
+user can mark photos and then add them to the favorites, add them to an
+album by name or hide them. On the view `delete`, the user can move
+marked photos to the trash. Each refused photo counts with its reason.
+A result has the buttons "Hide" and "Save as album". A saved result
+becomes a new album of the Photos app with the readable picks that are
+not hidden. Its name is the title of the result, with a number when another
+album has the name. The run never changes it. A saved or hidden result
+leaves the feed.
 
 Decisions: the table `rueckschau_decisions` holds the hides and the
-saved results, per user. A hidden photo stays hidden in each result. A
-hidden result stays hidden while its id stays.
+saved results, per user. A hidden photo stays hidden in the same view
+of each result. A photo that went to the trash is hidden in each view.
+A result stays saved or hidden while its id stays. When an admin
+deletes a user, the app deletes the decisions of the user.
 
-Checks: each page reads the files of the session user only. Each action
-reads the file through the user folder of the session user. The trash
-takes only files that the user owns, with the checks of 2.5. An album
-takes only files that the user can read.
+Checks: each page reads the files of the session user only. An action
+takes only the ids of the view of a live result. It reads each file
+through the user folder of the session user. The trash takes only files
+that the user owns, with the checks of 2.5. The favorites and an album
+take only files that the user can read.
 
 ## 3. Usability
 
@@ -470,6 +481,13 @@ takes only files that the user can read.
   favorite, a member in a protected folder, a larger member and the
   keeper stay. A POST without the CSRF header gets refused. "Skip group"
   hides the group. Nothing goes while the trash app is off.
+- Feed pages on the dev stack (`test/test_app.py`): the tests make a
+  user with own files and feed files. They check the order, the views,
+  each action, the CSRF check and the settings form. Deleting the user
+  deletes its decisions.
+- Scope rules (`test/test_scopes.py`): the app agrees with the engine
+  on each case of `test/golden/scopes.json`. The default scopes are
+  the template of the engine.
 - `export.sql` against the dev stack, per NC major.
 - The alias test checks that the aliases of `sql/export.sql` equal
   `test/golden/columns.txt`, the copy of the engine file.
@@ -495,7 +513,10 @@ takes only files that the user can read.
   `rueckschau@<year|evaluate>`. Status details pass a
   character allowlist. The route needs an admin and the CSRF token.
 - Trash: a file goes only after the checks of 2.5. It goes to the trash
-  of its owner. An admin must click, with the CSRF token.
+  of its owner. An admin must click, with the CSRF token. In the feed,
+  the owner must click, with the CSRF token.
+- Feed: the routes need a login and no admin. Each POST needs the CSRF
+  token. A user reads and changes only the own results and decisions.
 - Tags: visible to everyone who can see the file; one activity stream
   entry per assignment and user with access, no mail by default.
 - Host data stays in the 0700 subvolume, out of backups.

@@ -10,7 +10,7 @@ $last = count($_['rows']) - 1;
 <div id="rueckschau" class="section">
 	<h2>Rückschau</h2>
 	<?php if ($_['saved']): ?>
-		<p class="notice">Saved. The next nightly run uses these scopes.</p>
+		<p class="notice">Saved.<?php if ($_['on']): ?> The next nightly run uses these scopes.<?php endif; ?></p>
 	<?php elseif ($errors !== []): ?>
 		<p class="notice error">Nothing is saved. Fix the marked entries.</p>
 	<?php endif; ?>
@@ -22,8 +22,9 @@ $last = count($_['rows']) - 1;
 			<label for="rueckschau-on">Make my <a href="<?php p($_['feed']); ?>">Rückschau feed</a> each night</label>
 		</p>
 		<h3>Scopes</h3>
-		<p>A scope groups your photos by year, trip, month or place. Each group with at least the minimum of photos becomes a result with this many picks. The spread <code>days</code> spreads the picks over the days; <code>top</code> takes the best. A row with an empty name is left out.</p>
+		<p>A scope groups your photos by year, trip, month or place. Each group with at least the minimum of photos becomes a result. The size is the number of its picks. The spread <code>days</code> spreads the picks over the days; <code>top</code> takes the best. A row with an empty name is left out. Rückschau stores the rows only when they differ from the defaults, so an update can bring you new defaults.</p>
 		<?php if (isset($errors['scopes'])): ?><p class="error"><?php p($errors['scopes']); ?></p><?php endif; ?>
+		<div class="scroll">
 		<table class="scopes">
 			<thead>
 				<tr><th>Name</th><th>Grouping</th><th>Minimum of photos</th><th>Size</th><th>Spread</th><th></th></tr>
@@ -31,7 +32,7 @@ $last = count($_['rows']) - 1;
 			<tbody>
 				<?php foreach ($_['rows'] as $row => $scope): ?>
 					<tr<?php if ($row === $last): ?> data-blank<?php endif; ?>>
-						<td><input type="text" name="name[]" value="<?php p($scope['name']); ?>" pattern="[a-z0-9_\-]+" maxlength="64" aria-label="Name"></td>
+						<td><input type="text" name="name[]" value="<?php p($scope['name']); ?>" pattern="[a-z0-9_\-]+" maxlength="<?php p($_['max_name']); ?>" title="Only a-z, 0-9, _ and -, at most <?php p($_['max_name']); ?> characters" aria-label="Name"></td>
 						<td>
 							<select name="by[]" aria-label="Grouping">
 								<?php foreach ($_['bys'] as $by): ?>
@@ -39,8 +40,8 @@ $last = count($_['rows']) - 1;
 								<?php endforeach; ?>
 							</select>
 						</td>
-						<td><input type="number" name="min_photos[]" value="<?php p($scope['min_photos']); ?>" min="1" max="100000" aria-label="Minimum of photos"></td>
-						<td><input type="number" name="size[]" value="<?php p($scope['size']); ?>" min="1" max="500" aria-label="Size"></td>
+						<td><input type="number" name="min_photos[]" value="<?php p($scope['min_photos']); ?>" min="1" aria-label="Minimum of photos"></td>
+						<td><input type="number" name="size[]" value="<?php p($scope['size']); ?>" min="1" max="<?php p($_['max_size']); ?>" aria-label="Size"></td>
 						<td>
 							<select name="spread[]" aria-label="Spread">
 								<?php foreach ($_['spreads'] as $spread): ?>
@@ -48,7 +49,7 @@ $last = count($_['rows']) - 1;
 								<?php endforeach; ?>
 							</select>
 						</td>
-						<td><button type="button" data-remove>Remove</button></td>
+						<td><button type="button" data-remove hidden>Remove</button></td>
 					</tr>
 					<?php if (isset($errors["scopes.$row"])): ?>
 						<tr class="error"><td colspan="6"><?php p($errors["scopes.$row"]); ?></td></tr>
@@ -56,9 +57,10 @@ $last = count($_['rows']) - 1;
 				<?php endforeach; ?>
 			</tbody>
 		</table>
-		<p><button type="button" data-add>Add a scope</button></p>
+		</div>
+		<p><button type="button" data-add hidden>Add a scope</button></p>
 		<h3>Years</h3>
-		<p>In a book year, your favorites hold your full choice, for example for a photo book. The backtest tests the order on these years. An assisted year is a book year whose favorites came partly from Rückschau. The backtest never tests on it. Separate the years with commas.</p>
+		<p>A favorite is a photo that you like. A book year is a year with complete favorites: you marked every photo of the year that you like. An assisted year is a book year whose favorites came partly from Rückschau. The backtest tests the order on the book years that are not assisted. With at least 2 such years and a passed backtest, the order follows your taste; else it follows the quality of the photos. Separate the years with commas.</p>
 		<p>
 			<label for="rueckschau-book">Book years</label>
 			<input id="rueckschau-book" type="text" name="book_years" value="<?php p($_['book_years']); ?>" inputmode="numeric" placeholder="2021, 2022">

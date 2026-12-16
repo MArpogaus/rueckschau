@@ -90,6 +90,8 @@ def test_form_rows_become_scopes(runner):
         ([("a", "trip", "2e1", 40, "days")], "", "scopes.0"),
         ([("a", "trip", 20, 40, "days")], "2021 21", "book_years"),
         ([("", "trip", 20, 40, "days")], "", "scopes"),
+        ([("a" * 33, "trip", 20, 40, "days")], "", "scopes.0"),
+        ([("a", "trip", 0, 40, "days")], "", "scopes.0"),
     ],
 )
 def test_bad_form_names_the_entry(runner, rows, book, where):
@@ -97,3 +99,11 @@ def test_bad_form_names_the_entry(runner, rows, book, where):
     [content] = _call(runner, "form", [_form(rows, book)])
     [errors] = _call(runner, "check", [content])
     assert where in errors, errors
+
+
+def test_the_form_accepts_a_long_name_and_a_large_minimum(runner):
+    """A name of 32 characters and any minimum of 1 or more pass the check."""
+    [content] = _call(
+        runner, "form", [_form([("a" * 32, "trip", 1000000, 40, "days")])]
+    )
+    assert _call(runner, "check", [content]) == [[]]

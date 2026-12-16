@@ -46,6 +46,8 @@ class Personal implements ISettings {
 			'saved' => $draft['saved'] ?? false,
 			'bys' => ScopeRules::BYS,
 			'spreads' => ScopeRules::SPREADS,
+			'max_name' => ScopeRules::MAX_NAME,
+			'max_size' => ScopeRules::MAX_SIZE,
 			'action' => $this->urls->linkToRoute('rueckschau.settings.save'),
 			'feed' => $this->urls->linkToRoute('rueckschau.feed.index'),
 		], '');
@@ -76,7 +78,7 @@ class Personal implements ISettings {
 			'scopes' => $file['scopes'] ?? ScopeRules::DEFAULT,
 			'book_years' => $years('book_years'),
 			'assisted_years' => $years('assisted_years'),
-			'errors' => $errors + ScopeRules::check($file),
+			'errors' => $errors,
 		];
 	}
 }

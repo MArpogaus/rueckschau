@@ -1,3 +1,15 @@
+document.addEventListener('DOMContentLoaded', () => {
+	document.querySelectorAll('#rueckschau [data-add], #rueckschau [data-remove]').forEach((button) => { button.hidden = false })
+})
+
+const scopeRow = (row, step) => {
+	let next = row && row[step]
+	while (next && next.classList.contains('error')) {
+		next = next[step]
+	}
+	return next
+}
+
 document.addEventListener('click', (event) => {
 	const add = event.target.closest('#rueckschau [data-add]')
 	const remove = event.target.closest('#rueckschau [data-remove]')
@@ -5,7 +17,8 @@ document.addEventListener('click', (event) => {
 		const blank = document.querySelector('#rueckschau tr[data-blank]')
 		const row = blank.cloneNode(true)
 		row.querySelectorAll('input').forEach((input) => { input.value = '' })
-		blank.after(row)
+		const error = blank.nextElementSibling
+		;(error && error.classList.contains('error') ? error : blank).after(row)
 		blank.removeAttribute('data-blank')
 		row.querySelector('input').focus()
 	} else if (remove) {
@@ -17,7 +30,7 @@ document.addEventListener('click', (event) => {
 				next.remove()
 			}
 			if (row.hasAttribute('data-blank')) {
-				row.previousElementSibling.setAttribute('data-blank', '')
+				scopeRow(row, 'previousElementSibling').setAttribute('data-blank', '')
 			}
 			row.remove()
 		} else {

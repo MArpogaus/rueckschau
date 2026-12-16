@@ -10,7 +10,7 @@ class ScopeRules {
 	public const SPREADS = ['top', 'days'];
 	public const KEYS = ['scopes', 'book_years', 'assisted_years'];
 	public const MAX_SCOPES = 50;
-	public const MAX_MIN_PHOTOS = 100000;
+	public const MAX_NAME = 32;
 	public const MAX_SIZE = 500;
 	public const MAX_YEARS = 100;
 	public const DEFAULT = [
@@ -114,16 +114,13 @@ class ScopeRules {
 		return match (true) {
 			$keys !== $want => 'a scope needs exactly the keys ' . implode(', ', self::FIELDS),
 			!is_string($scope['name']) || !preg_match('/^[a-z0-9_-]+$/D', $scope['name']) => 'the name takes only a-z, 0-9, _ and -',
+			strlen($scope['name']) > self::MAX_NAME => 'the name has at most ' . self::MAX_NAME . ' characters',
 			!in_array($scope['by'], self::BYS, true) => 'the grouping must be year, trip, month or place',
-			!self::inRange($scope['min_photos'], self::MAX_MIN_PHOTOS) => 'the least number of photos must be in 1..' . self::MAX_MIN_PHOTOS,
-			!self::inRange($scope['size'], self::MAX_SIZE) => 'the size must be in 1..' . self::MAX_SIZE,
+			!is_int($scope['min_photos']) || $scope['min_photos'] < 1 => 'the minimum of photos must be 1 or more',
+			!is_int($scope['size']) || $scope['size'] < 1 || $scope['size'] > self::MAX_SIZE => 'the size must be in 1..' . self::MAX_SIZE,
 			!in_array($scope['spread'], self::SPREADS, true) => 'the spread must be top or days',
 			default => null,
 		};
-	}
-
-	private static function inRange(mixed $value, int $top): bool {
-		return is_int($value) && $value >= 1 && $value <= $top;
 	}
 
 	private static function years(mixed $years): bool {

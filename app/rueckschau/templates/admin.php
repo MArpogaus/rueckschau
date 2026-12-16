@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 style('rueckschau', 'admin');
 $status = $_['status'];
-$label = static fn (string $target): string => $target === 'evaluate' ? 'Backtest' : 'Year ' . $target;
+$label = static fn (string $target): string => match ($target) {
+	'evaluate' => 'Backtest',
+	'feed' => 'Feed of the users',
+	default => 'Year ' . $target,
+};
 ?>
 <div id="rueckschau" class="section">
 	<h2>Rückschau</h2>
@@ -20,6 +24,8 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 			<p>The engine works on the host. Runs are offered again when this one ends.</p>
 		<?php elseif ($status['state'] === 'ranked'): ?>
 			<p>The engine picked the suggestions; the host now sets the tag and the albums. Runs are offered again when this one ends.</p>
+		<?php elseif ($status['state'] === 'done' && $status['target'] === 'feed'): ?>
+			<p>The nightly run made the feed of each user who turned Rückschau on. The detail names the users, the minutes of the run and the users whose run failed. The journal on the host holds the errors: <code>journalctl -u rueckschau@feed</code>.</p>
 		<?php elseif ($status['state'] === 'done' && $status['target'] !== 'evaluate'): ?>
 			<p>The tag <code>rueckschau-<?php p($status['target']); ?></code> and the album <code>Rückschau <?php p($status['target']); ?></code> hold the suggestions of the year. Each album <code>Reise &lt;start&gt; bis &lt;end&gt;</code> holds the suggestions of one trip. Each run resets these albums: copy the photos that you keep into an album of your own. Mark the photos that you like as favorites.</p>
 		<?php elseif ($status['state'] === 'done'): ?>
@@ -50,7 +56,7 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 		<p>The year must be listed in <code>years</code> in params.yaml. A run first indexes the new or changed photos of all years in <code>years</code>. The first index of a year takes 40 to 80 minutes.</p>
 	<?php endif; ?>
 	<h3>Protected folders</h3>
-	<p>The copies review never offers a photo in these folders or below them. One folder per line, relative to the files of the user, for example <code>/Documents</code>.</p>
+	<p>The copies review and the delete view of the feed never offer a photo in these folders or below them. One folder per line, relative to the files of the user, for example <code>/Documents</code>.</p>
 	<form method="post" action="<?php p($_['protect']); ?>">
 		<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 		<textarea name="folders" rows="4" cols="50" aria-label="Protected folders"><?php p($_['protected']); ?></textarea>

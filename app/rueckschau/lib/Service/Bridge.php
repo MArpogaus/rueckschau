@@ -9,7 +9,7 @@ use OCP\IConfig;
 use RuntimeException;
 
 class Bridge {
-	public const TARGET = '/^(?:[0-9]{4}|evaluate)$/';
+	public const TARGET = '/^(?:[0-9]{4}|evaluate|feed)$/';
 	public const STATES = ['running', 'ranked', 'done', 'failed'];
 	public const STALE = 37 * 3600;
 	public const PHOTO_COLUMNS = ['fileid', 'event', 'trip', 'moment', 'motive', 'scene', 'score', 'slot', 'reason'];

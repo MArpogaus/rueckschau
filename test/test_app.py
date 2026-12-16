@@ -803,6 +803,11 @@ def feed(feed_user, tmp_path):
         (TRIP_ID, "best", [d]),
         (TRIP_ID, "delete", [e]),
     ]
+    _stage_feed(tmp_path, results, rows)
+    return {"a": a, "b": b, "c": c, "d": d, "e": e, "f": f}
+
+
+def _stage_feed(tmp_path, results, rows):
     lines = [
         f"{rid}\t{view}\t{rank}\t{fileid}\t0.5\n"
         for rid, view, ids in rows
@@ -816,7 +821,6 @@ def feed(feed_user, tmp_path):
         "feed", FEED_USER, str(tmp_path / "results.json"), str(tmp_path / "photos.tsv")
     )
     assert done.returncode == 0, done.stderr
-    return {"a": a, "b": b, "c": c, "d": d, "e": e, "f": f}
 
 
 VIEW = "/apps/rueckschau/feed/year:1999/{}"
@@ -846,7 +850,7 @@ def test_view_lists_the_photos_by_rank(feed, feed_user):
     page = _feed_http(feed_user, VIEW.format("picks"))[1]
     assert _ids(page) == [str(i) for i in (feed["a"], feed["b"], FOREIGN)]
     assert f'/f/{feed["a"]}"' in page
-    assert "Your favorites of this part" in page
+    assert "Your favorites of this result" in page
     assert _ids(_feed_http(feed_user, VIEW.format("delete"))[1]) == [
         str(feed[n]) for n in "def"
     ]
@@ -955,9 +959,13 @@ def test_result_actions_take_the_result_out_of_the_feed(feed, feed_user):
     ]
 
     query = _post(feed_user, f"/apps/rueckschau/feed/{TRIP_ID}", {"action": "undo"})[1]
-    assert query == {"undone": ["1"]}
+    assert query == {"undone": ["hidden"]}
     assert "Trip 1999-05-01" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
-    _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "undo"})
+    query = _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "undo"})[1]
+    assert query == {"undone": ["saved"]}
+    assert (
+        _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "undo"})[1] == {}
+    )
     assert _decisions() == []
     assert _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"})[1][
         "saved"
@@ -1050,6 +1058,41 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
 
     _post(feed_user, "/apps/rueckschau/settings", {"name[]": ["year"], **rows})
     assert FEED_USER not in _occ("rueckschau:users").split()
+
+
+def test_shared_photo_stays_out_of_albums_and_the_trash(feed, feed_user, tmp_path):
+    """A file that another user shares goes into no album and not to the trash."""
+    path = f"/remote.php/dav/files/{USER}/zz-shared.jpg"
+    assert _http(path, b"shared photo", False, method="PUT")[0] in (201, 204)
+    try:
+        status, body = _http(
+            "/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json",
+            {"path": "/zz-shared.jpg", "shareType": "0", "shareWith": FEED_USER,
+             "permissions": "1"},
+        )  # fmt: skip
+        assert status == 200, body
+        shared = int(json.loads(body)["ocs"]["data"]["file_source"])
+        a = feed["a"]
+        result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
+                  "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
+                  "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
+        rows = [("year:1999", "picks", [shared, a]), ("year:1999", "delete", [shared])]
+        _stage_feed(tmp_path, [result], rows)
+        picks = VIEW.format("picks")
+        album = {"action": "album", "album": "zz shared"}
+        query = _post(feed_user, picks, {**album, "ids[]": [shared]})[1]
+        assert query["error"] == ["no_photo"]
+        query = _post(feed_user, picks, {**album, "ids[]": [shared, a]})[1]
+        assert (query["done"], query["why[not_file]"]) == (["1"], ["1"])
+        trash = {"action": "trash", "ids[]": [shared]}
+        query = _post(feed_user, VIEW.format("delete"), trash)[1]
+        assert (query["done"], query["why[not_file]"]) == (["0"], ["1"])
+        _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"})
+        assert _feed_albums() == {"zz shared": [a], "Year 1999": [a]}
+        kept = psql(f"SELECT path FROM oc_filecache WHERE fileid = {shared};")
+        assert kept.strip() == "files/zz-shared.jpg"
+    finally:
+        _http(path, method="DELETE", csrf=False)
 
 
 def test_trash_takes_only_checked_delete_candidates(feed, feed_user):

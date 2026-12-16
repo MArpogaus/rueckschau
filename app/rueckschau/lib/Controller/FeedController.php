@@ -42,7 +42,7 @@ class FeedController extends Controller {
 	#[FrontpageRoute(verb: 'GET', url: '/feed')]
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function index(string $scope = '', int $page = 1, string $saved = '', string $hid = '', int $undone = 0, string $error = ''): TemplateResponse {
+	public function index(string $scope = '', int $page = 1, string $saved = '', string $hid = '', string $undone = '', string $error = ''): TemplateResponse {
 		$userId = $this->userId();
 		$feed = $this->feed->feed($userId);
 		$results = $feed['results'] ?? [];
@@ -59,7 +59,7 @@ class FeedController extends Controller {
 			'on' => $this->settings->on($userId),
 			'kept' => ['saved' => $feed['saved'] ?? 0, 'hidden' => $feed['hidden'] ?? 0],
 			'notice' => $this->notice($userId, $saved, $hid),
-			'undone' => $undone === 1,
+			'undone' => in_array($undone, ['saved', 'hidden'], true) ? $undone : '',
 			'error' => FeedException::WHY[$error] ?? '',
 			'scope' => $scope,
 			'scopes' => array_map(fn (string $name, int $count): array => [
@@ -68,7 +68,7 @@ class FeedController extends Controller {
 			'all' => $this->urls->linkToRoute('rueckschau.feed.index'),
 			'cards' => array_map(fn (array $result): array => $result + [
 				'title' => FeedFiles::title($result),
-				'thumb' => $result['cover'] === null ? '' : $this->thumb($result['cover']),
+				'thumb' => isset($views[$result['id']]['picks'][0]) ? $this->thumb($views[$result['id']]['picks'][0]) : '',
 				'counts' => array_map('count', $views[$result['id']]),
 				'links' => array_combine(FeedFiles::VIEWS, array_map(
 					fn (string $view): string => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result['id'], 'view' => $view]),
@@ -106,7 +106,6 @@ class FeedController extends Controller {
 			}
 		}
 		return new TemplateResponse('rueckschau', 'result', [
-			'result' => $found,
 			'title' => FeedFiles::title($found),
 			'view' => $view,
 			'views' => array_map(static fn (string $v): array => [
@@ -162,7 +161,7 @@ class FeedController extends Controller {
 			$query = match ($action) {
 				'hide' => $this->feed->hide($userId, $result) ? ['hid' => $result] : ['error' => 'gone'],
 				'save' => $this->feed->save($userId, $result) === null ? ['error' => 'gone'] : ['saved' => $result],
-				'undo' => $this->feed->undo($userId, $result) ? ['undone' => 1] : [],
+				'undo' => array_filter(['undone' => $this->feed->undo($userId, $result)]),
 				default => ['error' => 'action'],
 			};
 		} catch (FeedException $e) {

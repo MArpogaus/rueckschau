@@ -285,10 +285,19 @@ class ApplyService {
 			$this->addFiles($mapper, $albumId, $userId, array_diff($ids, $have), $added);
 		} finally {
 			if ($added !== []) {
-				$this->journal("album:$name", $added, []);
+				$this->journal("album:feed:$userId:$name", $added, []);
 			}
 		}
 		return count($added);
+	}
+
+	/**
+	 * @param int[] $ids
+	 * @return int[] the ids of files that the user owns; an album of Photos takes only these
+	 */
+	public function ownFiles(string $userId, array $ids): array {
+		$home = $this->root->getUserFolder($userId);
+		return array_values(array_filter($ids, fn (int $id): bool => $this->owns($home, $userId, $id)));
 	}
 
 	/**

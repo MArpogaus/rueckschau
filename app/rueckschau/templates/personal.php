@@ -63,12 +63,12 @@ $last = count($_['rows']) - 1;
 		<p>A favorite is a photo that you like. A book year is a year with complete favorites: you marked every photo of the year that you like. An assisted year is a book year whose favorites came partly from Rückschau. The backtest tests the order on the book years that are not assisted. With at least 2 such years and a passed backtest, the order follows your taste; else it follows the quality of the photos. Separate the years with commas.</p>
 		<p>
 			<label for="rueckschau-book">Book years</label>
-			<input id="rueckschau-book" type="text" name="book_years" value="<?php p($_['book_years']); ?>" inputmode="numeric" placeholder="2021, 2022">
+			<input id="rueckschau-book" type="text" name="book_years" value="<?php p($_['book_years']); ?>" placeholder="2021, 2022">
 		</p>
 		<?php if (isset($errors['book_years'])): ?><p class="error"><?php p($errors['book_years']); ?></p><?php endif; ?>
 		<p>
 			<label for="rueckschau-assisted">Assisted years</label>
-			<input id="rueckschau-assisted" type="text" name="assisted_years" value="<?php p($_['assisted_years']); ?>" inputmode="numeric">
+			<input id="rueckschau-assisted" type="text" name="assisted_years" value="<?php p($_['assisted_years']); ?>">
 		</p>
 		<?php if (isset($errors['assisted_years'])): ?><p class="error"><?php p($errors['assisted_years']); ?></p><?php endif; ?>
 		<button type="submit" class="primary">Save</button>

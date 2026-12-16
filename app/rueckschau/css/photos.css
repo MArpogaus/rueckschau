@@ -115,6 +115,7 @@
 
 #rueckschau-photos h2 a {
 	color: inherit;
+	text-decoration: underline;
 }
 
 #rueckschau-photos .cards {

@@ -121,7 +121,6 @@ class FeedFiles {
 		}
 		$text = static fn (string $key): string => is_string($result[$key] ?? null) ? $result[$key] : '';
 		$number = static fn (mixed $value): int => is_int($value) && $value >= 0 ? $value : 0;
-		$views = is_array($result['views'] ?? null) ? $result['views'] : [];
 		return [
 			'id' => $result['id'],
 			'scope' => $text('scope'),
@@ -134,8 +133,6 @@ class FeedFiles {
 			'photos' => $number($result['photos'] ?? null),
 			'favorites' => $number($result['favorites'] ?? null),
 			'score' => $text('score'),
-			'cover' => is_int($result['cover'] ?? null) ? $result['cover'] : null,
-			'views' => array_combine(self::VIEWS, array_map(static fn (string $v): int => $number($views[$v] ?? null), self::VIEWS)),
 		];
 	}
 }

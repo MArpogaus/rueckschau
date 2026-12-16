@@ -67,7 +67,7 @@ class FeedService {
 
 	/**
 	 * @param string[] $ids
-	 * @return array<string, array<string, list<int>>> by result id, then view: the file ids that the user did not hide, best first
+	 * @return array<string, array<string, list<int>>> by result id, then view: the file ids that the user did not hide, in rank order
 	 */
 	public function views(string $userId, array $ids): array {
 		$hidden = $this->decisions->of($userId, Decisions::HIDDEN_PHOTO);
@@ -130,9 +130,9 @@ class FeedService {
 			$this->decisions->add($userId, Decisions::HIDDEN_PHOTO, array_map(static fn (int $fileId): string => "$view:$fileId", $members));
 			return ['done' => count($members), 'refused' => $refused];
 		}
-		$readable = $this->readable($userId, $members);
-		$refused += array_fill_keys(array_diff($members, $readable), 'not_file');
 		if ($action === 'favorite') {
+			$readable = $this->readable($userId, $members);
+			$refused += array_fill_keys(array_diff($members, $readable), 'not_file');
 			$tags = $this->tagManager->load('files', [], false, $userId);
 			if ($tags === null) {
 				throw new FeedException('favorites');
@@ -144,13 +144,15 @@ class FeedService {
 		}
 		if ($action === 'album') {
 			$name = self::albumName($album);
-			if ($readable === []) {
+			$own = $this->apply->ownFiles($userId, $members);
+			$refused += array_fill_keys(array_diff($members, $own), 'not_file');
+			if ($own === []) {
 				throw new FeedException('no_photo');
 			}
 			$mapper = $this->albums($userId);
 			$known = $mapper->getByName($name, $userId);
 			$albumId = $known === null ? $mapper->create($userId, $name)->getId() : $known->getId();
-			return ['done' => $this->apply->addToAlbum($userId, $albumId, $name, $readable), 'refused' => $refused];
+			return ['done' => $this->apply->addToAlbum($userId, $albumId, $name, $own), 'refused' => $refused];
 		}
 		throw new FeedException('action');
 	}
@@ -161,10 +163,14 @@ class FeedService {
 
 	/**
 	 * Take back the hide or the save of a result. A saved album stays.
+	 *
+	 * @return string saved or hidden for the decision that went, empty when there was none
 	 */
-	public function undo(string $userId, string $id): bool {
-		return $this->decisions->remove($userId, Decisions::HIDDEN_RESULT, [$id])
-			+ $this->decisions->remove($userId, Decisions::SAVED_RESULT, [$id]) > 0;
+	public function undo(string $userId, string $id): string {
+		if ($this->decisions->remove($userId, Decisions::SAVED_RESULT, [$id]) > 0) {
+			return 'saved';
+		}
+		return $this->decisions->remove($userId, Decisions::HIDDEN_RESULT, [$id]) > 0 ? 'hidden' : '';
 	}
 
 	/**
@@ -178,7 +184,7 @@ class FeedService {
 		if ($result === null) {
 			return null;
 		}
-		$picks = $this->readable($userId, $this->views($userId, [$id])[$id]['picks']);
+		$picks = $this->apply->ownFiles($userId, $this->views($userId, [$id])[$id]['picks']);
 		if ($picks === []) {
 			throw new FeedException('no_photo');
 		}

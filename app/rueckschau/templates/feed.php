@@ -27,8 +27,10 @@ $notice = $_['notice'];
 			<?php endif; ?>
 			<button type="submit" name="action" value="undo">Undo</button>
 		</form>
-	<?php elseif ($_['undone']): ?>
-		<p class="notice">The result is back in the feed. An album of it stays.</p>
+	<?php elseif ($_['undone'] === 'saved'): ?>
+		<p class="notice">The result is back in the feed. The album of it stays.</p>
+	<?php elseif ($_['undone'] === 'hidden'): ?>
+		<p class="notice">The result is back in the feed.</p>
 	<?php endif; ?>
 	<?php if ($_['error'] !== ''): ?>
 		<p class="notice error"><?php p(ucfirst($_['error'])); ?>.</p>
@@ -42,7 +44,11 @@ $notice = $_['notice'];
 		<?php if ($_['years'] !== ''): ?><p><a href="<?php p($_['years']); ?>">Year runs</a></p><?php endif; ?>
 	<?php else: ?>
 		<p class="intro">
-			The order follows the quality of the photos. It follows your taste after you name at least 2 book years that are not assisted, and the backtest of your favorites passes.
+			<?php if (in_array('taste', array_column($_['cards'], 'score'), true)): ?>
+				The order follows your taste: the backtest of your favorites passed.
+			<?php else: ?>
+				The order follows the quality of the photos. It follows your taste after you name at least 2 book years that are not assisted, and the backtest of your favorites passes.
+			<?php endif; ?>
 			<a href="<?php p($_['settings']); ?>">Scopes and years</a>
 			<?php if ($_['years'] !== ''): ?> · <a href="<?php p($_['years']); ?>">Year runs</a><?php endif; ?>
 			<?php if (!$_['on']): ?><br>Rückschau is off for you: the nightly run makes no new results.<?php endif; ?>

@@ -56,7 +56,6 @@ class Decisions {
 				'kind' => $qb->createNamedParameter($kind),
 				'object' => $qb->createNamedParameter($object),
 				'album' => $qb->createNamedParameter($album, $album === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
-				'created' => $qb->createNamedParameter(time(), IQueryBuilder::PARAM_INT),
 			]);
 			try {
 				$qb->executeStatement();
@@ -68,6 +67,24 @@ class Decisions {
 			}
 		}
 		return $added;
+	}
+
+	/**
+	 * Delete the records of some objects of one kind for the user.
+	 *
+	 * @param string[] $objects
+	 * @return int the number of deleted records
+	 */
+	public function remove(string $userId, string $kind, array $objects): int {
+		if ($objects === []) {
+			return 0;
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete(self::TABLE)
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind)))
+			->andWhere($qb->expr()->in('object', $qb->createNamedParameter(array_values($objects), IQueryBuilder::PARAM_STR_ARRAY)));
+		return $qb->executeStatement();
 	}
 
 	public function forget(string $userId): void {

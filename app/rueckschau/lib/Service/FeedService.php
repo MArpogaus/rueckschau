@@ -5,15 +5,12 @@ declare(strict_types=1);
 namespace OCA\Rueckschau\Service;
 
 use OCA\Photos\Album\AlbumMapper;
-use OCA\Photos\Exception\AlreadyInAlbumException;
 use OCP\App\IAppManager;
-use OCP\DB\Exception;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\ITagManager;
 use OCP\IUserManager;
 use Psr\Container\ContainerInterface;
-use RuntimeException;
 
 class FeedService {
 	public const ALBUM_MAX = 64;
@@ -31,22 +28,22 @@ class FeedService {
 	}
 
 	/**
-	 * @return array{taste: bool, results: list<array<string, mixed>>, saved: int, hidden: int}|null
+	 * @return array{results: list<array<string, mixed>>, saved: int, hidden: int}|null
 	 *   the live results of the user, newest first; null before the first run
 	 */
 	public function feed(string $userId): ?array {
-		$file = $this->files->results($userId);
-		if ($file === null) {
+		$results = $this->files->results($userId);
+		if ($results === null) {
 			return null;
 		}
 		$hidden = $this->decisions->of($userId, Decisions::HIDDEN_RESULT);
 		$saved = $this->decisions->of($userId, Decisions::SAVED_RESULT);
 		$live = array_values(array_filter(
-			$file['results'],
+			$results,
 			static fn (array $result): bool => !array_key_exists($result['id'], $hidden) && !array_key_exists($result['id'], $saved),
 		));
 		usort($live, static fn (array $a, array $b): int => [$b['end'], $b['start'], $a['id']] <=> [$a['end'], $a['start'], $b['id']]);
-		return ['taste' => $file['taste'], 'results' => $live, 'saved' => count($saved), 'hidden' => count($hidden)];
+		return ['results' => $live, 'saved' => count($saved), 'hidden' => count($hidden)];
 	}
 
 	/**
@@ -58,15 +55,33 @@ class FeedService {
 	}
 
 	/**
-	 * @return list<int> the file ids of one view of a live result that the user did not hide, best first
+	 * @return array<string, mixed>|null the result with this id that the user saved or hid
 	 */
-	public function photos(string $userId, string $id, string $view): array {
-		if ($this->result($userId, $id) === null) {
-			return [];
+	public function decided(string $userId, string $id, string $kind): ?array {
+		if (!array_key_exists($id, $this->decisions->of($userId, $kind))) {
+			return null;
 		}
+		$found = array_filter($this->files->results($userId) ?? [], static fn (array $result): bool => $result['id'] === $id);
+		return $found === [] ? null : reset($found);
+	}
+
+	/**
+	 * @param string[] $ids
+	 * @return array<string, array<string, list<int>>> by result id, then view: the file ids that the user did not hide, best first
+	 */
+	public function views(string $userId, array $ids): array {
 		$hidden = $this->decisions->of($userId, Decisions::HIDDEN_PHOTO);
-		$ids = array_column($this->files->photos($userId, $id, $view) ?? [], 'fileid');
-		return array_values(array_filter($ids, static fn (int $fileId): bool => !array_key_exists("$view:$fileId", $hidden)));
+		return array_map(static fn (array $views): array => array_combine(
+			array_keys($views),
+			array_map(
+				static fn (string $view, array $fileIds): array => array_values(array_filter(
+					$fileIds,
+					static fn (int $fileId): bool => !array_key_exists("$view:$fileId", $hidden),
+				)),
+				array_keys($views),
+				$views,
+			),
+		), $this->files->views($userId, $ids));
 	}
 
 	/**
@@ -90,17 +105,20 @@ class FeedService {
 	 *
 	 * @param int[] $ids
 	 * @return array{done: int, refused: array<int, string>} refused by file id, with a key of WHY
+	 * @throws FeedException
 	 */
 	public function act(string $userId, string $id, string $view, string $action, array $ids, string $album = ''): array {
-		$allowed = $this->photos($userId, $id, $view);
+		if ($this->result($userId, $id) === null) {
+			throw new FeedException('gone');
+		}
 		$ids = array_values(array_unique($ids));
-		$members = array_values(array_intersect($ids, $allowed));
+		$members = array_values(array_intersect($ids, $this->views($userId, [$id])[$id][$view] ?? []));
 		$refused = array_fill_keys(array_diff($ids, $members), 'not_member');
 		if ($action === 'trash') {
 			if ($view !== 'delete') {
-				throw new RuntimeException('only the delete view moves photos to the trash');
+				throw new FeedException('trash_view');
 			}
-			$done = $this->apply->trashFiles($userId, $members, $allowed, $this->files->time($userId), "feed:$id");
+			$done = $this->apply->trashFiles($userId, $members, $this->files->time($userId), "feed:$userId:$id");
 			$gone = array_merge(...array_map(
 				static fn (string $v): array => array_map(static fn (int $fileId): string => "$v:$fileId", $done['trashed']),
 				FeedFiles::VIEWS,
@@ -117,7 +135,7 @@ class FeedService {
 		if ($action === 'favorite') {
 			$tags = $this->tagManager->load('files', [], false, $userId);
 			if ($tags === null) {
-				throw new RuntimeException('the favorites cannot be read');
+				throw new FeedException('favorites');
 			}
 			foreach ($readable as $fileId) {
 				$tags->addToFavorites($fileId);
@@ -125,13 +143,16 @@ class FeedService {
 			return ['done' => count($readable), 'refused' => $refused];
 		}
 		if ($action === 'album') {
-			$mapper = $this->albums($userId);
 			$name = self::albumName($album);
+			if ($readable === []) {
+				throw new FeedException('no_photo');
+			}
+			$mapper = $this->albums($userId);
 			$known = $mapper->getByName($name, $userId);
 			$albumId = $known === null ? $mapper->create($userId, $name)->getId() : $known->getId();
-			return ['done' => $this->addFiles($mapper, $albumId, $userId, $readable), 'refused' => $refused];
+			return ['done' => $this->apply->addToAlbum($userId, $albumId, $name, $readable), 'refused' => $refused];
 		}
-		throw new RuntimeException('action must be favorite, album, hide or trash');
+		throw new FeedException('action');
 	}
 
 	public function hide(string $userId, string $id): bool {
@@ -139,14 +160,27 @@ class FeedService {
 	}
 
 	/**
+	 * Take back the hide or the save of a result. A saved album stays.
+	 */
+	public function undo(string $userId, string $id): bool {
+		return $this->decisions->remove($userId, Decisions::HIDDEN_RESULT, [$id])
+			+ $this->decisions->remove($userId, Decisions::SAVED_RESULT, [$id]) > 0;
+	}
+
+	/**
 	 * Save the picks of a live result as a new album. The run never changes it.
 	 *
 	 * @return array{album: string, added: int}|null null when the result is not live
+	 * @throws FeedException
 	 */
 	public function save(string $userId, string $id): ?array {
 		$result = $this->result($userId, $id);
 		if ($result === null) {
 			return null;
+		}
+		$picks = $this->readable($userId, $this->views($userId, [$id])[$id]['picks']);
+		if ($picks === []) {
+			throw new FeedException('no_photo');
 		}
 		$mapper = $this->albums($userId);
 		$base = self::albumName(FeedFiles::title($result));
@@ -154,46 +188,52 @@ class FeedService {
 		for ($n = 2; $mapper->getByName($name, $userId) !== null; $n++) {
 			$name = mb_substr($base, 0, self::ALBUM_MAX - 6) . " ($n)";
 		}
-		$picks = $this->readable($userId, $this->photos($userId, $id, 'picks'));
 		$albumId = $mapper->create($userId, $name)->getId();
 		$this->decisions->add($userId, Decisions::SAVED_RESULT, [$id], $albumId);
-		return ['album' => $name, 'added' => $this->addFiles($mapper, $albumId, $userId, $picks)];
+		return ['album' => $name, 'added' => $this->apply->addToAlbum($userId, $albumId, $name, $picks)];
 	}
 
+	/**
+	 * @return string|null the name of the album of a saved result, while the album exists
+	 */
+	public function savedAlbum(string $userId, string $id): ?string {
+		$albumId = $this->decisions->of($userId, Decisions::SAVED_RESULT)[$id] ?? null;
+		if ($albumId === null) {
+			return null;
+		}
+		$album = $this->albums($userId)->get($albumId);
+		return $album !== null && $album->getUserId() === $userId ? $album->getTitle() : null;
+	}
+
+	/**
+	 * @return string|null the name when the user has an album of this name
+	 */
+	public function albumOf(string $userId, string $name): ?string {
+		$name = self::cleanAlbum($name);
+		return $name !== '' && $this->albums($userId)->getByName($name, $userId) !== null ? $name : null;
+	}
+
+	/**
+	 * @throws FeedException when the name is empty
+	 */
 	public static function albumName(string $text): string {
-		$name = trim(mb_substr(trim(preg_replace('/[\x00-\x1f\x7f\/]+/u', ' ', $text) ?? ''), 0, self::ALBUM_MAX));
+		$name = self::cleanAlbum($text);
 		if ($name === '') {
-			throw new RuntimeException('the album needs a name');
+			throw new FeedException('album_name');
 		}
 		return $name;
+	}
+
+	private static function cleanAlbum(string $text): string {
+		return trim(mb_substr(ApplyService::cleanName($text), 0, self::ALBUM_MAX));
 	}
 
 	private function albums(string $userId): AlbumMapper {
 		$user = $this->users->get($userId);
 		if ($user === null || !$this->apps->isEnabledForUser('photos', $user)) {
-			throw new RuntimeException('the Photos app must be enabled for the user');
+			throw new FeedException('photos_off');
 		}
 		return $this->container->get(AlbumMapper::class);
-	}
-
-	/**
-	 * @param int[] $ids
-	 */
-	private function addFiles(AlbumMapper $mapper, int $albumId, string $userId, array $ids): int {
-		$have = array_map(static fn ($file): int => $file->getFileId(), $mapper->getForAlbumIdAndUserWithFiles($albumId, $userId, []));
-		$added = 0;
-		foreach (array_diff($ids, $have) as $fileId) {
-			try {
-				$mapper->addFile($albumId, $fileId, $userId);
-				$added++;
-			} catch (AlreadyInAlbumException) {
-			} catch (Exception $e) {
-				if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
-					throw $e;
-				}
-			}
-		}
-		return $added;
 	}
 
 	/**

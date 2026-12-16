@@ -1,4 +1,4 @@
-"""The contract with the engine: the manifest columns and the variant names."""
+"""The contract with the engine: manifest, variant names and feed files."""
 
 import re
 import subprocess
@@ -36,3 +36,28 @@ def test_run_script_needs_the_golden_contract():
     golden = (REPO / "test" / "golden" / "contract.txt").read_text().strip()
     script = (REPO / "host" / "rueckschau-run.sh").read_text()
     assert re.findall(r"^contract=(\S+)$", script, re.MULTILINE) == [golden]
+
+
+def _golden(name):
+    return (REPO / "test" / "golden" / name).read_text().split()
+
+
+def test_feed_columns_equal_the_golden_list():
+    """The app and the bridge check the photos.tsv header of the engine."""
+    golden = _golden("feed_columns.txt")
+    php = (REPO / "app/rueckschau/lib/Service/FeedFiles.php").read_text()
+    found = re.search(r"PHOTO_COLUMNS = \[(.*)\];", php)[1]
+    assert re.findall(r"'(\w+)'", found) == golden
+    bridge = (REPO / "host" / "rueckschau-bridge.sh").read_text()
+    header = re.search(r"^feed_header=\$'(.*)'$", bridge, re.MULTILINE)[1]
+    assert header.split(r"\t") == golden
+
+
+def test_feed_page_reads_only_the_golden_result_keys():
+    """Each key that the app reads from results.json is a key of the engine."""
+    php = (REPO / "app/rueckschau/lib/Service/FeedFiles.php").read_text()
+    body = php[php.index("function clean(") :]
+    read = set(re.findall(r"\$result\['(\w+)'\]", body))
+    read |= set(re.findall(r"\$text\('(\w+)'\)", body))
+    assert {"id", "photos", "views", "place"} <= read
+    assert read <= set(_golden("feed_keys.txt"))

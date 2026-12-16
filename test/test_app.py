@@ -389,7 +389,9 @@ SUMMARY = json.dumps(
 
 
 def _owned_ids():
-    manifest = psql((REPO / "sql" / "export.sql").read_text(), "-v", f"uid={USER}")
+    manifest = psql(
+        (REPO / "sql" / "export.sql").read_text(), "-v", f"uid={USER}", "-v", "shares=0"
+    )
     return sorted(int(line.split("\t")[0]) for line in manifest.splitlines())
 
 
@@ -652,12 +654,14 @@ def _feed_http(feed_user, path, data=None, csrf=False):
     return _http(path, data, csrf, user=FEED_USER, password=feed_user["password"])
 
 
-def _post(feed_user, path, data):
-    """POST with the OCS header; return the path and the query of the redirect."""
+def _post(feed_user, path, data=None):
+    """POST with the OCS header, or GET without data; return the redirect."""
     auth = base64.b64encode(f"{FEED_USER}:{feed_user['password']}".encode()).decode()
     request = urllib.request.Request(
         URL + path,
-        data=urllib.parse.urlencode(data, doseq=True).encode(),
+        data=None
+        if data is None
+        else urllib.parse.urlencode(data, doseq=True).encode(),
         headers={"Authorization": f"Basic {auth}", "OCS-APIRequest": "true"},
     )
     with pytest.raises(urllib.error.HTTPError) as caught:
@@ -738,8 +742,11 @@ def feed_user(enabled):
         subprocess.run(
             [*occ, "user:delete", FEED_USER], env=env, capture_output=True, check=True
         )
-        www('rm -rf "$1/users/$2"', enabled, FEED_USER)
         assert _decisions() == []
+        left = www(
+            'test -e "$1/users/$2" && echo left || echo gone', enabled, FEED_USER
+        )
+        assert left.stdout.strip() == "gone"
 
 
 @pytest.fixture
@@ -801,9 +808,7 @@ def feed(feed_user, tmp_path):
         for rid, view, ids in rows
         for rank, fileid in reversed(list(enumerate(ids)))
     ]
-    (tmp_path / "results.json").write_text(
-        json.dumps({"taste": False, "results": results})
-    )
+    (tmp_path / "results.json").write_text(json.dumps({"results": results}))
     (tmp_path / "photos.tsv").write_text(
         "result\tview\trank\tfileid\tscore\n" + "".join(lines)
     )
@@ -826,21 +831,30 @@ def test_feed_lists_the_live_results_newest_first(feed, feed_user):
     assert "Bad Id" not in page
     assert "zz-long" not in page
     assert "the quality of the photos" in page
+    assert "6 photos, 0 favorites. Order by quality" in page
+    assert "Picks: 3" in page
     page = _feed_http(feed_user, "/apps/rueckschau/feed?scope=trips")[1]
     assert trip in page
     assert "Year 1999" not in page
+    for crafted in ("saved=year:1999", "hid=year:1999", "saved=x<b>", "error=x"):
+        page = _feed_http(feed_user, f"/apps/rueckschau/feed?{crafted}")[1]
+        assert 'class="notice' not in page
 
 
 def test_view_lists_the_photos_by_rank(feed, feed_user):
-    """A view lists its photos by rank; other users and other ids get 404."""
+    """A view lists its photos by rank; another result goes back to the feed."""
     page = _feed_http(feed_user, VIEW.format("picks"))[1]
     assert _ids(page) == [str(i) for i in (feed["a"], feed["b"], FOREIGN)]
+    assert f'/f/{feed["a"]}"' in page
+    assert "Your favorites of this part" in page
     assert _ids(_feed_http(feed_user, VIEW.format("delete"))[1]) == [
         str(feed[n]) for n in "def"
     ]
     assert _feed_http(feed_user, VIEW.format("nothing"))[0] == 404
-    assert _feed_http(feed_user, "/apps/rueckschau/feed/year:1998/picks")[0] == 404
-    assert _http(VIEW.format("picks"), csrf=False)[0] == 404
+    target, query = _post(feed_user, "/apps/rueckschau/feed/year:1998/picks")
+    assert target.endswith("/apps/rueckschau/feed")
+    assert query == {"error": ["gone"]}
+    assert _http(VIEW.format("picks"), csrf=False)[0] == 303
 
 
 def test_photo_actions_keep_to_the_view(feed, feed_user):
@@ -860,24 +874,37 @@ def test_photo_actions_keep_to_the_view(feed, feed_user):
         feed_user, picks, {"action": "album", "album": "zz feed/album", "ids[]": [a, b]}
     )[1]
     assert query["done"] == ["2"]
+    notice = urllib.parse.urlencode(query, doseq=True)
+    assert (
+        "added to the album <strong>zz feed album</strong>"
+        in (_feed_http(feed_user, f"{picks}?{notice}")[1])
+    )
     assert _post(
         feed_user, picks, {"action": "album", "album": "zz feed album", "ids[]": [a]}
     )[1]["done"] == ["0"]
+    for album, ids, why in (
+        (" ", [a], "album_name"),
+        ("zz none", [FOREIGN], "no_photo"),
+    ):
+        query = _post(
+            feed_user, picks, {"action": "album", "album": album, "ids[]": ids}
+        )[1]
+        assert query["error"] == [why]
     assert _feed_albums() == {"zz feed album": sorted([a, b])}
     assert (
-        _feed_http(
-            feed_user, picks, {"action": "album", "album": " ", "ids[]": [a]}, True
-        )[0]
-        == 400
+        "The album needs a name."
+        in _feed_http(feed_user, f"{picks}?error=album_name")[1]
     )
 
     assert _post(feed_user, picks, {"action": "hide", "ids[]": [b]})[1]["done"] == ["1"]
-    assert _ids(_feed_http(feed_user, picks)[1]) == [str(a), str(FOREIGN)]
+    page = _feed_http(feed_user, picks)[1]
+    assert _ids(page) == [str(a), str(FOREIGN)]
+    assert "Picks: 2" in page
+    assert "Picks: 2" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
     assert str(b) in _ids(_feed_http(feed_user, VIEW.format("best"))[1])
     assert _decisions() == [f"photo-hidden\tpicks:{b}\t"]
-    assert (
-        _feed_http(feed_user, picks, {"action": "trash", "ids[]": [a]}, True)[0] == 400
-    )
+    query = _post(feed_user, picks, {"action": "trash", "ids[]": [a]})[1]
+    assert query["error"] == ["trash_view"]
 
 
 def test_feed_posts_need_the_csrf_check(feed, feed_user):
@@ -898,20 +925,23 @@ def test_result_actions_take_the_result_out_of_the_feed(feed, feed_user):
         feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"}
     )
     assert target.endswith("/apps/rueckschau/feed")
-    assert query["saved"] == ["Year 1999"]
+    assert query == {"saved": ["year:1999"]}
     assert _feed_albums() == {"Year 1999": sorted([feed["a"], feed["b"]])}
-    assert "Year 1999" not in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
-    assert _feed_http(feed_user, VIEW.format("picks"))[0] == 404
-    assert (
-        _feed_http(
-            feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"}, True
-        )[0]
-        == 404
-    )
+    page = _feed_http(feed_user, "/apps/rueckschau/feed?saved=year:1999")[1]
+    assert "The album <strong>Year 1999</strong> holds the picks of Year 1999" in page
+    assert 'value="undo"' in page
+    assert ">Year 1999</a>" not in page
+    assert _post(feed_user, VIEW.format("picks"))[1] == {"error": ["gone"]}
+    assert _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"})[
+        1
+    ] == {"error": ["gone"]}
 
-    assert _post(feed_user, f"/apps/rueckschau/feed/{TRIP_ID}", {"action": "hide"})[1][
-        "hid"
-    ] == ["1"]
+    target, query = _post(
+        feed_user,
+        f"/apps/rueckschau/feed/{TRIP_ID}",
+        {"action": "hide", "scope": "trips", "page": "2"},
+    )
+    assert query == {"hid": [TRIP_ID], "scope": ["trips"], "page": ["2"]}
     assert (
         "No live result. 1 saved as albums, 1 hidden."
         in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
@@ -924,10 +954,15 @@ def test_result_actions_take_the_result_out_of_the_feed(feed, feed_user):
         f"result-saved\tyear:1999\t{album}",
     ]
 
-    _write_sql(f"DELETE FROM oc_rueckschau_decisions WHERE user_id = '{FEED_USER}'")
+    query = _post(feed_user, f"/apps/rueckschau/feed/{TRIP_ID}", {"action": "undo"})[1]
+    assert query == {"undone": ["1"]}
+    assert "Trip 1999-05-01" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "undo"})
+    assert _decisions() == []
     assert _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"})[1][
         "saved"
-    ] == ["Year 1999 (2)"]
+    ] == ["year:1999"]
+    assert sorted(_feed_albums()) == ["Year 1999", "Year 1999 (2)"]
 
 
 def test_settings_form_checks_and_stores_the_scopes(feed_user):
@@ -980,6 +1015,38 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
     assert 'value="30"' in page
     assert re.search(r'name="on" value="1"\s+checked', page) is not None
+    try:
+        _occ("app:enable", "rueckschau", "--groups", "admin")
+        assert FEED_USER not in _occ("rueckschau:users").split()
+    finally:
+        _occ("app:enable", "rueckschau")
+    assert FEED_USER in _occ("rueckschau:users").split()
+
+    defaults = {
+        "name[]": ["year", "trips", "months", "places"],
+        "by[]": ["year", "trip", "month", "place"],
+        "min_photos[]": ["1", "20", "100", "50"],
+        "size[]": ["200", "40", "20", "20"],
+        "spread[]": ["top", "days", "days", "top"],
+    }
+    _post(feed_user, "/apps/rueckschau/settings", {"on": "1", **defaults})
+    assert json.loads(_occ("rueckschau:user", FEED_USER)) == {}
+    big = {
+        "name[]": ["year"],
+        "by[]": ["year"],
+        "min_photos[]": ["1000000"],
+        "size[]": ["30"],
+        "spread[]": ["top"],
+    }
+    _post(feed_user, "/apps/rueckschau/settings", {"on": "1", **big})
+    stored = json.loads(_occ("rueckschau:user", FEED_USER))["scopes"]
+    assert [s["min_photos"] for s in stored] == [1000000]
+    _post(
+        feed_user,
+        "/apps/rueckschau/settings",
+        {"on": "1", **big, "name[]": ["a" * 33]},
+    )
+    assert json.loads(_occ("rueckschau:user", FEED_USER))["scopes"] == stored
 
     _post(feed_user, "/apps/rueckschau/settings", {"name[]": ["year"], **rows})
     assert FEED_USER not in _occ("rueckschau:users").split()
@@ -989,7 +1056,9 @@ def test_trash_takes_only_checked_delete_candidates(feed, feed_user):
     """Only a delete candidate goes to the trash; a favorite stays."""
     d, f = feed["d"], feed["f"]
     _post(feed_user, VIEW.format("best"), {"action": "favorite", "ids[]": [f]})
-    assert "Not offered: favorite" in _feed_http(feed_user, VIEW.format("delete"))[1]
+    page = _feed_http(feed_user, VIEW.format("delete"))[1]
+    assert "Not for the trash: favorite" in page
+    assert " disabled" not in page
     query = _post(
         feed_user,
         VIEW.format("delete"),
@@ -1004,3 +1073,9 @@ def test_trash_takes_only_checked_delete_candidates(feed, feed_user):
         str(feed["e"]),
         str(f),
     ]
+    for view in ("picks", "best"):
+        page = _feed_http(feed_user, f"/apps/rueckschau/feed/{TRIP_ID}/{view}")[1]
+        assert str(d) not in _ids(page)
+    assert {f"photo-hidden\t{v}:{d}\t" for v in ("picks", "best", "delete")} <= set(
+        _decisions()
+    )

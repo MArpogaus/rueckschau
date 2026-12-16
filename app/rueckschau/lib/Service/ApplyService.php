@@ -9,6 +9,7 @@ use OCA\Photos\Exception\AlreadyInAlbumException;
 use OCA\Files_Trashbin\Trashbin;
 use OCP\App\IAppManager;
 use OCP\Config\IUserConfig;
+use OCP\DB\Exception;
 use OCP\IAppConfig;
 use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\File;
@@ -189,26 +190,21 @@ class ApplyService {
 	 * @return array<int, array<int, ?string>> by group id, then member file id
 	 */
 	public function copyVerdicts(string $userId, array $groups, int $since): array {
-		$user = $this->users->get($userId);
-		$trash = $user !== null && $this->apps->isEnabledForUser('files_trashbin', $user);
+		$members = array_merge([], ...array_map(static fn (array $group): array => array_column($group['members'], 'fileid'), array_values($groups)));
+		$base = $this->deleteVerdicts($userId, $members, $since);
 		$home = $this->root->getUserFolder($userId);
-		$favorites = $this->tagManager->load('files', [], false, $userId)?->getFavorites();
-		$folders = $this->protectedFolders();
 		$verdicts = [];
 		foreach ($groups as $id => $group) {
 			$keeper = $group['keeper'];
 			$keeperNode = $this->file($home, $userId, $keeper['fileid']);
 			foreach ($group['members'] as $member) {
-				$node = $this->file($home, $userId, $member['fileid']);
+				$why = $base[$member['fileid']];
 				$verdicts[$id][$member['fileid']] = match (true) {
-					!$trash => 'trash_off',
-					!is_array($favorites) => 'favorites_unreadable',
+					in_array($why, ['trash_off', 'favorites_unreadable'], true) => $why,
 					$member['fileid'] === $keeper['fileid'] => 'keeper',
-					$node === null => 'not_file',
-					in_array($member['fileid'], $favorites, true) => 'favorite',
-					$this->isProtected($home->getRelativePath($node->getPath()), $folders) => 'protected',
+					$why !== null && $why !== 'changed' => $why,
 					$keeperNode === null => 'keeper_gone',
-					$node->getMTime() > $since || $keeperNode->getMTime() > $since => 'changed',
+					$why === 'changed' || $keeperNode->getMTime() > $since => 'changed',
 					$member['w'] * $member['h'] >= $keeper['w'] * $keeper['h'] => 'pixels',
 					default => null,
 				};
@@ -230,30 +226,14 @@ class ApplyService {
 			throw new MissingGroupException("no group $group in the copies file of $year");
 		}
 		$verdicts = $this->copyVerdicts($userId, [$group => $found], $this->bridge->copiesTime($year))[$group];
-		$home = $this->root->getUserFolder($userId);
-		$trashed = [];
-		$refused = [];
-		try {
-			foreach (array_unique($ids) as $id) {
-				if (!array_key_exists($id, $verdicts)) {
-					$refused[$id] = 'not_member';
-				} elseif ($verdicts[$id] !== null) {
-					$refused[$id] = $verdicts[$id];
-				} elseif ($this->moveToTrash($home, $userId, $id)) {
-					$trashed[] = $id;
-				} else {
-					$refused[$id] = 'trash_failed';
-				}
-			}
-		} finally {
-			$this->journal("trash:$year:$group", $trashed, array_keys($refused));
-		}
-		return ['trashed' => $trashed, 'refused' => $refused];
+		return $this->trash($userId, $ids, $verdicts, "$year:$group");
 	}
 
 	/**
-	 * Check each delete candidate of a feed view. A null value means that
-	 * the file may go to the trash now; a key of WHY says why it may not.
+	 * Check each delete candidate of a feed view, and each member of a group
+	 * of copies. A null value means that the file may go to the trash now; a
+	 * key of WHY says why it may not. A file that is newer than $since (the
+	 * time of the engine file) changed after the run.
 	 *
 	 * @param int[] $ids
 	 * @return array<int, ?string> by file id
@@ -281,35 +261,42 @@ class ApplyService {
 	}
 
 	/**
-	 * Move the checked delete candidates to the trash of the user. Only the
-	 * ids in $allowed may go. Never deletes for good.
+	 * Move delete candidates of a feed view to the trash of the user. Never
+	 * deletes for good.
 	 *
 	 * @param int[] $ids
-	 * @param int[] $allowed
 	 * @return array{trashed: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 */
-	public function trashFiles(string $userId, array $ids, array $allowed, int $since, string $label): array {
-		$ids = array_values(array_unique($ids));
-		$verdicts = $this->deleteVerdicts($userId, array_values(array_intersect($ids, $allowed)), $since);
-		$home = $this->root->getUserFolder($userId);
-		$trashed = [];
-		$refused = [];
+	public function trashFiles(string $userId, array $ids, int $since, string $label): array {
+		return $this->trash($userId, $ids, $this->deleteVerdicts($userId, $ids, $since), $label);
+	}
+
+	/**
+	 * Add files to an album of the user. Files in the album stay as they are.
+	 *
+	 * @param int[] $ids
+	 * @return int the number of added files
+	 */
+	public function addToAlbum(string $userId, int $albumId, string $name, array $ids): int {
+		$mapper = $this->container->get(AlbumMapper::class);
+		$have = array_map(static fn ($file): int => $file->getFileId(), $mapper->getForAlbumIdAndUserWithFiles($albumId, $userId, []));
+		$added = [];
 		try {
-			foreach ($ids as $id) {
-				if (!array_key_exists($id, $verdicts)) {
-					$refused[$id] = 'not_member';
-				} elseif ($verdicts[$id] !== null) {
-					$refused[$id] = $verdicts[$id];
-				} elseif ($this->moveToTrash($home, $userId, $id)) {
-					$trashed[] = $id;
-				} else {
-					$refused[$id] = 'trash_failed';
-				}
-			}
+			$this->addFiles($mapper, $albumId, $userId, array_diff($ids, $have), $added);
 		} finally {
-			$this->journal("trash:$label", $trashed, array_keys($refused));
+			if ($added !== []) {
+				$this->journal("album:$name", $added, []);
+			}
 		}
-		return ['trashed' => $trashed, 'refused' => $refused];
+		return count($added);
+	}
+
+	/**
+	 * Clean a text for an album name: no control characters, no slash and
+	 * single spaces.
+	 */
+	public static function cleanName(string $text): string {
+		return trim(preg_replace('/[\x00-\x1f\x7f\/\s]+/u', ' ', $text) ?? '');
 	}
 
 	/**
@@ -365,6 +352,51 @@ class ApplyService {
 		return false;
 	}
 
+	/**
+	 * @param int[] $ids
+	 * @param array<int, ?string> $verdicts by file id
+	 * @return array{trashed: int[], refused: array<int, string>}
+	 */
+	private function trash(string $userId, array $ids, array $verdicts, string $label): array {
+		$home = $this->root->getUserFolder($userId);
+		$trashed = [];
+		$refused = [];
+		try {
+			foreach (array_unique($ids) as $id) {
+				if (!array_key_exists($id, $verdicts)) {
+					$refused[$id] = 'not_member';
+				} elseif ($verdicts[$id] !== null) {
+					$refused[$id] = $verdicts[$id];
+				} elseif ($this->moveToTrash($home, $userId, $id)) {
+					$trashed[] = $id;
+				} else {
+					$refused[$id] = 'trash_failed';
+				}
+			}
+		} finally {
+			$this->journal("trash:$label", $trashed, array_keys($refused));
+		}
+		return ['trashed' => $trashed, 'refused' => $refused];
+	}
+
+	/**
+	 * @param int[] $ids
+	 * @param int[] $added the ids that the album took, filled as the adds go
+	 */
+	private function addFiles(AlbumMapper $mapper, int $albumId, string $userId, array $ids, array &$added): void {
+		foreach ($ids as $id) {
+			try {
+				$mapper->addFile($albumId, $id, $userId);
+				$added[] = $id;
+			} catch (AlreadyInAlbumException) {
+			} catch (Exception $e) {
+				if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+					throw $e;
+				}
+			}
+		}
+	}
+
 	private function moveToTrash(Folder $home, string $userId, int $id): bool {
 		$node = $this->file($home, $userId, $id);
 		$path = $node === null ? null : $home->getRelativePath($node->getPath());
@@ -409,8 +441,7 @@ class ApplyService {
 		if (!preg_match($date, $trip['start']) || !preg_match($date, $trip['end'])) {
 			return null;
 		}
-		$clean = static fn (string $text): string => trim(preg_replace('/[\x00-\x1f\x7f\/ ]+/u', ' ', $text));
-		$place = trim(mb_substr($clean($trip['place']), 0, 64));
+		$place = trim(mb_substr(self::cleanName($trip['place']), 0, 64));
 		$name = 'Reise ' . $trip['start'] . ' bis ' . $trip['end'];
 		return $place === '' ? $name : "$name ($place)";
 	}
@@ -445,13 +476,7 @@ class ApplyService {
 		$added = [];
 		$removed = [];
 		try {
-			foreach ($add as $id) {
-				try {
-					$mapper->addFile($albumId, $id, $userId);
-					$added[] = $id;
-				} catch (AlreadyInAlbumException) {
-				}
-			}
+			$this->addFiles($mapper, $albumId, $userId, $add, $added);
 			foreach ($remove as $id) {
 				$mapper->removeFile($albumId, $id);
 				$removed[] = $id;

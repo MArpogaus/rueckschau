@@ -23,7 +23,6 @@ class Version200Date20261216000000 extends SimpleMigrationStep {
 		$table->addColumn('kind', Types::STRING, ['notnull' => true, 'length' => 16]);
 		$table->addColumn('object', Types::STRING, ['notnull' => true, 'length' => 128]);
 		$table->addColumn('album', Types::BIGINT, ['notnull' => false, 'unsigned' => true]);
-		$table->addColumn('created', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
 		$table->setPrimaryKey(['id']);
 		$table->addUniqueIndex(['user_id', 'kind', 'object'], 'rueckschau_dec_uko');
 		return $schema;

@@ -54,4 +54,31 @@ class FeedSettings {
 		}
 		return $file;
 	}
+
+	public function on(string $userId): bool {
+		return $this->userConfig->getValueString($userId, self::APP, self::ON, '') === '1';
+	}
+
+	/**
+	 * Check the scopes file with the rules of the engine and store it with
+	 * the switch. Nothing is stored when the check finds an error.
+	 *
+	 * @param array<string, mixed> $content
+	 * @return array<string, string> the errors of ScopeRules::check
+	 */
+	public function save(string $userId, bool $on, array $content): array {
+		$errors = ScopeRules::check($content);
+		if ($errors !== []) {
+			return $errors;
+		}
+		foreach (self::KEYS as $key) {
+			if (array_key_exists($key, $content)) {
+				$this->userConfig->setValueString($userId, self::APP, $key, json_encode($content[$key], JSON_UNESCAPED_UNICODE));
+			} else {
+				$this->userConfig->deleteUserConfig($userId, self::APP, $key);
+			}
+		}
+		$this->userConfig->setValueString($userId, self::APP, self::ON, $on ? '1' : '0');
+		return [];
+	}
 }

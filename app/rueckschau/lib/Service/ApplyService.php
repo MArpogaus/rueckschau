@@ -38,7 +38,7 @@ class ApplyService {
 		'keeper_gone' => 'the keeper is gone',
 		'changed' => 'changed since the run',
 		'pixels' => 'the member has no fewer pixels than the keeper',
-		'not_member' => 'not a member of the group',
+		'not_member' => 'not a member of the group or view',
 		'trash_failed' => 'the trash did not take the file',
 	];
 
@@ -247,6 +247,67 @@ class ApplyService {
 			}
 		} finally {
 			$this->journal("trash:$year:$group", $trashed, array_keys($refused));
+		}
+		return ['trashed' => $trashed, 'refused' => $refused];
+	}
+
+	/**
+	 * Check each delete candidate of a feed view. A null value means that
+	 * the file may go to the trash now; a key of WHY says why it may not.
+	 *
+	 * @param int[] $ids
+	 * @return array<int, ?string> by file id
+	 */
+	public function deleteVerdicts(string $userId, array $ids, int $since): array {
+		$user = $this->users->get($userId);
+		$trash = $user !== null && $this->apps->isEnabledForUser('files_trashbin', $user);
+		$home = $this->root->getUserFolder($userId);
+		$favorites = $this->tagManager->load('files', [], false, $userId)?->getFavorites();
+		$folders = $this->protectedFolders();
+		$verdicts = [];
+		foreach (array_unique($ids) as $id) {
+			$node = $this->file($home, $userId, $id);
+			$verdicts[$id] = match (true) {
+				!$trash => 'trash_off',
+				!is_array($favorites) => 'favorites_unreadable',
+				$node === null => 'not_file',
+				in_array($id, $favorites, true) => 'favorite',
+				$this->isProtected($home->getRelativePath($node->getPath()), $folders) => 'protected',
+				$node->getMTime() > $since => 'changed',
+				default => null,
+			};
+		}
+		return $verdicts;
+	}
+
+	/**
+	 * Move the checked delete candidates to the trash of the user. Only the
+	 * ids in $allowed may go. Never deletes for good.
+	 *
+	 * @param int[] $ids
+	 * @param int[] $allowed
+	 * @return array{trashed: int[], refused: array<int, string>} refused by file id, with a key of WHY
+	 */
+	public function trashFiles(string $userId, array $ids, array $allowed, int $since, string $label): array {
+		$ids = array_values(array_unique($ids));
+		$verdicts = $this->deleteVerdicts($userId, array_values(array_intersect($ids, $allowed)), $since);
+		$home = $this->root->getUserFolder($userId);
+		$trashed = [];
+		$refused = [];
+		try {
+			foreach ($ids as $id) {
+				if (!array_key_exists($id, $verdicts)) {
+					$refused[$id] = 'not_member';
+				} elseif ($verdicts[$id] !== null) {
+					$refused[$id] = $verdicts[$id];
+				} elseif ($this->moveToTrash($home, $userId, $id)) {
+					$trashed[] = $id;
+				} else {
+					$refused[$id] = 'trash_failed';
+				}
+			}
+		} finally {
+			$this->journal("trash:$label", $trashed, array_keys($refused));
 		}
 		return ['trashed' => $trashed, 'refused' => $refused];
 	}

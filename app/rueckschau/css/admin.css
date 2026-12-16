@@ -2,3 +2,37 @@
 	font-family: var(--font-face-monospace, monospace);
 	white-space: pre-wrap;
 }
+
+#rueckschau .scopes input[type='text'] {
+	width: 12em;
+}
+
+#rueckschau .scopes input[type='number'] {
+	width: 7em;
+}
+
+#rueckschau .error {
+	color: var(--color-error-text, var(--color-error));
+}
+
+#rueckschau .notice {
+	padding: 8px 12px;
+	border-radius: var(--border-radius-large);
+	background: var(--color-background-hover);
+}
+
+#rueckschau label[for='rueckschau-book'],
+#rueckschau label[for='rueckschau-assisted'] {
+	display: inline-block;
+	min-width: 10em;
+}
+
+#rueckschau .scopes th {
+	padding-right: 12px;
+	text-align: start;
+}
+
+#rueckschau #rueckschau-book,
+#rueckschau #rueckschau-assisted {
+	width: 20em;
+}

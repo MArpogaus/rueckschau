@@ -1,7 +1,3 @@
-\if :{?shares}
-\else
-\set shares 0
-\endif
 WITH roots AS (
 	SELECT s.numeric_id AS storage, 'files' AS path
 	FROM oc_storages s
@@ -10,6 +6,7 @@ WITH roots AS (
 	SELECT fc.storage, fc.path
 	FROM oc_share sh
 	JOIN oc_filecache fc ON fc.fileid = sh.file_source
+		AND left(fc.path, 6) = 'files/'
 	LEFT JOIN oc_share own ON own.parent = sh.id
 		AND own.share_type = 2
 		AND own.share_with = :'uid'

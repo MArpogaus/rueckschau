@@ -30,8 +30,13 @@ text_max=1048576
 photos_header=$'fileid\tevent\ttrip\tmoment\tmotive\tscene\tscore\tslot\treason'
 copies_header=$'group\tfileid\tkeeper\tcos\tw\th'
 target_re='^([0-9]{4}|evaluate|feed)$'
+request_re='^([0-9]{4}|evaluate)$'
 feed_max=67108864
 feed_header=$'result\tview\trank\tfileid\tscore'
+
+stage() {
+	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"' sh "$1" "$2"
+}
 
 case ${1:-} in
 request)
@@ -39,7 +44,7 @@ request)
 head -c 16 -- "$1/request"
 rm -f -- "$1/request"' sh "$dir" </dev/null)
 	target=${target%$'\n'}
-	[[ $target =~ $target_re ]] || die "no valid request"
+	[[ $target =~ $request_re ]] || die "no valid request"
 	echo "$target"
 	;;
 status)
@@ -81,12 +86,11 @@ photos)
 	python3 -I -c 'import json, sys
 sys.exit(not isinstance(json.load(sys.stdin).get("trips"), list))' <"$json" ||
 		die "$json is not a summary with a trips list"
-	stage='umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"'
 	new_tsv="" new_json="" new_trips=""
 	trap 'if [[ -n $new_tsv$new_json$new_trips ]]; then www rm -f -- ${new_tsv:+"$new_tsv"} ${new_json:+"$new_json"} ${new_trips:+"$new_trips"} </dev/null || true; fi' EXIT
-	new_tsv=$(www sh -c "$stage" sh "$dir" "photos-$year.tsv" <"$tsv") || die "cannot copy $tsv"
-	new_json=$(www sh -c "$stage" sh "$dir" "summary-$year.json" <"$json") || die "cannot copy $json"
-	new_trips=$(www sh -c "$stage" sh "$dir" "tripphotos-$year.tsv" <"$trip_tsv") || die "cannot copy $trip_tsv"
+	new_tsv=$(stage "$dir" "photos-$year.tsv" <"$tsv") || die "cannot copy $tsv"
+	new_json=$(stage "$dir" "summary-$year.json" <"$json") || die "cannot copy $json"
+	new_trips=$(stage "$dir" "tripphotos-$year.tsv" <"$trip_tsv") || die "cannot copy $trip_tsv"
 	www sh -c 'mv -f "$1" "$4/photos-$5.tsv" && mv -f "$2" "$4/summary-$5.json" && mv -f "$3" "$4/tripphotos-$5.tsv"' sh \
 		"$new_tsv" "$new_json" "$new_trips" "$dir" "$year" </dev/null || die "cannot replace the files"
 	new_tsv="" new_json="" new_trips=""
@@ -99,7 +103,7 @@ copies)
 	[[ $(head -n 1 -- "$tsv") == "$copies_header" ]] || die "$tsv has a wrong header"
 	new=""
 	trap 'if [[ -n $new ]]; then www rm -f -- "$new" </dev/null || true; fi' EXIT
-	new=$(www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"' sh "$dir" "copies-$year.tsv" <"$tsv") || die "cannot copy $tsv"
+	new=$(stage "$dir" "copies-$year.tsv" <"$tsv") || die "cannot copy $tsv"
 	www sh -c 'mv -f "$1" "$2/copies-$3.tsv"' sh "$new" "$dir" "$year" </dev/null || die "cannot replace the copies file"
 	new=""
 	;;
@@ -114,11 +118,10 @@ sys.exit(not isinstance(json.load(sys.stdin).get("results"), list))' <"$json" ||
 	[[ -f $tsv && -s $tsv ]] || die "$tsv is missing or empty"
 	[[ $(wc -c <"$tsv") -le $feed_max ]] || die "$tsv is too large"
 	[[ $(head -n 1 -- "$tsv") == "$feed_header" ]] || die "$tsv has a wrong header"
-	stage='umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"'
 	new_json="" new_tsv=""
 	trap 'if [[ -n $new_json$new_tsv ]]; then www rm -f -- ${new_json:+"$new_json"} ${new_tsv:+"$new_tsv"} </dev/null || true; fi' EXIT
-	new_json=$(www sh -c "$stage" sh "$dir/users/$uid" results.json <"$json") || die "cannot copy $json"
-	new_tsv=$(www sh -c "$stage" sh "$dir/users/$uid" photos.tsv <"$tsv") || die "cannot copy $tsv"
+	new_json=$(stage "$dir/users/$uid" results.json <"$json") || die "cannot copy $json"
+	new_tsv=$(stage "$dir/users/$uid" photos.tsv <"$tsv") || die "cannot copy $tsv"
 	www sh -c 'mv -f "$1" "$3/photos.tsv" && mv -f "$2" "$3/results.json"' sh \
 		"$new_tsv" "$new_json" "$dir/users/$uid" </dev/null || die "cannot replace the files"
 	new_json="" new_tsv=""

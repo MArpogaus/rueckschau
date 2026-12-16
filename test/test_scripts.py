@@ -30,7 +30,8 @@ if [[ $1 == exec && $2 == -u ]]; then
 	echo abc123; exit 0
 fi
 if [[ $1 == exec ]]; then
-	cat >"$CALLS.sql"; [[ -n ${EXPORT_EMPTY-} ]] || printf '1\\tx\\n2\\tx\\n'
+	cat >"$CALLS.sql"; sleep "${EXPORT_SLEEP-0}"
+	[[ -n ${EXPORT_EMPTY-} ]] || printf '1\\tx\\n2\\tx\\n'
 	exit "$EXPORT_RC"
 fi
 if [[ ${*: -1} == contract ]]; then
@@ -915,7 +916,7 @@ def _feed(run, users="anna\nbob\n", **extra):
 
 
 def test_feed_runs_each_user_in_an_own_state(run):
-    """Each user gets a scopes file, an export with shares, an index and a feed."""
+    """Each user gets a scopes file and an export; one index; then each feed."""
     file = '{"scopes":[],"book_years":[2022,2023]}'
     proc, calls, state = _feed(run, USER_FILE=file)
     assert proc.returncode == 0, proc.stderr
@@ -929,11 +930,15 @@ def test_feed_runs_each_user_in_an_own_state(run):
         ["uid=anna", "shares=1"], ["uid=bob", "shares=1"],
     ]  # fmt: skip
     verbs = [a[a.index("img") + 1 :] for a in _engine_calls(run)]
-    assert [v[0] for v in verbs] == ["index", "evaluate", "feed"] * 2
+    assert [v[0] for v in verbs] == ["index", *["evaluate", "feed"] * 2]
     assert verbs[0][1:3] == ["--all-years", "--deadline"]
-    for uid, call in zip(("anna", "bob"), _engine_calls(run)[::3], strict=True):
+    union = state / "union"
+    assert f"{union}:/state:Z" in _engine_calls(run)[0]
+    assert (union / "export" / "manifest.tsv").read_text() == "1\tx\n2\tx\n"
+    assert (union / "params.yaml").read_text() == "years: [2024]\n"
+    for uid, call in zip(("anna", "bob"), _engine_calls(run)[1::2], strict=True):
         assert f"{state}/users/{uid}:/state:Z" in call
-        assert f"{state}/index:/index:Z" in call
+    assert all(f"{state}/index:/index:Z" in call for call in _engine_calls(run))
     users = [c for c in run.podman_calls() if "rueckschau:user " in c]
     assert [c.split()[-2:] for c in users] == [["--", "anna"], ["--", "bob"]]
     feed = [f"feed {u} {state}/users/{u}/feed/results.json "
@@ -941,14 +946,13 @@ def test_feed_runs_each_user_in_an_own_state(run):
     assert calls == ["status feed running", *feed, "status feed done 2 users in 0 min"]
 
 
-def test_each_user_gets_the_rest_of_the_budget(run):
-    """The index deadline of each user is the budget left, at least 60 s."""
-    _feed(run, RUECKSCHAU_FEED_BUDGET="1000")
+def test_the_index_gets_the_rest_of_the_budget(run):
+    """One index call gets the budget that the exports left."""
+    _feed(run, RUECKSCHAU_FEED_BUDGET="1000", EXPORT_SLEEP="1")
     deadlines = [int(a[a.index("--deadline") + 1]) for a in _engine_calls(run)
                  if "--deadline" in a]  # fmt: skip
-    assert len(deadlines) == 2
-    assert all(990 <= d <= 1000 for d in deadlines)
-    assert deadlines[1] <= deadlines[0]
+    assert len(deadlines) == 1
+    assert 990 <= deadlines[0] <= 998
 
 
 def test_spent_budget_waits_with_the_backtest(run):
@@ -962,7 +966,7 @@ def test_spent_budget_waits_with_the_backtest(run):
     assert [v[0] for v in verbs] == ["index", "feed"]
     assert verbs[0][3] == "60"
     assert "the backtest of anna waits for the next night" in proc.stdout
-    assert calls[-1] == "status feed done 1 users in 0 min"
+    assert calls[-1] == "status feed done 1 user in 0 min"
 
 
 @pytest.mark.parametrize(
@@ -990,7 +994,7 @@ def test_user_without_photos_is_done(run):
     assert proc.returncode == 0, proc.stderr
     assert "anna has no photos" in proc.stdout
     assert not _engine_calls(run)
-    assert calls == ["status feed running", "status feed done 1 users in 0 min"]
+    assert calls == ["status feed running", "status feed done 1 user in 0 min"]
 
 
 def test_users_without_the_feed_lose_their_state(run):
@@ -1020,7 +1024,7 @@ def test_bad_user_id_is_skipped(run, uid):
     if uid == "-":
         assert calls[-1] == "status feed done 2 users in 0 min"
         return
-    assert calls[-1] == "status feed done 1 users in 0 min, failed: bad-id"
+    assert calls[-1] == "status feed done 1 user in 0 min, failed: bad-id"
     assert sorted(p.name for p in (state / "users").iterdir()) == ["anna"]
 
 
@@ -1048,18 +1052,31 @@ def test_feed_needs_params(run):
 
 
 def test_backtest_runs_on_a_change_or_after_a_week(run):
-    """The backtest of a user runs when the file changes or is a week old."""
+    """The backtest of a user runs when the years change or after a week."""
     years = '{"book_years":[2022,2023,2024]}'
     _feed(run, users="anna\n", USER_FILE=years)
     _feed(run, users="anna\n", USER_FILE=years)
     verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
     assert verbs == ["index", "evaluate", "feed", "index", "feed"]
-    last = run.state / "users" / "anna" / "evaluate" / "scopes.yaml"
+    last = run.state / "users" / "anna" / "evaluate" / "years.json"
     os.utime(last, (time.time() - 8 * 86400,) * 2)
     _feed(run, users="anna\n", USER_FILE=years)
     _feed(run, users="anna\n", USER_FILE='{"book_years":[2023,2024]}')
     verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
     assert verbs[5:] == ["index", "evaluate", "feed"] * 2
+
+
+def test_new_scopes_keep_the_verdict(run):
+    """A change of the scopes alone keeps the verdict, also without budget."""
+    _feed(run, users="anna\n", USER_FILE='{"book_years":[2022,2023]}')
+    proc, _, state = _feed(
+        run, users="anna\n", RUECKSCHAU_FEED_BUDGET="0",
+        USER_FILE='{"scopes":[],"book_years":[2022,2023]}',
+    )  # fmt: skip
+    assert proc.returncode == 0, proc.stderr
+    assert (state / "users" / "anna" / "evaluate").is_dir()
+    verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
+    assert verbs == ["index", "evaluate", "feed", "index", "feed"]
 
 
 @pytest.mark.parametrize(
@@ -1084,7 +1101,7 @@ def test_failed_backtest_keeps_the_feed(run):
     assert proc.returncode == 0, proc.stderr
     assert "no taste for anna" in proc.stderr
     assert not (state / "users" / "anna" / "evaluate").exists()
-    assert calls[-1] == "status feed done 1 users in 0 min"
+    assert calls[-1] == "status feed done 1 user in 0 min"
 
 
 FEED_HEADER = "result\tview\trank\tfileid\tscore\n"

@@ -8,7 +8,7 @@ Test each command on the test VM first.
 Nextcloud needs the Memories app, installed and indexed: the
 `oc_memories` tables hold the photos. It also needs the Photos app for
 the albums. The Recognize app is optional and adds the faces. The host
-needs `python3` for the bridge script.
+needs `python3` for the bridge and run scripts.
 
 The engine runs from a container image of the repository
 [photosieve](https://github.com/MArpogaus/photosieve).
@@ -151,8 +151,8 @@ page offers nothing.
 
 Set the protected folders in the administration settings of the app,
 one folder per line, relative to the files of the user, for example
-`/Documents`. The page never offers a file in these folders or below
-them. The list is empty by default. Set it before the first review.
+`/Documents`. The page and the delete view of the feed never move a
+file in these folders or below them to the trash. The list is empty by default. Set it before the first review.
 
 Nextcloud removes files from the trash after the retention time. Check
 the setting of the host before you trust the trash:
@@ -190,6 +190,14 @@ run0 sed -i "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" /etc/rueckschau.en
 run0 systemctl restart rueckschau-request.path
 ```
 
+The run keeps the index in the folder `index/` of the state. A state of
+an older release holds `index.sqlite` at its top. Move it once before
+the next run:
+
+```sh
+ncu sh -c 'cd ~/data/photosieve && mkdir -p index && for f in index.sqlite index.sqlite-wal index.sqlite-shm; do [ ! -f "$f" ] || mv -n "$f" index/; done'
+```
+
 When the state holds the folders `embed/` and `quality/`, run the engine
 target `import-npz` once before the next run. The section "Index" of
 the engine
@@ -204,7 +212,7 @@ The page shows one of 4 states.
 |---|---|
 | `running` | The engine works. |
 | `ranked` | The run picked the suggestions, and the apply script sets the tag and the albums. |
-| `done` | The tag and the albums hold the suggestions, or the backtest finished. |
+| `done` | The tag and the albums hold the suggestions, the backtest finished, or the feed run ended. |
 | `failed` | The journal of `rueckschau@<target>` holds the error. |
 
 While a request waits or a run is `running` or `ranked`, the page offers
@@ -235,7 +243,8 @@ albums to the picks. The user must have the Photos app enabled. The app
 writes each run to `journal.tsv` in its app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status.
 It also writes the backtest reports, the trips tables, the photos tables
-of both collections, the summaries and the copies tables. All 3 run as
+of both collections, the summaries and the copies tables. It writes the
+feed files of each user too. All 3 run as
 the service user. The bridge reads and writes the app's files inside
 `nextcloud-app` as `www-data`. Without the bridge, the run script works
 and the apply script sets the tag. The albums step then stops, because
@@ -253,7 +262,7 @@ it needs the photos tables and the summary that the bridge copies.
 | `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
 | `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
 | `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
-| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a feed run; the index of each user stops at the rest |
+| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds for the index of a feed run, at least 60; a backtest starts only before the end |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_USER`, `RUECKSCHAU_MEMORY` and
@@ -280,17 +289,20 @@ Enable the nightly timer:
 run0 systemctl enable --now rueckschau-feed.timer
 ```
 
-Until the settings page of the user exists, turn the feed on for a user
-with occ. The scopes file of the user is then empty, so the engine
-takes its template scopes. `occ rueckschau:user` prints the file.
+Each user turns the feed on in the personal settings, section
+"Rückschau". The same section holds the scopes and the years of the
+user. `occ rueckschau:users` lists the users with the feed on, and
+`occ rueckschau:user` prints the scopes file of a user.
 
 ```sh
-ncu podman exec -u www-data nextcloud-app php occ user:setting <user> rueckschau feed 1
 ncu podman exec -u www-data nextcloud-app php occ rueckschau:users
 ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
 ```
 
 The first run indexes all years of all users, one hour each night.
 The feed of a year appears once each photo of the year has its index
-row. The status of the admin page shows the users of the last run and
-names the failed ones.
+row. A backtest of a user runs only while the budget has time left.
+Else it waits for the next night. The status of the admin page shows
+the number of users and the minutes of the last run. It names the
+failed users. The run deletes the state of each user who turned the
+feed off.

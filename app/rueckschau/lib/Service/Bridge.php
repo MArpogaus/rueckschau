@@ -10,6 +10,7 @@ use RuntimeException;
 
 class Bridge {
 	public const TARGET = '/^(?:[0-9]{4}|evaluate|feed)$/';
+	public const REQUEST = '/^(?:[0-9]{4}|evaluate)$/';
 	public const STATES = ['running', 'ranked', 'done', 'failed'];
 	public const STALE = 37 * 3600;
 	public const PHOTO_COLUMNS = ['fileid', 'event', 'trip', 'moment', 'motive', 'scene', 'score', 'slot', 'reason'];
@@ -217,7 +218,7 @@ class Bridge {
 	}
 
 	public function request(string $target): void {
-		if (!preg_match(self::TARGET, $target)) {
+		if (!preg_match(self::REQUEST, $target)) {
 			throw new InvalidArgumentException('target must be a year or evaluate');
 		}
 		$dir = $this->dir();

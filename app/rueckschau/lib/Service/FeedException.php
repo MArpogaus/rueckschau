@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\Rueckschau\Service;
+
+use RuntimeException;
+
+class FeedException extends RuntimeException {
+	public const WHY = [
+		'album_name' => 'the album needs a name',
+		'no_photo' => 'no photo of the selection can be read',
+		'photos_off' => 'the Photos app must be enabled for the user',
+		'favorites' => 'the favorites cannot be read',
+		'trash_view' => 'only the delete view moves photos to the trash',
+		'action' => 'the action is unknown',
+		'gone' => 'the result is no longer in the feed',
+	];
+
+	public function __construct(
+		public readonly string $why,
+	) {
+		parent::__construct(self::WHY[$why]);
+	}
+}

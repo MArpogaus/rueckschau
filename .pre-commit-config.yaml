@@ -43,7 +43,7 @@ repos:
 - hooks:
   - args:
     - -L
-    - intoto
+    - intoto,hastable
     exclude: ^(uv\.lock|docs/research/.*)$
     id: codespell
     stages:

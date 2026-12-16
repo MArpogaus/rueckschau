@@ -6,8 +6,9 @@
 
 The Nextcloud side of photosieve. The engine
 [photosieve](https://github.com/MArpogaus/photosieve) suggests photos
-for albums of the year and of its trips. This repository connects it to
-a Nextcloud server.
+for albums of the year and of its trips. It also makes a feed of
+results for each user. This repository connects it to a Nextcloud
+server.
 
 - `sql/export.sql` exports the photo manifest of one Nextcloud user in a
   read-only session. `sql/inventory.sql` counts photos, favorites and
@@ -26,9 +27,15 @@ a Nextcloud server.
   Its page for admins lists the photos of a year with slot and reason.
   A second page shows the strict copies of a year, one group at a time.
   It moves the checked photos to the trash of the user.
+  The page "Rückschau" shows each user the feed of the nightly run: the
+  results of the scopes of the user. The user saves a result as album,
+  hides it, or acts on single photos. The personal settings hold the
+  scopes of the user.
 - `test/golden/columns.txt` lists the manifest columns, a copy of the
   engine's file. The export must keep them. `test/golden/contract.txt`
   holds the number of the engine contract that the run script needs.
+  `test/golden/scopes.json`, `feed_columns.txt` and `feed_keys.txt`
+  are copies of the feed files of the engine.
 
 ## Getting Started
 

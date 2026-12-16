@@ -12,7 +12,7 @@ if [[ $year == evaluate || $year == feed ]]; then
 	echo "rueckschau: $year has nothing to apply"
 	exit 0
 fi
-[[ $year =~ ^[0-9]{4}$ ]] || die "usage: rueckschau-apply.sh <year>|evaluate"
+[[ $year =~ ^[0-9]{4}$ ]] || die "usage: rueckschau-apply.sh <year>|evaluate|feed"
 bridge="$(dirname "$0")/rueckschau-bridge.sh"
 status() {
 	"$bridge" status "$year" "$@" || echo "rueckschau: cannot report the status" >&2

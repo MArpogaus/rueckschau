@@ -72,9 +72,9 @@ def _reads(calls):
     return [c for c in calls if c.startswith("systemd-run")]
 
 
-@pytest.mark.parametrize("target", ["2024", "evaluate", "feed"])
+@pytest.mark.parametrize("target", ["2024", "evaluate"])
 def test_valid_request_starts_the_run(systemd, target):
-    """A year, evaluate or feed starts exactly that instance, without blocking."""
+    """A year or evaluate starts exactly that instance, without blocking."""
     proc, calls = systemd(REQUEST, f"{target}\n")
     assert proc.returncode == 0
     start = f"systemctl start --no-block rueckschau@{target}.service"
@@ -83,10 +83,10 @@ def test_valid_request_starts_the_run(systemd, target):
 
 @pytest.mark.parametrize(
     "request_text",
-    ["2024; reboot", "../x", "20245", "", "2024\nevaluate", "feeds", "feed x"],
+    ["2024; reboot", "../x", "20245", "", "2024\nevaluate", "feed", "feed x"],
 )
 def test_bad_request_starts_nothing(systemd, request_text):
-    """Anything but a year, evaluate or feed starts no unit."""
+    """Anything but a year or evaluate starts no unit; the timer starts the feed."""
     proc, calls = systemd(REQUEST, request_text)
     assert proc.returncode == 2
     assert _starts(calls) == []

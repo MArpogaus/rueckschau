@@ -63,7 +63,9 @@ def manifest(tmp_path_factory):
     """Run export.sql for the test user and write the manifest."""
     state = tmp_path_factory.mktemp("host-state")
     (state / "export").mkdir()
-    out = psql((REPO / "sql" / "export.sql").read_text(), "-v", f"uid={USER}")
+    out = psql(
+        (REPO / "sql" / "export.sql").read_text(), "-v", f"uid={USER}", "-v", "shares=0"
+    )
     (state / "export" / "manifest.tsv").write_text(out)
     return state
 
@@ -137,7 +139,9 @@ def test_export_place_is_the_smallest_named_area(manifest):
     ids = [int(r["fileid"]) for r in _rows(manifest / "export" / "manifest.tsv")]
     town, country = ids[:2]
     path = manifest / "export" / "places.tsv"
-    path.write_text(_rolled_back(_places(town, country), "export.sql"))
+    path.write_text(
+        _rolled_back(_places(town, country), "export.sql", "-v", "shares=0")
+    )
     assert _engine_rejects(path) == ""
     place = {int(r["fileid"]): r["place"] for r in _rows(path)}
     assert place[town] == "Test town"
@@ -197,9 +201,27 @@ def test_export_shares_count_only_when_asked_for_and_accepted(manifest, tmp_path
     )
     assert _engine_rejects(path) == ""
     assert {int(r["fileid"]) for r in _rows(path)} == mine | ours | {single}
-    assert not _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}")
+    assert not _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}", "-v", "shares=0")
     owner = _rolled_back(setup, "export.sql", "-v", "shares=1")
     assert owner == (manifest / "export" / "manifest.tsv").read_text()
+
+
+def test_export_skips_a_shared_folder_in_the_trash(manifest):
+    """A share whose folder is in the trash of its owner counts no photo."""
+    fid, ids = _under("Synthetic/2021")
+    if not ids:
+        pytest.skip("needs photos in Synthetic/2021 of the test user")
+    home = f"(SELECT numeric_id FROM oc_storages WHERE id = 'home::{USER}')"
+    old = "files/Synthetic/2021"
+    setup = _share(-9111, 0, GUEST, fid) + (
+        f"UPDATE oc_filecache SET path = 'files_trashbin/files/2021.d1' || "
+        f"substr(path, {len(old) + 1}) WHERE storage = {home} "
+        f"AND (path = '{old}' OR path LIKE '{old}/%');\n"
+    )
+    out = _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}", "-v", "shares=1")
+    assert not {int(line.split("\t")[0]) for line in out.splitlines()} & ids
+    assert _rolled_back(_share(-9111, 0, GUEST, fid), "export.sql", "-v",
+                        f"uid={GUEST}", "-v", "shares=1")  # fmt: skip
 
 
 def test_inventory_counts_gps_and_places(manifest):

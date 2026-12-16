@@ -9,7 +9,7 @@ class FeedFiles {
 	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score'];
 	public const PHOTOS_MAX = 64 * 1024 * 1024;
 	public const RESULTS_MAX = 1024 * 1024;
-	public const RESULT_ID = '/^[a-z0-9_-]+:[0-9a-z-]+$/D';
+	public const RESULT_ID = '/^(?=.{3,120}$)[a-z0-9_-]+:[0-9a-z-]+$/D';
 
 	public function __construct(
 		private Bridge $bridge,

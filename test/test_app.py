@@ -786,6 +786,7 @@ def feed(feed_user, tmp_path):
             "views": {"picks": 1, "best": 1, "delete": 1},
         },
         result | {"id": "Bad Id", "key": "x", "start": "", "end": "", "photos": 1},
+        result | {"id": "y" * 120 + ":1", "key": "zz-long", "start": "", "end": ""},
     ]
     rows = [
         ("year:1999", "picks", [a, b, FOREIGN]),
@@ -823,6 +824,7 @@ def test_feed_lists_the_live_results_newest_first(feed, feed_user):
     trip = "Trip 1999-05-01 to 1999-05-03 (Test&lt;ville&gt;)"
     assert page.index("Year 1999") < page.index(trip)
     assert "Bad Id" not in page
+    assert "zz-long" not in page
     assert "the quality of the photos" in page
     page = _feed_http(feed_user, "/apps/rueckschau/feed?scope=trips")[1]
     assert trip in page

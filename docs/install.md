@@ -8,7 +8,7 @@ Test each command on the test VM first.
 Nextcloud needs the Memories app, installed and indexed: the
 `oc_memories` tables hold the photos. It also needs the Photos app for
 the albums. The Recognize app is optional and adds the faces. The host
-needs `python3` for the bridge script.
+needs `python3` for the bridge and run scripts.
 
 The engine runs from a container image of the repository
 [photosieve](https://github.com/MArpogaus/photosieve).
@@ -196,6 +196,14 @@ the engine
 [operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
 shows the command.
 
+The run keeps the index in the folder `index/` of the state. A state of
+an older release holds `index.sqlite` at its top. Move it once before
+the next run:
+
+```sh
+ncu sh -c 'cd ~/data/photosieve && mkdir -p index && for f in index.sqlite index.sqlite-wal index.sqlite-shm; do [ ! -f "$f" ] || mv -n "$f" index/; done'
+```
+
 ## States
 
 The page shows one of 4 states.
@@ -253,7 +261,7 @@ it needs the photos tables and the summary that the bridge copies.
 | `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
 | `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
 | `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
-| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a feed run; the index of each user stops at the rest |
+| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a feed run; the index of each user stops at the rest, after at least 60 seconds |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_USER`, `RUECKSCHAU_MEMORY` and
@@ -292,5 +300,8 @@ ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
 
 The first run indexes all years of all users, one hour each night.
 The feed of a year appears once each photo of the year has its index
-row. The status of the admin page shows the users of the last run and
-names the failed ones.
+row. A backtest of a user runs only while the budget has time left.
+Else it waits for the next night. The status of the admin page shows
+the number of users and the minutes of the last run. It names the
+failed users. The run deletes the state of each user who turned the
+feed off.

@@ -151,8 +151,8 @@ page offers nothing.
 
 Set the protected folders in the administration settings of the app,
 one folder per line, relative to the files of the user, for example
-`/Documents`. The page never offers a file in these folders or below
-them. The list is empty by default. Set it before the first review.
+`/Documents`. The page and the delete view of the feed never move a
+file in these folders or below them to the trash. The list is empty by default. Set it before the first review.
 
 Nextcloud removes files from the trash after the retention time. Check
 the setting of the host before you trust the trash:
@@ -190,12 +190,6 @@ run0 sed -i "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" /etc/rueckschau.en
 run0 systemctl restart rueckschau-request.path
 ```
 
-When the state holds the folders `embed/` and `quality/`, run the engine
-target `import-npz` once before the next run. The section "Index" of
-the engine
-[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
-shows the command.
-
 The run keeps the index in the folder `index/` of the state. A state of
 an older release holds `index.sqlite` at its top. Move it once before
 the next run:
@@ -203,6 +197,12 @@ the next run:
 ```sh
 ncu sh -c 'cd ~/data/photosieve && mkdir -p index && for f in index.sqlite index.sqlite-wal index.sqlite-shm; do [ ! -f "$f" ] || mv -n "$f" index/; done'
 ```
+
+When the state holds the folders `embed/` and `quality/`, run the engine
+target `import-npz` once before the next run. The section "Index" of
+the engine
+[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
+shows the command.
 
 ## States
 
@@ -212,7 +212,7 @@ The page shows one of 4 states.
 |---|---|
 | `running` | The engine works. |
 | `ranked` | The run picked the suggestions, and the apply script sets the tag and the albums. |
-| `done` | The tag and the albums hold the suggestions, or the backtest finished. |
+| `done` | The tag and the albums hold the suggestions, the backtest finished, or the feed run ended. |
 | `failed` | The journal of `rueckschau@<target>` holds the error. |
 
 While a request waits or a run is `running` or `ranked`, the page offers
@@ -243,7 +243,8 @@ albums to the picks. The user must have the Photos app enabled. The app
 writes each run to `journal.tsv` in its app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status.
 It also writes the backtest reports, the trips tables, the photos tables
-of both collections, the summaries and the copies tables. All 3 run as
+of both collections, the summaries and the copies tables. It writes the
+feed files of each user too. All 3 run as
 the service user. The bridge reads and writes the app's files inside
 `nextcloud-app` as `www-data`. Without the bridge, the run script works
 and the apply script sets the tag. The albums step then stops, because
@@ -261,7 +262,7 @@ it needs the photos tables and the summary that the bridge copies.
 | `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
 | `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
 | `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
-| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a feed run; the index of each user stops at the rest, after at least 60 seconds |
+| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds for the index of a feed run, at least 60; a backtest starts only before the end |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_USER`, `RUECKSCHAU_MEMORY` and

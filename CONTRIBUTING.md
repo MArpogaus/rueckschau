@@ -31,7 +31,8 @@ pytest for them. CI runs
 the tests on Python 3.12, 3.13 and 3.14 and runs `php -l` on the app.
 `test/golden/columns.txt` is a copy of the engine's column list. Copy it
 again when the engine changes the manifest columns.
-`test/golden/photo_columns.txt` is a copy of the engine's `PHOTO_COLUMNS`.
+`test/golden/photo_columns.txt` is a copy of `PHOTO_COLUMNS` in the engine's
+`transparency.py`.
 Copy it again when the engine changes them.
 `test/golden/copies_columns.txt` is a copy of the header of the engine's
 copies file. `test/golden/scopes.json` is a copy of the engine's

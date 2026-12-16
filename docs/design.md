@@ -74,7 +74,7 @@ Step 1 runs the same chain with `index` and `evaluate`, and no apply.
 The feed (2.6) runs the chain for each user who turns it on.
 
 ```
-App (0.1.0): Administration settings -> Rückschau -> Suggest photos
+App, year run: Administration settings -> Rückschau -> Suggest photos
   app writes appdata_<id>/rueckschau/request (target only)
    └─ rueckschau-request.path (root) -> .service:
        rueckschau-bridge.sh request (www-data in nextcloud-app), regex, no active run
@@ -89,8 +89,9 @@ for this job. The app is the engine plus a PHP app. It buys a settings
 page and a status view. It costs a second language and a `max-version`
 bump per NC major.
 
-- The app (`app/rueckschau`) is an admin settings section with plain
-  HTML forms and no JavaScript build. It reads `status.json` and
+- The app (`app/rueckschau`) has an admin settings section, a personal
+  settings section and the feed pages (2.6), with plain HTML forms and
+  no JavaScript build. It reads `status.json` and
   `report-<variant>.txt` from `<datadirectory>/appdata_<instanceid>/rueckschau`
   and writes `request`. A request holds the target only: a year or
   `evaluate`; no size and no uid. The route needs an admin and the CSRF
@@ -168,7 +169,8 @@ Output: TSV with the columns of `test/golden/columns.txt`, `ORDER BY
 fileid`. `preview` is the F1 path relative to the preview root (extension from the
 mimetype), empty when missing. Filters: `home::<uid>`, `files/%`,
 `isvideo = 0`, `orphan = 0`. With `-v shares=1`, the export also takes
-the files below a share with the user (2.6). The year run leaves it out.
+the files below a share with the user (2.6). The year run passes
+`-v shares=0`.
 The script writes to a `.tmp` file and moves it; `set -euo pipefail`.
 
 The contract with the engine is `test/golden/columns.txt`, a copy of
@@ -397,22 +399,28 @@ Run: the timer `rueckschau-feed.timer` starts `rueckschau@feed.service`
 each night at 03:30. `rueckschau-run.sh feed` checks the contract 2.
 `occ rueckschau:users` lists the enabled users with the switch on and
 the app enabled for them. The script first deletes `users/<uid>/` of each
-other user in the state. For each listed user, the script copies `params.yaml` of the state into
-`users/<uid>/`. `occ rueckschau:user <uid>` prints the user values as
-JSON, and the script writes them to `users/<uid>/scopes.yaml`. The
-export (2.2) with shares writes `users/<uid>/export/manifest.tsv`. The
-engine runs with `/state` on `users/<uid>`:
+other user in the state. For each listed user, the script copies
+`params.yaml` of the state into `users/<uid>/`. `occ rueckschau:user
+<uid>` prints the user values as JSON, and the script writes them to
+`users/<uid>/scopes.yaml`. The export (2.2) with shares writes
+`users/<uid>/export/manifest.tsv`. With the user file, the engine
+ignores the `window` and the `trips` block of `params.yaml`, so a home
+of the host user does not apply to other users. Then the engine runs:
 
-1. `index --all-years` with a deadline: the rest of one hour since the
-   start (`RUECKSCHAU_FEED_BUDGET`, seconds). A first index can take
-   several nights. Until then the feed leaves out the years with
-   photos without an index row.
-2. `evaluate`, only for a user with book years, and only when the
-   scopes file changed or the last backtest is older than 7 days. A
-   backtest starts only while the budget has time left. Else it waits
-   for the next night. When `evaluate` exits with an error, the script
-   deletes its verdict, so the feed takes the quality score.
-3. `feed`.
+1. Once: `index --all-years` on `union/`, whose manifest joins the
+   manifests of all users, each file once. The deadline is the rest of
+   one hour since the start (`RUECKSCHAU_FEED_BUDGET`, seconds), at
+   least 60 seconds. The newest year of all users goes first. A first
+   index can take several nights. Until then the feed leaves out the
+   years with photos without an index row.
+2. For each user, with `/state` on `users/<uid>`: `evaluate`. It runs
+   only for a user with book years. It runs only when the year lists
+   changed or the last backtest is older than 7 days. The script keeps the year lists
+   of the last backtest in `evaluate/years.json`. A backtest starts only
+   while the budget has time left. Else it waits for the next night.
+   When `evaluate` exits with an error, the script deletes its verdict,
+   so the feed takes the quality score.
+3. For each user: `feed`.
 
 All runs share one index in `index/` (`PHOTOSIEVE_INDEX_DIR`), so a
 shared file gets its features once. The year run and `evaluate` use it
@@ -436,11 +444,12 @@ card shows the cover, the title, the dates and the counts of the views.
 The page `/feed/{result}/{view}` shows one view as a grid of previews,
 60 on a page, in the order of the engine. A star marks a favorite. The
 user can mark photos and then add them to the favorites, add them to an
-album by name or hide them. On the view `delete`, the user can move
+album by name or hide them. An album takes only the files that the
+user owns, as an album of the Photos app does. On the view `delete`, the user can move
 marked photos to the trash. Each refused photo counts with its reason.
 A result has the buttons "Hide" and "Save the picks as album". A saved result
-becomes a new album of the Photos app with the readable picks that are
-not hidden. Its name is the title of the result, with a number when another
+becomes a new album of the Photos app with the picks that the user
+owns and did not hide. Its name is the title of the result, with a number when another
 album has the name. The run never changes it. A saved or hidden result
 leaves the feed. The notice after it has the button "Undo". Undo brings
 the result back and keeps the album.
@@ -448,7 +457,8 @@ the result back and keeps the album.
 Decisions: the table `rueckschau_decisions` holds the hides and the
 saved results, per user. A hidden photo stays hidden in the same view
 of each result. A photo that went to the trash is hidden in each view.
-A result stays saved or hidden while its id stays. When an admin
+A result stays saved or hidden while its id stays. A trip keeps its
+id while its first day keeps its photos (photosieve design 3.4). When an admin
 deletes a user, the app deletes the decisions and the feed files of the
 user.
 
@@ -458,7 +468,7 @@ through the user folder of the session user. The trash takes only files
 that the user owns and that are no favorite. It refuses files in a
 protected folder (2.5) and files changed after the run. The journal
 line of the trash has the label `trash:feed:<user>:<result>`. The line of
-an album add has the label `album:<name>`. The favorites and an album
+an album add has the label `album:feed:<user>:<name>`. The favorites and an album
 take only files that the user can read.
 
 ## 3. Usability

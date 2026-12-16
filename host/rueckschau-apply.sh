@@ -8,8 +8,8 @@ die() {
 }
 
 year=${1:-}
-if [[ $year == evaluate ]]; then
-	echo "rueckschau: evaluate has nothing to apply"
+if [[ $year == evaluate || $year == feed ]]; then
+	echo "rueckschau: $year has nothing to apply"
 	exit 0
 fi
 [[ $year =~ ^[0-9]{4}$ ]] || die "usage: rueckschau-apply.sh <year>|evaluate"

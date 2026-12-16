@@ -9,12 +9,19 @@ die() {
 
 target=${1:-}
 case $target in
-evaluate | [0-9][0-9][0-9][0-9]) ;;
-*) die "usage: rueckschau-run.sh <year>|evaluate" ;;
+evaluate | feed | [0-9][0-9][0-9][0-9]) ;;
+*) die "usage: rueckschau-run.sh <year>|evaluate|feed" ;;
 esac
+good_uid() {
+	[[ $1 =~ ^[A-Za-z0-9_.@-]+$ && $1 != . && $1 != .. ]]
+}
 image=${RUECKSCHAU_IMAGE:?RUECKSCHAU_IMAGE is not set}
-user=${RUECKSCHAU_USER:?RUECKSCHAU_USER is not set}
-[[ $user =~ ^[A-Za-z0-9_.@-]+$ ]] || die "bad Nextcloud user id"
+if [[ $target != feed ]]; then
+	user=${RUECKSCHAU_USER:?RUECKSCHAU_USER is not set}
+	good_uid "$user" || die "bad Nextcloud user id"
+fi
+budget=${RUECKSCHAU_FEED_BUDGET:-3600}
+[[ $budget =~ ^[0-9]+$ ]] || die "bad RUECKSCHAU_FEED_BUDGET"
 state=${RUECKSCHAU_STATE:-$HOME/data/photosieve}
 data=${RUECKSCHAU_DATA:-$HOME/data/data}
 threads=${RUECKSCHAU_THREADS:-3}
@@ -38,7 +45,7 @@ only_files() {
 status() {
 	"$bridge" status "$target" "$@" || echo "rueckschau: cannot report the status" >&2
 }
-trap 'rm -f "$state/export/manifest.tsv.tmp"; status failed' EXIT
+trap 'rm -f "$state"/export/manifest.tsv.tmp "$state"/users/*/export/manifest.tsv.tmp; status failed' EXIT
 cname=
 job=
 stop_all() {
@@ -61,11 +68,13 @@ start() {
 	"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
 		--security-opt=no-new-privileges --read-only --pids-limit=512 "$@" &
 	job=$!
-	wait "$job"
+	local rc=0
+	wait "$job" || rc=$?
 	cname=
 	job=
+	return "$rc"
 }
-contract=1
+contract=2
 exec {answer}> >(head -c 16 >"$state/contract.txt")
 reader=$!
 start contract "$image" contract </dev/null >&"$answer" || true
@@ -75,31 +84,113 @@ got=$(<"$state/contract.txt")
 [[ $got =~ ^[0-9]+$ ]] || got=none
 [[ $got == "$contract" ]] || die "the image has the engine contract $got; this script needs $contract: use an image with contract $contract, or the rueckschau release that fits the image"
 
-instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
-	config:system:get instanceid </dev/null)
+occ() {
+	"$podman" exec -u www-data "$app" php /var/www/html/occ "$@" </dev/null
+}
+instanceid=$(occ config:system:get instanceid)
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
 previews="$data/appdata_$instanceid/preview"
 
-echo "rueckschau: export $user"
-mkdir -p "$state/export"
-"$podman" exec -i -u postgres \
-	-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
-	psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
-	-v uid="$user" <"$export_sql" >"$state/export/manifest.tsv.tmp" &
-job=$!
-wait "$job"
-job=
-mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
-echo "rueckschau: $(wc -l <"$state/export/manifest.tsv") photos exported"
+mkdir -p "$state/index"
+if [[ -f $state/index.sqlite && ! -e $state/index/index.sqlite ]]; then
+	for file in "$state"/index.sqlite "$state"/index.sqlite-wal "$state"/index.sqlite-shm; do
+		[[ ! -f $file ]] || mv "$file" "$state/index/"
+	done
+fi
 
-engine() {
+export_files() {
+	echo "rueckschau: export $1"
+	mkdir -p "$2/export"
+	"$podman" exec -i -u postgres \
+		-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
+		psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
+		-v uid="$1" -v shares="$3" <"$export_sql" >"$2/export/manifest.tsv.tmp" &
+	job=$!
+	local rc=0
+	wait "$job" || rc=$?
+	job=
+	((rc == 0)) || return "$rc"
+	job=
+	mv "$2/export/manifest.tsv.tmp" "$2/export/manifest.tsv"
+	echo "rueckschau: $(wc -l <"$2/export/manifest.tsv") photos exported"
+}
+
+engine_in() {
+	local dir=$1
+	shift
 	echo "rueckschau: engine $*"
 	start "$1" --tmpfs /tmp:size=256m -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
+		-e PHOTOSIEVE_INDEX_DIR=/index -v "$state/index:/index:Z" \
 		-v "$previews:/previews:ro" \
-		-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
-		"$image" "$@"
+		-v "$dir:/state:Z" -v "$dir/export:/state/export:ro" \
+		"$image" "$@" || return
 	only_files
 }
+
+engine() {
+	engine_in "$state" "$@"
+}
+
+evaluate_user() {
+	local dir=$2 last=$2/evaluate/scopes.yaml
+	if [[ $(<"$dir/scopes.yaml") != *'"book_years"'* ]]; then
+		rm -rf "$dir/evaluate"
+		return 0
+	fi
+	if [[ -f $last ]] && cmp -s "$dir/scopes.yaml" "$last" && [[ -z $(find "$last" -mtime +6) ]]; then
+		return 0
+	fi
+	rm -rf "$dir/evaluate"
+	if engine_in "$dir" evaluate; then
+		cp "$dir/scopes.yaml" "$last"
+	else
+		echo "rueckschau: no taste for $1: the backtest did not pass its checks" >&2
+		rm -rf "$dir/evaluate"
+	fi
+}
+
+feed_user() {
+	local uid=$1 dir=$state/users/$1 left
+	mkdir -p "$dir"
+	cp "$state/params.yaml" "$dir/params.yaml" || return 1
+	occ rueckschau:user "$uid" >"$dir/scopes.yaml.tmp" || return 1
+	mv "$dir/scopes.yaml.tmp" "$dir/scopes.yaml" || return 1
+	export_files "$uid" "$dir" 1 || return 1
+	left=$((budget - SECONDS))
+	((left >= 60)) || left=60
+	engine_in "$dir" index --all-years --deadline "$left" || return 1
+	evaluate_user "$uid" "$dir"
+	engine_in "$dir" feed || return 1
+	"$bridge" feed "$uid" "$dir/feed/results.json" "$dir/feed/photos.tsv" || return 1
+}
+
+if [[ $target == feed ]]; then
+	[[ -f $state/params.yaml ]] || die "$state/params.yaml is missing"
+	list=$(occ rueckschau:users) || die "cannot list the users of the feed"
+	users=()
+	[[ -z $list ]] || mapfile -t users <<<"$list"
+	done_users=0
+	failed=()
+	for uid in "${users[@]}"; do
+		if ! good_uid "$uid"; then
+			echo "rueckschau: a bad user id from occ rueckschau:users" >&2
+			failed+=(bad-id)
+		elif feed_user "$uid"; then
+			done_users=$((done_users + 1))
+		else
+			echo "rueckschau: the feed of $uid failed" >&2
+			failed+=("$uid")
+		fi
+	done
+	detail="$done_users users"
+	((${#failed[@]} == 0)) || detail+=", failed: $(printf '%s ' "${failed[@]}")"
+	trap - EXIT
+	status "done" "${detail% }"
+	echo "rueckschau: done feed; $detail"
+	exit 0
+fi
+
+export_files "$user" "$state" 0
 [[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
 engine index
 if [[ $target == evaluate ]]; then

@@ -29,7 +29,9 @@ copies_max=4194304
 text_max=1048576
 photos_header=$'fileid\tevent\ttrip\tmoment\tmotive\tscene\tscore\tslot\treason'
 copies_header=$'group\tfileid\tkeeper\tcos\tw\th'
-target_re='^([0-9]{4}|evaluate)$'
+target_re='^([0-9]{4}|evaluate|feed)$'
+feed_max=67108864
+feed_header=$'result\tview\trank\tfileid\tscore'
 
 case ${1:-} in
 request)
@@ -44,7 +46,7 @@ status)
 	target=${2:-} word=${3:-} detail=${4:-}
 	[[ $target =~ $target_re ]] || die "bad target"
 	[[ $word =~ ^(running|ranked|done|failed)$ ]] || die "bad state"
-	[[ $detail =~ ^[A-Za-z0-9\ ,.+_-]*$ ]] || die "bad detail"
+	[[ $detail =~ ^[A-Za-z0-9\ ,.:+_@-]*$ ]] || die "bad detail"
 	printf '{"target":"%s","state":"%s","time":%d,"detail":"%s"}\n' \
 		"$target" "$word" "$(date +%s)" "$detail" |
 		www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/status.json.XXXXXX") &&
@@ -101,5 +103,25 @@ copies)
 	www sh -c 'mv -f "$1" "$2/copies-$3.tsv"' sh "$new" "$dir" "$year" </dev/null || die "cannot replace the copies file"
 	new=""
 	;;
-*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json> <trip tsv> | copies <year> <file>" ;;
+feed)
+	uid=${2:-} json=${3:-} tsv=${4:-}
+	[[ $uid =~ ^[A-Za-z0-9_.@-]+$ && $uid != . && $uid != .. ]] || die "bad user id"
+	[[ -f $json && -s $json ]] || die "$json is missing or empty"
+	[[ $(wc -c <"$json") -le $text_max ]] || die "$json is too large"
+	python3 -I -c 'import json, sys
+sys.exit(not isinstance(json.load(sys.stdin).get("results"), list))' <"$json" ||
+		die "$json is not a feed with a results list"
+	[[ -f $tsv && -s $tsv ]] || die "$tsv is missing or empty"
+	[[ $(wc -c <"$tsv") -le $feed_max ]] || die "$tsv is too large"
+	[[ $(head -n 1 -- "$tsv") == "$feed_header" ]] || die "$tsv has a wrong header"
+	stage='umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"'
+	new_json="" new_tsv=""
+	trap 'if [[ -n $new_json$new_tsv ]]; then www rm -f -- ${new_json:+"$new_json"} ${new_tsv:+"$new_tsv"} </dev/null || true; fi' EXIT
+	new_json=$(www sh -c "$stage" sh "$dir/users/$uid" results.json <"$json") || die "cannot copy $json"
+	new_tsv=$(www sh -c "$stage" sh "$dir/users/$uid" photos.tsv <"$tsv") || die "cannot copy $tsv"
+	www sh -c 'mv -f "$1" "$3/photos.tsv" && mv -f "$2" "$3/results.json"' sh \
+		"$new_tsv" "$new_json" "$dir/users/$uid" </dev/null || die "cannot replace the files"
+	new_json="" new_tsv=""
+	;;
+*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json> <trip tsv> | copies <year> <file> | feed <user> <json> <tsv>" ;;
 esac

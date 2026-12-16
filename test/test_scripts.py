@@ -20,7 +20,15 @@ if [[ $1 == stop ]]; then
 	[[ -f $CALLS.stopped ]] || kill "$(cat "$CALLS.pid")"
 	touch "$CALLS.stopped"; exit 0
 fi
-if [[ $1 == exec && $2 == -u ]]; then echo abc123; exit 0; fi
+if [[ $1 == exec && $2 == -u ]]; then
+	case "$*" in
+	*rueckschau:users*) printf '%s' "${FEED_USERS-}"; exit "${USERS_RC-0}" ;;
+	*"rueckschau:user "*)
+		[[ ${*: -1} != "${USER_FAIL-}" ]] || exit 1
+		printf '%s\n' "${USER_FILE-"{}"}"; exit 0 ;;
+	esac
+	echo abc123; exit 0
+fi
 if [[ $1 == exec ]]; then
 	cat >"$CALLS.sql"; printf '1\\tx\\n2\\tx\\n'; exit "$EXPORT_RC"
 fi
@@ -29,6 +37,18 @@ if [[ ${*: -1} == contract ]]; then
 	[[ $ENGINE == contract-flood ]] && { yes 1 | head -c 100000000; exit 0; }
 	[[ ${CONTRACT-1} == fail ]] && exit 1
 	echo "${CONTRACT-1}"; exit 0
+fi
+st=$STATE
+for a in "$@"; do [[ $a != *:/state:Z ]] || st=${a%:/state:Z}; done
+if [[ $ENGINE == feed ]]; then
+	[[ $st != */users/"${FEED_FAIL-}" ]] || exit 1
+	case ${*: -1} in
+	evaluate) mkdir -p "$st/evaluate"; exit "${EVAL_RC-0}" ;;
+	feed)
+		mkdir -p "$st/feed"; echo '{"results": []}' >"$st/feed/results.json"
+		printf 'result\tview\trank\tfileid\tscore\n' >"$st/feed/photos.tsv" ;;
+	esac
+	exit 0
 fi
 if [[ ${*: -1} == index ]]; then
 	case $ENGINE in block | late | fail | exit2) ;; *) exit 0 ;; esac
@@ -85,28 +105,30 @@ def run(tmp_path):
     calls_log = tmp_path / "podman.log"
 
     def _env(engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
-             contract="1", report_rc=0):  # fmt: skip
+             contract="2", report_rc=0, extra=None):  # fmt: skip
         return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
                "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
                "ENGINE": engine, "EXPORT_RC": str(export_rc),
                "TRIPS_RC": str(trips_rc), "PHOTOS_RC": str(photos_rc),
                "COPIES_RC": str(copies_rc), "CONTRACT": contract,
-               "REPORT_RC": str(report_rc), "CALLS": str(calls_log)}  # fmt: skip
+               "REPORT_RC": str(report_rc), "CALLS": str(calls_log),
+               **(extra or {})}  # fmt: skip
 
     def _bridge_calls():
         return log.read_text().splitlines() if log.exists() else []
 
     def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
-             contract="1", report_rc=0):  # fmt: skip
+             contract="2", report_rc=0, **extra):  # fmt: skip
         env = _env(engine, export_rc, trips_rc, photos_rc, copies_rc, contract,
-                   report_rc)  # fmt: skip
+                   report_rc, extra)  # fmt: skip
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
                               capture_output=True, text=True, check=False,
                               timeout=60)  # fmt: skip
         return proc, _bridge_calls(), state
 
     _run.bridge_calls = _bridge_calls
+    _run.state = state
     _run.start = lambda target, engine: subprocess.Popen(
         [str(bin_dir / "rueckschau-run.sh"), target], env=_env(engine),
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)  # fmt: skip
@@ -132,15 +154,15 @@ def test_year_reports_running_then_ranked(run):
 
 @pytest.mark.parametrize(
     ("contract", "shown"),
-    [("2", "2"), ("", "none"), ("fail", "none"), ("1abc", "none")],
+    [("1", "1"), ("", "none"), ("fail", "none"), ("2abc", "none")],
 )
 def test_other_contract_stops_before_the_export(run, contract, shown):
     """An image with another contract, or none, stops the run before the export."""
     proc, calls, _ = run("2024", "year", contract=contract)
     assert proc.returncode == 2
     assert (
-        f"the image has the engine contract {shown}; this script needs 1: "
-        "use an image with contract 1, or the rueckschau release that fits the image"
+        f"the image has the engine contract {shown}; this script needs 2: "
+        "use an image with contract 2, or the rueckschau release that fits the image"
         in proc.stderr
     )
     assert not any(c.startswith("exec -i") for c in run.podman_calls())
@@ -200,6 +222,7 @@ def test_engine_calls_are_locked_down(run, tmp_path, target, verbs):
             "--cap-drop=all", "--security-opt=no-new-privileges", "--read-only",
             "--pids-limit=512", "--tmpfs", "/tmp:size=256m", "-e",
             "OMP_NUM_THREADS=3", "-e", "HOME=/tmp",
+            "-e", "PHOTOSIEVE_INDEX_DIR=/index", "-v", f"{state}/index:/index:Z",
             "-v", f"{tmp_path}/appdata_abc123/preview:/previews:ro",
             "-v", f"{state}:/state:Z", "-v", f"{state}/export:/state/export:ro",
             "img", *verb,
@@ -480,7 +503,9 @@ def apply(tmp_path):
             (state / "select" / "2024-trips.txt").write_text(trips)
         env = {**os.environ, "RUECKSCHAU_STATE": str(state), "CALLS": str(calls),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"),
+               "RUECKSCHAU_APP_CONTAINER": "nextcloud-app",
                "ALBUMS_FAIL": albums_fail}  # fmt: skip
+        env.pop("RUECKSCHAU_USER", None)
         if user:
             env["RUECKSCHAU_USER"] = user
         proc = subprocess.run([str(bin_dir / "rueckschau-apply.sh"), "2024"], env=env,
@@ -880,3 +905,209 @@ def test_copy_columns_match_the_golden_file():
     const = re.search(r"COPY_COLUMNS = \[([^\]]*)\]", php).group(1)
     assert "\t".join(re.findall(r"'([^']*)'", const)) == golden
     assert COPY_COLUMNS == ["group", "fileid", "keeper", "cos", "w", "h"]
+
+
+def _feed(run, users="anna\nbob\n", **extra):
+    state = run.state
+    (state / "params.yaml").write_text("years: [2024]\n")
+    return run("feed", "feed", FEED_USERS=users, **extra)
+
+
+def test_feed_runs_each_user_in_an_own_state(run):
+    """Each user gets a scopes file, an export with shares, an index and a feed."""
+    file = '{"scopes":[],"book_years":[2022,2023]}'
+    proc, calls, state = _feed(run, USER_FILE=file)
+    assert proc.returncode == 0, proc.stderr
+    for uid in ("anna", "bob"):
+        home = state / "users" / uid
+        assert (home / "scopes.yaml").read_text() == file + "\n"
+        assert (home / "params.yaml").read_text() == "years: [2024]\n"
+        assert (home / "export" / "manifest.tsv").read_text() == "1\tx\n2\tx\n"
+    exports = [c for c in run.podman_calls() if c.startswith("exec -i")]
+    assert [re.findall(r"-v (uid=\S+|shares=\S+)", c) for c in exports] == [
+        ["uid=anna", "shares=1"], ["uid=bob", "shares=1"],
+    ]  # fmt: skip
+    verbs = [a[a.index("img") + 1 :] for a in _engine_calls(run)]
+    assert [v[0] for v in verbs] == ["index", "evaluate", "feed"] * 2
+    assert verbs[0][1:3] == ["--all-years", "--deadline"]
+    assert int(verbs[0][3]) > 3000
+    for uid, call in zip(("anna", "bob"), _engine_calls(run)[::3], strict=True):
+        assert f"{state}/users/{uid}:/state:Z" in call
+        assert f"{state}/index:/index:Z" in call
+    feed = [f"feed {u} {state}/users/{u}/feed/results.json "
+            f"{state}/users/{u}/feed/photos.tsv" for u in ("anna", "bob")]  # fmt: skip
+    assert calls == ["status feed running", *feed, "status feed done 2 users"]
+
+
+def test_failed_user_keeps_the_others(run):
+    """A user whose run fails is named in the status; the others go on."""
+    proc, calls, _ = _feed(run, users="anna\nbob\ncarl\n", FEED_FAIL="bob")
+    assert proc.returncode == 0, proc.stderr
+    assert "the feed of bob failed" in proc.stderr
+    assert [c.split()[1] for c in calls if c.startswith("feed ")] == ["anna", "carl"]
+    assert calls[-1] == "status feed done 2 users, failed: bob"
+
+
+@pytest.mark.parametrize("uid", ["..", ".", "a b", "a/b", "-"])
+def test_bad_user_id_is_skipped(run, uid):
+    """A user id outside the rule gets no state directory and no engine call."""
+    proc, calls, state = _feed(run, users=f"{uid}\nanna\n")
+    assert proc.returncode == 0, proc.stderr
+    if uid == "-":
+        assert calls[-1] == "status feed done 2 users"
+        return
+    assert calls[-1] == "status feed done 1 users, failed: bad-id"
+    assert sorted(p.name for p in (state / "users").iterdir()) == ["anna"]
+
+
+def test_no_users_is_done(run):
+    """Without users the feed run reports done with 0 users."""
+    proc, calls, _ = _feed(run, users="")
+    assert proc.returncode == 0, proc.stderr
+    assert calls == ["status feed running", "status feed done 0 users"]
+    assert not _engine_calls(run)
+
+
+def test_user_list_failure_fails_the_run(run):
+    """When occ cannot list the users, the run fails."""
+    proc, calls, _ = _feed(run, USERS_RC="1")
+    assert proc.returncode == 2
+    assert "cannot list the users of the feed" in proc.stderr
+    assert calls == ["status feed running", "status feed failed"]
+
+
+def test_feed_needs_params(run):
+    """Without params.yaml in the state the feed run stops."""
+    proc, _, state = run("feed", "feed", FEED_USERS="anna\n")
+    assert proc.returncode == 2
+    assert f"{state}/params.yaml is missing" in proc.stderr
+
+
+def test_backtest_runs_on_a_change_or_after_a_week(run):
+    """The backtest of a user runs when the file changes or is a week old."""
+    years = '{"book_years":[2022,2023,2024]}'
+    _feed(run, users="anna\n", USER_FILE=years)
+    _feed(run, users="anna\n", USER_FILE=years)
+    verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
+    assert verbs == ["index", "evaluate", "feed", "index", "feed"]
+    last = run.state / "users" / "anna" / "evaluate" / "scopes.yaml"
+    os.utime(last, (time.time() - 8 * 86400,) * 2)
+    _feed(run, users="anna\n", USER_FILE=years)
+    _feed(run, users="anna\n", USER_FILE='{"book_years":[2023,2024]}')
+    verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
+    assert verbs[5:] == ["index", "evaluate", "feed"] * 2
+
+
+def test_no_book_years_drop_the_backtest(run):
+    """A user without book years gets no backtest; an old one goes away."""
+    _feed(run, users="anna\n", USER_FILE='{"book_years":[2022,2023,2024]}')
+    assert (run.state / "users" / "anna" / "evaluate").is_dir()
+    _feed(run, users="anna\n", USER_FILE="{}")
+    assert not (run.state / "users" / "anna" / "evaluate").exists()
+    verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
+    assert verbs == ["index", "evaluate", "feed", "index", "feed"]
+
+
+def test_failed_backtest_keeps_the_feed(run):
+    """A backtest that fails leaves no verdict, and the feed still runs."""
+    proc, calls, state = _feed(
+        run, users="anna\n", USER_FILE='{"book_years":[2024]}', EVAL_RC="2"
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "no taste for anna" in proc.stderr
+    assert not (state / "users" / "anna" / "evaluate").exists()
+    assert calls[-1] == "status feed done 1 users"
+
+
+def test_old_index_moves_into_the_index_directory(run):
+    """An index.sqlite of an older release moves into index/ with its WAL files."""
+    state = run.state
+    for name in ("index.sqlite", "index.sqlite-wal"):
+        (state / name).write_text(name)
+    proc, _, _ = run("2024", "year")
+    assert proc.returncode == 0, proc.stderr
+    assert sorted(p.name for p in (state / "index").iterdir()) == [
+        "index.sqlite", "index.sqlite-wal",
+    ]  # fmt: skip
+    assert not (state / "index.sqlite").exists()
+
+
+FEED_HEADER = "result\tview\trank\tfileid\tscore\n"
+FEED_JSON = '{"results": []}'
+
+
+@pytest.fixture
+def feed_verb(tmp_path):
+    """Return a function that runs the feed verb with a local stand-in podman."""
+    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
+           "DATADIR": str(tmp_path / "data")}  # fmt: skip
+    users = tmp_path / "data" / "appdata_abc123" / "rueckschau" / "users"
+
+    def _feed_verb(text=FEED_HEADER, summary=FEED_JSON, uid="anna", fail_mv=""):
+        env["FAIL_MV"] = fail_mv
+        tsv, json_file = tmp_path / "photos.tsv", tmp_path / "results.json"
+        tsv.write_text(text)
+        json_file.write_text(summary)
+        cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "feed", uid,
+               str(json_file), str(tsv)]  # fmt: skip
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+        return proc, users
+
+    return _feed_verb
+
+
+def test_feed_verb_writes_the_files_of_the_user(feed_verb):
+    """Both files land in the directory of the user, no temp file stays."""
+    text = FEED_HEADER + "year:2024\tpicks\t1\t5\t0.5\n"
+    proc, users = feed_verb(text)
+    assert proc.returncode == 0, proc.stderr
+    assert (users / "anna" / "photos.tsv").read_text() == text
+    assert (users / "anna" / "results.json").read_text() == FEED_JSON
+    assert sorted(p.name for p in (users / "anna").iterdir()) == [
+        "photos.tsv", "results.json",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("text", "summary", "uid", "message"),
+    [
+        (FEED_HEADER, FEED_JSON, "..", "bad user id"),
+        (FEED_HEADER, FEED_JSON, "a/b", "bad user id"),
+        (FEED_HEADER, FEED_JSON, "", "bad user id"),
+        (FEED_HEADER, '{"results": {}}', "anna", "not a feed with a results list"),
+        (FEED_HEADER, "[]", "anna", "not a feed with a results list"),
+        (FEED_HEADER, "", "anna", "missing or empty"),
+        ("", FEED_JSON, "anna", "missing or empty"),
+        ("result\tview\n", FEED_JSON, "anna", "wrong header"),
+        (FEED_HEADER + "x" * 67108864, FEED_JSON, "anna", "too large"),
+    ],
+)
+def test_feed_verb_refuses_bad_input(feed_verb, text, summary, uid, message):
+    """A bad user id or a bad file writes nothing."""
+    proc, users = feed_verb(text, summary, uid)
+    assert proc.returncode == 2
+    assert message in proc.stderr
+    assert not users.exists()
+
+
+def test_feed_verb_keeps_the_old_files_when_the_move_fails(feed_verb):
+    """A failed move exits 2, removes the temp files and keeps the old files."""
+    assert feed_verb()[0].returncode == 0
+    proc, users = feed_verb(FEED_HEADER + "a:1\tbest\t1\t1\t0.1\n", fail_mv="1")
+    assert proc.returncode == 2
+    assert "cannot replace the files" in proc.stderr
+    assert (users / "anna" / "photos.tsv").read_text() == FEED_HEADER
+    assert sorted(p.name for p in (users / "anna").iterdir()) == [
+        "photos.tsv", "results.json",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize("target", ["evaluate", "feed"])
+def test_apply_has_nothing_to_do_for_evaluate_and_feed(target, tmp_path):
+    """Apply exits 0 for evaluate and feed, before it reads any variable."""
+    cmd = [str(REPO / "host" / "rueckschau-apply.sh"), target]
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == f"rueckschau: {target} has nothing to apply\n"

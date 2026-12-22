@@ -164,12 +164,19 @@ class FileActions {
 	}
 
 	/**
+	 * A value that is no list protects all files.
+	 *
 	 * @return string[] path prefixes relative to the files root of the user
 	 */
 	public function protectedFolders(): array {
 		$stored = json_decode($this->appConfig->getValueString('rueckschau', 'protected_folders', '[]'), true);
-		$folders = is_array($stored) ? array_filter($stored, 'is_string') : [];
-		return array_values(array_map(static fn (string $path): string => rtrim(\Normalizer::normalize($path) ?: $path, '/'), $folders));
+		if (!is_array($stored)) {
+			return ['/'];
+		}
+		return array_values(array_map(static function (string $path): string {
+			$segments = array_filter(explode('/', \Normalizer::normalize($path) ?: $path), static fn (string $part): bool => $part !== '');
+			return '/' . implode('/', $segments);
+		}, array_filter($stored, 'is_string')));
 	}
 
 	/**
@@ -179,25 +186,23 @@ class FileActions {
 	public function setProtectedFolders(string $lines): void {
 		$folders = [];
 		foreach (preg_split('/\R/u', $lines) ?: [] as $line) {
-			$segments = array_values(array_filter(explode('/', trim($line)), static fn (string $part): bool => $part !== ''));
-			if (array_intersect($segments, ['.', '..']) !== []) {
+			$line = trim($line);
+			if (array_intersect(explode('/', $line), ['.', '..']) !== []) {
 				throw new RuntimeException("a folder must not have a . or .. segment: $line");
 			}
-			if ($segments !== []) {
-				$folders[] = '/' . implode('/', $segments);
+			if ($line !== '') {
+				$folders[] = $line;
 			}
 		}
-		$this->appConfig->setValueString('rueckschau', 'protected_folders', json_encode(array_values(array_unique($folders)), JSON_UNESCAPED_UNICODE));
+		$this->appConfig->setValueString('rueckschau', 'protected_folders', json_encode($folders, JSON_UNESCAPED_UNICODE));
 	}
 
 	private function isProtected(?string $path, array $folders): bool {
 		if ($path === null) {
 			return true;
 		}
-		$path = mb_strtolower($path);
 		foreach ($folders as $folder) {
-			$folder = mb_strtolower($folder);
-			if ($path === $folder || str_starts_with($path, $folder . '/')) {
+			if (str_starts_with(mb_strtolower("$path/"), mb_strtolower(rtrim($folder, '/') . '/'))) {
 				return true;
 			}
 		}

@@ -48,6 +48,7 @@ case $ENGINE in
 block) echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 late) sleep 1; echo $$ >"$CALLS.pid"; exec sleep 60 ;;
 link) ln -s /etc/hostname "$st/link"; exit 0 ;;
+feed-link) [[ $st == */union ]] || { ln -s /etc/hostname "$st/link"; exit 0; } ;;
 fifo) mkfifo "$st/fifo"; exit 0 ;;
 esac
 [[ -z ${FEED_FAIL-} || $st != */"$FEED_FAIL" ]] || exit 1
@@ -286,6 +287,14 @@ def test_special_file_from_the_engine_fails_the_run(run, engine, name):
     proc, calls, state = run(engine)
     assert proc.returncode == 2
     assert f"special file is in the state: {state}/union/{name}" in proc.stderr
+    assert calls == FAILED
+
+
+def test_a_link_from_the_feed_stops_the_bridge(run):
+    """The script checks the state also after the feed of a user."""
+    proc, calls, state = run("feed-link")
+    assert proc.returncode == 2
+    assert f"special file is in the state: {state}/users/anna/link" in proc.stderr
     assert calls == FAILED
 
 

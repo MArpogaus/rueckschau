@@ -795,6 +795,40 @@ def test_trash_keeps_a_photo_in_an_album(feed, feed_user, tmp_path):
     )
 
 
+def test_trash_keeps_a_photo_in_an_album_of_another_user(feed, feed_user, tmp_path):
+    """A shared album of another user can hold the photo; it stays there."""
+    photo = _own_file(feed_user, "other.jpg")
+    _stage_delete(tmp_path, [photo], _own_file(feed_user, "otherk.jpg"))
+    _write_sql(
+        'WITH a AS (INSERT INTO oc_photos_albums (name, "user", created, location, '
+        f"last_added_photo) VALUES ('zz other', '{USER}', 0, '', 0) "
+        "RETURNING album_id) INSERT INTO oc_photos_albums_files "
+        f"(album_id, file_id, added, owner) SELECT album_id, {photo}, 0, "
+        f"'{FEED_USER}' FROM a;"
+    )
+    try:
+        data = TRASH | {"ids[]": [photo]}
+        query = _post(feed_user, VIEW.format("delete"), data)[1]
+    finally:
+        _write_sql(
+            f"DELETE FROM oc_photos_albums_files WHERE file_id = {photo}; "
+            f"DELETE FROM oc_photos_albums WHERE \"user\" = '{USER}' "
+            "AND name = 'zz other';"
+        )
+    assert (query["done"], query["why[album]"]) == (["0"], ["1"])
+    assert _path(photo) == "files/zz/other.jpg"
+
+
+def test_only_an_admin_with_a_token_sets_the_protected_folders(feed_user):
+    """A user of the feed gets 403; a post without the token gets 412."""
+    path, data = "/apps/rueckschau/protected", {"folders": "/zz"}
+    assert _feed_http(feed_user, path, data, csrf=True)[0] == 403
+    assert _http(path, data, csrf=False)[0] == 412
+    assert not _occ(
+        "config:app:get", "--default-value=", "rueckschau", "protected_folders"
+    ).strip()
+
+
 def test_trash_needs_the_albums(feed, feed_user, tmp_path):
     """Without Photos, no album check can run, so no candidate goes."""
     _stage_delete(tmp_path, [feed["e"]], feed["c"])

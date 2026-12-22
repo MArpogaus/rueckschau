@@ -397,6 +397,27 @@ def test_view_lists_the_photos_by_rank(feed, feed_user):
     assert _http(VIEW.format("picks"), csrf=False)[0] == 303
 
 
+FAVORITE = "'_$!<Favorite>!$_'"
+
+
+def test_feed_records_only_the_favorites_that_it_makes(feed, feed_user):
+    """A new favorite of the feed gets a record; an earlier favorite gets none."""
+    a, b = feed["a"], feed["b"]
+    _write_sql(
+        "INSERT INTO oc_vcategory (uid, type, category) SELECT "
+        f"'{FEED_USER}', 'files', {FAVORITE} WHERE NOT EXISTS (SELECT 1 FROM "
+        f"oc_vcategory WHERE uid = '{FEED_USER}' AND type = 'files' AND "
+        f"category = {FAVORITE}); INSERT INTO oc_vcategory_to_object "
+        f"(objid, categoryid, type) SELECT {b}, id, 'files' FROM oc_vcategory "
+        f"WHERE uid = '{FEED_USER}' AND type = 'files' AND category = {FAVORITE};"
+    )
+    picks = VIEW.format("picks")
+    query = _post(feed_user, picks, {"action": "favorite", "ids[]": [a, b]})[1]
+    assert query["done"] == ["2"]
+    assert _decisions() == [f"favorite-feed\t{a}\t"]
+    assert _feed_http(feed_user, picks)[1].count('title="Favorite"') == 2
+
+
 def test_photo_actions_keep_to_the_view(feed, feed_user):
     """Favorite takes the readable ids, an album the own ones, hide each member."""
     a, b, d = feed["a"], feed["b"], feed["d"]
@@ -442,7 +463,7 @@ def test_photo_actions_keep_to_the_view(feed, feed_user):
     assert "Picks: 2" in page
     assert "Picks: 2" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
     assert str(b) in _ids(_feed_http(feed_user, VIEW.format("best"))[1])
-    assert _decisions() == [f"photo-hidden\tpicks:{b}\t"]
+    assert _decisions() == [f"favorite-feed\t{a}\t", f"photo-hidden\tpicks:{b}\t"]
     query = _post(feed_user, picks, {"action": "trash", "ids[]": [a]})[1]
     assert query["error"] == ["trash_view"]
 

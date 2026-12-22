@@ -146,9 +146,11 @@ class FeedService {
 			if ($tags === null) {
 				throw new FeedException('favorites');
 			}
+			$known = $this->favorites($userId);
 			foreach ($readable as $fileId) {
 				$tags->addToFavorites($fileId);
 			}
+			$this->decisions->add($userId, Decisions::FEED_FAVORITE, array_map('strval', array_diff($readable, $known)));
 			return ['done' => count($readable), 'refused' => $refused];
 		}
 		if ($action === 'album') {

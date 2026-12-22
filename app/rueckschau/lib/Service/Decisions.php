@@ -12,6 +12,7 @@ class Decisions {
 	public const HIDDEN_PHOTO = 'photo-hidden';
 	public const HIDDEN_RESULT = 'result-hidden';
 	public const SAVED_RESULT = 'result-saved';
+	public const FEED_FAVORITE = 'favorite-feed';
 	private const TABLE = 'rueckschau_decisions';
 
 	public function __construct(

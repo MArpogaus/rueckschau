@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Controller;
 
-use OCA\Rueckschau\Service\ApplyService;
+use OCA\Rueckschau\Service\FileActions;
 use OCA\Rueckschau\Service\Decisions;
 use OCA\Rueckschau\Service\FeedException;
 use OCA\Rueckschau\Service\FeedFiles;
@@ -99,8 +99,8 @@ class FeedController extends Controller {
 		$link = fn (string $v, array $query = []): string => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result, 'view' => $v] + $query);
 		$refused = [];
 		foreach ($why as $key => $count) {
-			if (isset(ApplyService::WHY[$key]) && is_scalar($count)) {
-				$refused[ApplyService::WHY[$key]] = max(0, (int)$count);
+			if (isset(FileActions::WHY[$key]) && is_scalar($count)) {
+				$refused[FileActions::WHY[$key]] = max(0, (int)$count);
 			}
 		}
 		return new TemplateResponse('rueckschau', 'result', [
@@ -121,7 +121,7 @@ class FeedController extends Controller {
 					'open' => $this->urls->linkToRoute('files.view.showFile', ['fileid' => $keepers[$id]]),
 				] : null,
 			], $ids),
-			'reasons' => ApplyService::WHY,
+			'reasons' => FileActions::WHY,
 			'page' => $page,
 			'pages' => $pages,
 			'previous' => $page > 1 ? $link($view, ['page' => $page - 1]) : '',

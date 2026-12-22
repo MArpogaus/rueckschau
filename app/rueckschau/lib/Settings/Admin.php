@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Settings;
 
-use OCA\Rueckschau\Service\ApplyService;
+use OCA\Rueckschau\Service\FileActions;
 use OCA\Rueckschau\Service\Bridge;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IDateTimeFormatter;
@@ -14,7 +14,7 @@ use OCP\Settings\ISettings;
 class Admin implements ISettings {
 	public function __construct(
 		private Bridge $bridge,
-		private ApplyService $service,
+		private FileActions $actions,
 		private IURLGenerator $urls,
 		private IDateTimeFormatter $dates,
 	) {
@@ -26,7 +26,7 @@ class Admin implements ISettings {
 			'status' => $status,
 			'when' => $status === null ? '' : $this->dates->formatDateTime($status['time']),
 			'stale' => $status !== null && $this->bridge->stale($status),
-			'protected' => implode("\n", $this->service->protectedFolders()),
+			'protected' => implode("\n", $this->actions->protectedFolders()),
 			'protect' => $this->urls->linkToRoute('rueckschau.settings.protect'),
 		], '');
 	}

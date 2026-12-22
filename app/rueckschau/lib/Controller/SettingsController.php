@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Controller;
 
-use OCA\Rueckschau\Service\ApplyService;
+use OCA\Rueckschau\Service\FileActions;
 use OCA\Rueckschau\Service\FeedSettings;
 use OCA\Rueckschau\Service\ScopeRules;
 use OCA\Rueckschau\Settings\Personal;
@@ -28,7 +28,7 @@ class SettingsController extends Controller {
 		private IUserSession $session,
 		private ISession $store,
 		private IURLGenerator $urls,
-		private ApplyService $service,
+		private FileActions $actions,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -54,7 +54,7 @@ class SettingsController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/protected')]
 	public function protect(string $folders = ''): RedirectResponse|DataResponse {
 		try {
-			$this->service->setProtectedFolders($folders);
+			$this->actions->setProtectedFolders($folders);
 		} catch (RuntimeException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		}

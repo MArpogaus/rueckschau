@@ -18,7 +18,7 @@ class FeedService {
 	public function __construct(
 		private FeedFiles $files,
 		private Decisions $decisions,
-		private ApplyService $apply,
+		private FileActions $actions,
 		private IRootFolder $root,
 		private ITagManager $tagManager,
 		private IUserManager $users,
@@ -105,7 +105,7 @@ class FeedService {
 	 * @return array<int, ?string> by file id: null when the file may go to the trash, else a key of WHY
 	 */
 	public function deleteVerdicts(string $userId, array $keepers): array {
-		return $this->apply->keeperVerdicts($userId, $keepers, $this->files->time($userId));
+		return $this->actions->keeperVerdicts($userId, $keepers, $this->files->time($userId));
 	}
 
 	/**
@@ -127,7 +127,7 @@ class FeedService {
 			if ($view !== 'delete') {
 				throw new FeedException('trash_view');
 			}
-			$done = $this->apply->trashFiles($userId, $members, $this->keepers($userId, $id, $members), $this->files->time($userId), "feed:$userId:$id");
+			$done = $this->actions->trashFiles($userId, $members, $this->keepers($userId, $id, $members), $this->files->time($userId), "feed:$userId:$id");
 			$gone = array_merge(...array_map(
 				static fn (string $v): array => array_map(static fn (int $fileId): string => "$v:$fileId", [...$done['trashed'], ...$done['deleted']]),
 				FeedFiles::VIEWS,
@@ -153,7 +153,7 @@ class FeedService {
 		}
 		if ($action === 'album') {
 			$name = self::albumName($album);
-			$own = $this->apply->ownFiles($userId, $members);
+			$own = $this->actions->ownFiles($userId, $members);
 			$refused += array_fill_keys(array_diff($members, $own), 'not_file');
 			if ($own === []) {
 				throw new FeedException('no_photo');
@@ -161,7 +161,7 @@ class FeedService {
 			$mapper = $this->albums($userId);
 			$known = $mapper->getByName($name, $userId);
 			$albumId = $known === null ? $mapper->create($userId, $name)->getId() : $known->getId();
-			return ['done' => $this->apply->addToAlbum($userId, $albumId, $name, $own), 'refused' => $refused];
+			return ['done' => $this->actions->addToAlbum($userId, $albumId, $name, $own), 'refused' => $refused];
 		}
 		throw new FeedException('action');
 	}
@@ -202,7 +202,7 @@ class FeedService {
 			return null;
 		}
 		self::closed($result);
-		$picks = $this->apply->ownFiles($userId, $this->views($userId, [$id])[$id]['picks']);
+		$picks = $this->actions->ownFiles($userId, $this->views($userId, [$id])[$id]['picks']);
 		if ($picks === []) {
 			throw new FeedException('no_photo');
 		}
@@ -214,7 +214,7 @@ class FeedService {
 		}
 		$albumId = $mapper->create($userId, $name)->getId();
 		$this->decisions->add($userId, Decisions::SAVED_RESULT, [$id], $albumId);
-		return ['album' => $name, 'added' => $this->apply->addToAlbum($userId, $albumId, $name, $picks)];
+		return ['album' => $name, 'added' => $this->actions->addToAlbum($userId, $albumId, $name, $picks)];
 	}
 
 	/**
@@ -261,7 +261,7 @@ class FeedService {
 	}
 
 	private static function cleanAlbum(string $text): string {
-		return trim(mb_substr(ApplyService::cleanName($text), 0, self::ALBUM_MAX));
+		return trim(mb_substr(FileActions::cleanName($text), 0, self::ALBUM_MAX));
 	}
 
 	private function albums(string $userId): AlbumMapper {

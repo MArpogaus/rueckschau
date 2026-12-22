@@ -21,7 +21,7 @@ use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 
-class ApplyService {
+class FileActions {
 	public const JOURNAL = 'journal.tsv';
 	public const WHY = [
 		'trash_off' => 'the trash is not enabled for the user',

@@ -274,10 +274,13 @@ home of the host user does not apply to other users. Then the engine runs:
    the oldest taste check goes first (the time of `feed/taste.json`), so
    the check reaches each user in turn. While the budget has time left,
    the script adds `--check`, and the engine runs the taste check when
-   it is due (photosieve `docs/design.md` 3.3). Else the feed keeps the
-   last verdict, and the check waits. The engine fails when many index
-   rows are missing and the new feed would lose years. Then the app
-   keeps the last feed, and the status names the user.
+   it is due (photosieve `docs/design.md` 4.3). Else the feed keeps the
+   last verdict, and the check waits. The engine fails when the index
+   lost a year of the last feed. Then the app keeps the last feed, and
+   the status names the user. A user without photos gets no engine call.
+   When such a user still has a feed, the script empties it. Else the
+   feed would show the shared photos of another user after the share
+   ends.
 
 All engine calls share one index in `index/` (`PHOTOSIEVE_INDEX_DIR`),
 so a shared file gets its features once. The bridge verb `feed <uid>` copies `feed/results.json` (at most

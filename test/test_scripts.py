@@ -53,7 +53,7 @@ esac
 [[ -z ${FEED_FAIL-} || $st != */"$FEED_FAIL" ]] || exit 1
 if [[ " $* " == *" img feed "* ]]; then
 	mkdir -p "$st/feed"; echo '{"results": []}' >"$st/feed/results.json"
-	touch "$st/feed/photos.tsv"
+	printf 'header\\nrow\\n' >"$st/feed/photos.tsv"
 fi
 exit 0
 """
@@ -79,7 +79,8 @@ def run(tmp_path):
     log = tmp_path / "bridge.log"
     _executable(
         bin_dir / "rueckschau-bridge.sh",
-        f'#!/bin/bash\necho "$*" >>{log}\n[[ $1 != feed ]] || exit "${{FEED_RC:-0}}"\n',
+        f'#!/bin/bash\necho "$*" >>{log}\n[[ $1 == feed ]] || exit 0\n'
+        f'cat "$3" "$4" >{log}.feed\nexit "${{FEED_RC:-0}}"\n',
     )
     (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
@@ -438,6 +439,31 @@ def test_user_without_photos_is_done(run):
     assert "anna has no photos" in proc.stdout
     assert not _engine_calls(run)
     assert calls == ["status running", "status done 1 user in 0 min"]
+
+
+def test_a_user_who_loses_all_photos_gets_an_empty_feed(run, tmp_path):
+    """The feed of the night before goes; a night later there is nothing to do."""
+    _, _, state = _feed(run, users="anna\n")
+    shown = tmp_path / "bridge.log.feed"
+    assert shown.read_text() == '{"results": []}\nheader\nrow\n'
+    before = len(_engine_calls(run))
+    (state / "users" / "anna" / "feed" / "results.json").write_text("{old}")
+    proc, calls, _ = _feed(run, users="anna\n", EXPORT_EMPTY="1")
+    assert proc.returncode == 0, proc.stderr
+    assert shown.read_text() == '{"results": []}\nheader\n'
+    assert len(_engine_calls(run)) == before
+    assert calls[-1] == "status done 1 user in 0 min"
+    assert not (state / "users" / "anna" / "feed").exists()
+    assert len(_feed(run, users="anna\n", EXPORT_EMPTY="1")[1]) == len(calls) + 2
+
+
+def test_a_failed_bridge_keeps_the_feed_of_a_user_without_photos(run):
+    """The next night tries again to empty the feed."""
+    _feed(run, users="anna\n")
+    proc, calls, state = _feed(run, users="anna\n", EXPORT_EMPTY="1", FEED_RC="1")
+    assert "the feed of anna failed" in proc.stderr
+    assert calls[-1] == "status done 0 users in 0 min, failed: anna"
+    assert (state / "users" / "anna" / "feed" / "photos.tsv").is_file()
 
 
 def test_users_without_the_feed_lose_their_state(run):

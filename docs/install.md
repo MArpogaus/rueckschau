@@ -231,12 +231,15 @@ run0 rm -f "$NCHOME/bin/rueckschau-apply.sh"
 ```
 
 Remove the files of the year run from the app data and from the state.
-The next run then indexes all photos again.
+The run keeps the index in the folder `index/` of the state, so move an
+older `index.sqlite` there first. The next run then indexes only new
+photos.
 
 ```sh
 ncu podman exec -u www-data nextcloud-app sh -c 'cd "$(php /var/www/html/occ config:system:get datadirectory)/appdata_$(php /var/www/html/occ config:system:get instanceid)/rueckschau" &&
   rm -f status.json request report-*.txt trips-*.txt photos-*.tsv summary-*.json tripphotos-*.tsv copies-*.tsv'
-ncu sh -c 'cd ~/data/photosieve && rm -rf export select evaluate split embed quality index.sqlite index.sqlite-wal index.sqlite-shm'
+ncu sh -c 'cd ~/data/photosieve && mkdir -p index && for f in index.sqlite index.sqlite-wal index.sqlite-shm; do [ ! -f "$f" ] || mv -n "$f" index/; done'
+ncu sh -c 'cd ~/data/photosieve && rm -rf export select evaluate split embed quality'
 ```
 
 Remove the values of the app for the user of the year run. List them

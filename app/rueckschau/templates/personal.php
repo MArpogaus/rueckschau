@@ -14,7 +14,6 @@ $last = count($_['rows']) - 1;
 	<?php elseif ($errors !== []): ?>
 		<p class="notice error">Nothing is saved. Fix the marked entries.</p>
 	<?php endif; ?>
-	<?php if (isset($errors['file'])): ?><p class="error"><?php p($errors['file']); ?></p><?php endif; ?>
 	<form method="post" action="<?php p($_['action']); ?>">
 		<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 		<p>

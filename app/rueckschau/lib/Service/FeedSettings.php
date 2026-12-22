@@ -65,11 +65,10 @@ class FeedSettings {
 		if ($errors !== []) {
 			return $errors;
 		}
-		$scopes = $content['scopes'] ?? ScopeRules::DEFAULT;
-		if ($scopes === ScopeRules::DEFAULT) {
+		if ($content['scopes'] === ScopeRules::DEFAULT) {
 			$this->userConfig->deleteUserConfig($userId, self::APP, 'scopes');
 		} else {
-			$this->userConfig->setValueArray($userId, self::APP, 'scopes', $scopes);
+			$this->userConfig->setValueArray($userId, self::APP, 'scopes', $content['scopes']);
 		}
 		$this->userConfig->setValueString($userId, self::APP, self::ON, $on ? '1' : '0');
 		return [];

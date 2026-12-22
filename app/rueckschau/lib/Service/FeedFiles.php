@@ -7,7 +7,6 @@ namespace OCA\Rueckschau\Service;
 class FeedFiles {
 	public const VIEWS = ['picks', 'best', 'delete'];
 	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper', 'etag', 'keeper_etag'];
-	public const PHOTOS_MAX = 64 * 1024 * 1024;
 	public const RESULTS_MAX = 1024 * 1024;
 	public const RESULT_ID = '/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D';
 
@@ -78,7 +77,7 @@ class FeedFiles {
 	private function scan(string $userId, array $ids, callable $take): void {
 		$dir = $this->dir($userId);
 		$path = $dir . '/photos.tsv';
-		if ($ids === [] || $dir === null || !is_file($path) || (int)@filesize($path) > self::PHOTOS_MAX) {
+		if ($ids === [] || $dir === null || !is_file($path)) {
 			return;
 		}
 		$handle = @fopen($path, 'rb');

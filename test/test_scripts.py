@@ -592,7 +592,7 @@ def test_feed_verb_writes_the_files_of_the_user(feed_verb):
         (FEED_HEADER, "", "anna", "missing or empty"),
         ("", FEED_JSON, "anna", "missing or empty"),
         ("result\tview\n", FEED_JSON, "anna", "wrong header"),
-        (FEED_HEADER + "x" * 67108864, FEED_JSON, "anna", "too large"),
+        (FEED_HEADER + "x" * 268435456, FEED_JSON, "anna", "too large"),
     ],
 )
 def test_feed_verb_refuses_bad_input(feed_verb, text, summary, uid, message):

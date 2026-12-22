@@ -25,7 +25,7 @@ instanceid=$(config instanceid)
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
 dir="$data/appdata_$instanceid/rueckschau"
 text_max=1048576
-feed_max=67108864
+feed_max=268435456
 feed_header=$'result\tview\trank\tfileid\tscore\tkeeper\tetag\tkeeper_etag'
 
 stage() {

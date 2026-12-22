@@ -186,7 +186,8 @@ when the user clicks:
 
 - The id is a delete candidate of the view.
 - The file exists in the files of the user, and the user owns it.
-- The file is not a favorite of the user.
+- The file is not a favorite of the user. If the service cannot read the
+  favorites, it refuses every id.
 - The file is not in a protected folder. The admin setting
   `protected_folders` holds them: an app value, a JSON list of path
   prefixes relative to the files of the user, empty by default. The

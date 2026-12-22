@@ -181,9 +181,9 @@ page says so.
 Set the protected folders in the administration settings of the app,
 one folder per line, relative to the files of the user, for example
 `/Documents`. The delete view of the feed never moves a file in these
-folders or below them to the trash. The line `/` protects all photos.
-The list is empty by default. Set
-it before the users see the feed.
+folders or below them to the trash. The line `/` protects all photos,
+and so does a line with `.` or `..` as a folder. The list is empty by
+default. Set it before the users see the feed.
 
 Nextcloud removes files from the trash after the retention time. Check
 the setting of the host before you trust the trash:

@@ -194,8 +194,9 @@ when the user clicks:
   prefixes relative to the files of the user, empty by default. The
   comparison ignores case and surplus slashes, and the app reads a
   decomposed umlaut as Nextcloud stores it (Unicode NFC). The entry `/`
-  protects all files. So does an entry with `.` or `..` as a folder, and
-  a value that is no JSON list. The admin page then shows `/`.
+  protects all files. So does an entry that is empty or no text, and an
+  entry with `.` or `..` as a folder. A value that is no JSON list also
+  protects all files. The admin page then shows `/`.
 - The keeper file of the candidate exists. The engine gives each
   candidate a keeper with at least as many pixels.
 - The candidate and its keeper have the etags of the export. The columns

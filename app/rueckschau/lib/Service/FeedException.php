@@ -13,7 +13,7 @@ class FeedException extends RuntimeException {
 		'photos_off' => 'the Photos app must be enabled for the user',
 		'favorites' => 'the favorites cannot be read',
 		'trash_view' => 'only the delete view moves photos to the trash',
-		'trash_runs' => 'your last move to the trash still runs: load the page again in a minute',
+		'trash_runs' => 'your last move to the trash was still running, so this click did nothing',
 		'action' => 'the action is unknown',
 		'gone' => 'the result is no longer in the feed',
 		'open' => 'a later night still adds photos to the result',

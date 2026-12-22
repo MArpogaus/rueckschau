@@ -283,10 +283,9 @@ home of the host user does not apply to other users. Then the engine runs:
    it is due (photosieve `docs/design.md` 4.3). Else the feed keeps the
    last verdict, and the check waits. The engine fails when the index
    lost a year of the last feed. Then the app keeps the last feed, and
-   the status names the user. A user without photos gets no engine call.
-   When such a user still has a feed, the script empties it. Else the
-   feed would show the shared photos of another user after the share
-   ends.
+   the status names the user. A user without photos gets a
+   feed without results. So the shared photos of another user leave the
+   feed after the share ends.
 
 All engine calls share one index in `index/` (`PHOTOSIEVE_INDEX_DIR`),
 so a shared file gets its features once. The bridge verb `feed <uid>` copies `feed/results.json` (at most

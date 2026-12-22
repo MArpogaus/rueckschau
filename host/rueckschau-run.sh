@@ -125,15 +125,6 @@ export_user() {
 
 feed_user() {
 	local uid=$1 dir=$state/users/$1 check=()
-	if [[ ! -s $dir/export/manifest.tsv ]]; then
-		echo "rueckschau: $uid has no photos"
-		[[ -f $dir/feed/photos.tsv ]] || return 0
-		sed -i 1q "$dir/feed/photos.tsv" || return 1
-		echo '{"results": []}' >"$dir/feed/results.json" || return 1
-		"$bridge" feed "$uid" "$dir/feed/results.json" "$dir/feed/photos.tsv" || return 1
-		rm -rf -- "${dir:?}/feed"
-		return
-	fi
 	((SECONDS >= budget)) || check=(--check)
 	engine_in "$dir" feed "${check[@]}" || return 1
 	"$bridge" feed "$uid" "$dir/feed/results.json" "$dir/feed/photos.tsv" || return 1

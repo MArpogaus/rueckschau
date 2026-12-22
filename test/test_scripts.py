@@ -13,6 +13,8 @@ import time
 import pytest
 from conftest import REPO
 
+CONTRACT = (REPO / "test" / "golden" / "contract.txt").read_text().strip()
+
 PODMAN = """#!/bin/bash
 echo "$*" >>"$CALLS"
 if [[ $1 == stop ]]; then
@@ -48,7 +50,7 @@ if [[ $ENGINE == feed ]]; then
 	evaluate) mkdir -p "$st/evaluate"; exit "${EVAL_RC-0}" ;;
 	feed)
 		mkdir -p "$st/feed"; echo '{"results": []}' >"$st/feed/results.json"
-		printf 'result\tview\trank\tfileid\tscore\n' >"$st/feed/photos.tsv" ;;
+		printf 'result\tview\trank\tfileid\tscore\tkeeper\n' >"$st/feed/photos.tsv" ;;
 	esac
 	exit 0
 fi
@@ -100,14 +102,15 @@ def run(tmp_path):
         '[[ $1 != trips ]] || exit "$TRIPS_RC"\n'
         '[[ $1 != photos ]] || exit "$PHOTOS_RC"\n'
         '[[ $1 != copies ]] || exit "$COPIES_RC"\n'
-        '[[ $1 != report ]] || exit "$REPORT_RC"\n',
+        '[[ $1 != report ]] || exit "$REPORT_RC"\n'
+        '[[ $1 != feed ]] || exit "${FEED_RC:-0}"\n',
     )
     (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
     _executable(bin_dir / "podman", PODMAN)
     calls_log = tmp_path / "podman.log"
 
     def _env(engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
-             contract="3", report_rc=0, extra=None):  # fmt: skip
+             contract=CONTRACT, report_rc=0, extra=None):  # fmt: skip
         return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
                "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
@@ -121,7 +124,7 @@ def run(tmp_path):
         return log.read_text().splitlines() if log.exists() else []
 
     def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
-             contract="3", report_rc=0, **extra):  # fmt: skip
+             contract=CONTRACT, report_rc=0, **extra):  # fmt: skip
         env = _env(engine, export_rc, trips_rc, photos_rc, copies_rc, contract,
                    report_rc, extra)  # fmt: skip
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
@@ -156,16 +159,16 @@ def test_year_reports_running_then_ranked(run):
 
 @pytest.mark.parametrize(
     ("contract", "shown"),
-    [("2", "2"), ("", "none"), ("fail", "none"), ("3abc", "none")],
+    [("2", "2"), ("", "none"), ("fail", "none"), (f"{CONTRACT}abc", "none")],
 )
 def test_other_contract_stops_before_the_export(run, contract, shown):
     """An image with another contract, or none, stops the run before the export."""
     proc, calls, _ = run("2024", "year", contract=contract)
     assert proc.returncode == 2
     assert (
-        f"the image has the engine contract {shown}; this script needs 3: "
-        "use an image with contract 3, or the rueckschau release that fits the image"
-        in proc.stderr
+        f"the image has the engine contract {shown}; this script needs {CONTRACT}: "
+        f"use an image with contract {CONTRACT}, or the rueckschau release that fits "
+        "the image" in proc.stderr
     )
     assert not any(c.startswith("exec -i") for c in run.podman_calls())
     assert calls == ["status 2024 running", "status 2024 failed"]
@@ -313,7 +316,7 @@ def test_missing_export_sql_stops_before_podman(run, tmp_path):
 
 @pytest.mark.parametrize("target", ["20245", "2024/..", "", "202", "evaluatex"])
 def test_bad_target_stops_before_podman(run, target):
-    """A target that is no year or evaluate exits 2 before any podman call."""
+    """A target that is no year, evaluate or feed exits 2 before any podman call."""
     proc, calls, _ = run(target, "year")
     assert proc.returncode == 2
     assert "usage" in proc.stderr
@@ -999,9 +1002,10 @@ def test_user_without_photos_is_done(run):
 
 def test_users_without_the_feed_lose_their_state(run):
     """The run deletes the state of each user who is no longer in the list."""
-    old = run.state / "users" / "gone" / "export"
-    old.mkdir(parents=True)
-    (old / "manifest.tsv").write_text("1\tx\n")
+    for uid in ("gone", ".gone"):
+        old = run.state / "users" / uid / "export"
+        old.mkdir(parents=True)
+        (old / "manifest.tsv").write_text("1\tx\n")
     proc, _, state = _feed(run, users="anna\n")
     assert proc.returncode == 0, proc.stderr
     assert sorted(p.name for p in (state / "users").iterdir()) == ["anna"]
@@ -1014,6 +1018,14 @@ def test_failed_user_keeps_the_others(run):
     assert "the feed of bob failed" in proc.stderr
     assert [c.split()[1] for c in calls if c.startswith("feed ")] == ["anna", "carl"]
     assert calls[-1] == "status feed done 2 users in 0 min, failed: bob"
+
+
+def test_refused_feed_files_fail_the_user(run):
+    """A user whose feed files the bridge refuses is named in the status."""
+    proc, calls, _ = _feed(run, users="anna\nbob\n", FEED_RC="2")
+    assert proc.returncode == 0, proc.stderr
+    assert "the feed of anna failed" in proc.stderr
+    assert calls[-1] == "status feed done 0 users in 0 min, failed: anna bob"
 
 
 def test_failed_index_keeps_the_feeds(run):
@@ -1168,7 +1180,7 @@ def feed_verb(tmp_path):
 
 def test_feed_verb_writes_the_files_of_the_user(feed_verb):
     """Both files land in the directory of the user, no temp file stays."""
-    text = FEED_HEADER + "year:2024\tpicks\t1\t5\t0.5\n"
+    text = FEED_HEADER + "year:2024\tpicks\t1\t5\t0.5\t0\n"
     proc, users = feed_verb(text)
     assert proc.returncode == 0, proc.stderr
     assert (users / "anna" / "photos.tsv").read_text() == text

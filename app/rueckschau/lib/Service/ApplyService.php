@@ -33,7 +33,7 @@ class ApplyService {
 		'trash_off' => 'the trash is not enabled for the user',
 		'favorites_unreadable' => 'the favorites cannot be read',
 		'keeper' => 'is the keeper',
-		'not_file' => 'not a file of the user',
+		'not_file' => 'not a file that the user owns',
 		'favorite' => 'favorite',
 		'protected' => 'protected folder',
 		'keeper_gone' => 'the keeper is gone',
@@ -202,15 +202,47 @@ class ApplyService {
 				$verdicts[$id][$member['fileid']] = match (true) {
 					in_array($why, ['trash_off', 'favorites_unreadable'], true) => $why,
 					$member['fileid'] === $keeper['fileid'] => 'keeper',
-					$why !== null && $why !== 'changed' => $why,
-					$keeperNode === null => 'keeper_gone',
-					$why === 'changed' || $keeperNode->getMTime() > $since => 'changed',
-					$member['w'] * $member['h'] >= $keeper['w'] * $keeper['h'] => 'pixels',
-					default => null,
+					default => self::keeperCheck($why, $keeperNode, $since)
+						?? ($member['w'] * $member['h'] >= $keeper['w'] * $keeper['h'] ? 'pixels' : null),
 				};
 			}
 		}
 		return $verdicts;
+	}
+
+	/**
+	 * Check each file that may go to the trash while its keeper stays: the
+	 * checks of deleteVerdicts, then the keeper must exist and must not be
+	 * newer than $since.
+	 *
+	 * @param array<int, int> $keepers keeper file id by file id
+	 * @return array<int, ?string> by file id: null when the file may go to the trash, else a key of WHY
+	 */
+	public function keeperVerdicts(string $userId, array $keepers, int $since): array {
+		$base = $this->deleteVerdicts($userId, array_keys($keepers), $since);
+		$home = $this->root->getUserFolder($userId);
+		$nodes = [];
+		$verdicts = [];
+		foreach ($keepers as $id => $keeper) {
+			if (!array_key_exists($keeper, $nodes)) {
+				$nodes[$keeper] = $this->file($home, $userId, $keeper);
+			}
+			$verdicts[$id] = self::keeperCheck($base[$id], $nodes[$keeper], $since);
+		}
+		return $verdicts;
+	}
+
+	/**
+	 * The verdict of deleteVerdicts, then the keeper must exist and must
+	 * not be newer than $since.
+	 */
+	private static function keeperCheck(?string $why, ?File $keeper, int $since): ?string {
+		return match (true) {
+			$why !== null && $why !== 'changed' => $why,
+			$keeper === null => 'keeper_gone',
+			$why === 'changed' || $keeper->getMTime() > $since => 'changed',
+			default => null,
+		};
 	}
 
 	/**
@@ -262,13 +294,14 @@ class ApplyService {
 
 	/**
 	 * Move delete candidates of a feed view to the trash of the user. Never
-	 * deletes for good.
+	 * deletes for good. A candidate goes only while its keeper exists.
 	 *
 	 * @param int[] $ids
+	 * @param array<int, int> $keepers keeper file id by file id
 	 * @return array{trashed: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 */
-	public function trashFiles(string $userId, array $ids, int $since, string $label): array {
-		return $this->trash($userId, $ids, $this->deleteVerdicts($userId, $ids, $since), $label);
+	public function trashFiles(string $userId, array $ids, array $keepers, int $since, string $label): array {
+		return $this->trash($userId, $ids, $this->keeperVerdicts($userId, $keepers, $since), $label);
 	}
 
 	/**
@@ -383,7 +416,9 @@ class ApplyService {
 				}
 			}
 		} finally {
-			$this->journal("trash:$label", $trashed, array_keys($refused));
+			if ($trashed !== [] || $refused !== []) {
+				$this->journal("trash:$label", $trashed, array_keys($refused));
+			}
 		}
 		return ['trashed' => $trashed, 'refused' => $refused];
 	}

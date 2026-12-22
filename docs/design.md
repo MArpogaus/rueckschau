@@ -62,7 +62,7 @@ Step 1: backtest (the user starts it once on the host)
 Step 2: yearly run, after the backtest passes
   run0 systemctl start --no-block rueckschau@2026.service   (root unit, C2)
    └─ systemd-run --machine=nextcloud@ --user (limits) rueckschau-run.sh <year>
-       0 check  : podman run --network=none … contract -> 3, else stop
+       0 check  : podman run --network=none … contract -> test/golden/contract.txt, else stop
        1 export : rueckschau-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
        2 engine : podman run --network=none … index, collection year and trips -> select/<year>-*
    └─ rueckschau-apply.sh <year>: occ rueckschau:apply (one call)   -> tag rueckschau-<year>
@@ -472,7 +472,11 @@ Checks: each page reads the files of the session user only. An action
 takes only the ids of the view of a live result. It reads each file
 through the user folder of the session user. The trash takes only files
 that the user owns and that are no favorite. It refuses files in a
-protected folder (2.5) and files changed after the run. The journal
+protected folder (2.5) and files changed after the run. Each delete
+candidate names its keeper, the top own photo of its burst (column
+`keeper` of `photos.tsv`). A candidate goes only while its keeper
+exists and is not newer than the run. The copies review (2.5) uses the
+same check, so the two pages never empty a burst. The journal
 line of the trash has the label `trash:feed:<user>:<result>`. The line of
 an album add has the label `album:feed:<user>:<name>`. The favorites take only
 files that the user can read.

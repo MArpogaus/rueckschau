@@ -9,7 +9,7 @@ use RuntimeException;
 class FeedException extends RuntimeException {
 	public const WHY = [
 		'album_name' => 'the album needs a name',
-		'no_photo' => 'none of the photos is a file of the user',
+		'no_photo' => 'none of the photos is a file that the user owns',
 		'photos_off' => 'the Photos app must be enabled for the user',
 		'favorites' => 'the favorites cannot be read',
 		'trash_view' => 'only the delete view moves photos to the trash',

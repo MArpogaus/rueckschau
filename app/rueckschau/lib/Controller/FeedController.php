@@ -97,7 +97,7 @@ class FeedController extends Controller {
 		$views = $this->feed->views($userId, [$result])[$result];
 		[$page, $pages, $ids] = self::page($views[$view], $page, self::PHOTOS);
 		$favorites = array_flip($this->feed->favorites($userId));
-		$verdicts = $view === 'delete' ? $this->feed->deleteVerdicts($userId, $ids) : [];
+		$verdicts = $view === 'delete' ? $this->feed->deleteVerdicts($userId, $result, $ids) : [];
 		$link = fn (string $v, array $query = []): string => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result, 'view' => $v] + $query);
 		$refused = [];
 		foreach ($why as $key => $count) {

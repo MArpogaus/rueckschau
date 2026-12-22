@@ -665,8 +665,10 @@ def _write_sql(sql):
     subprocess.run(cmd, capture_output=True, text=True, check=True)
 
 
-def _feed_http(feed_user, path, data=None, csrf=False):
-    return _http(path, data, csrf, user=FEED_USER, password=feed_user["password"])
+def _feed_http(feed_user, path, data=None, csrf=False, method=None):
+    return _http(
+        path, data, csrf, user=FEED_USER, password=feed_user["password"], method=method
+    )
 
 
 def _post(feed_user, path, data=None):
@@ -824,25 +826,25 @@ def feed(feed_user, tmp_path):
     rows = [
         ("year:1999", "picks", [a, b, FOREIGN]),
         ("year:1999", "best", [a, b, c, f]),
-        ("year:1999", "delete", [d, e, f]),
+        ("year:1999", "delete", [d, e, f], c),
         (TRIP_ID, "picks", [d]),
         (TRIP_ID, "best", [d]),
-        (TRIP_ID, "delete", [e]),
+        (TRIP_ID, "delete", [e], d),
     ]
     _stage_feed(tmp_path, results, rows)
     return {"a": a, "b": b, "c": c, "d": d, "e": e, "f": f}
 
 
 def _stage_feed(tmp_path, results, rows):
+    """Stage the feed files; a row of a view is (result, view, ids[, keeper])."""
     lines = [
-        f"{rid}\t{view}\t{rank}\t{fileid}\t0.5\n"
-        for rid, view, ids in rows
-        for rank, fileid in reversed(list(enumerate(ids)))
+        f"{row[0]}\t{row[1]}\t{rank}\t{fileid}\t0.5\t{row[3] if len(row) > 3 else 0}\n"
+        for row in rows
+        for rank, fileid in reversed(list(enumerate(row[2])))
     ]
     (tmp_path / "results.json").write_text(json.dumps({"results": results}))
-    (tmp_path / "photos.tsv").write_text(
-        "result\tview\trank\tfileid\tscore\n" + "".join(lines)
-    )
+    columns = (REPO / "test" / "golden" / "feed_columns.txt").read_text().split()
+    (tmp_path / "photos.tsv").write_text("\t".join(columns) + "\n" + "".join(lines))
     done = _bridge(
         "feed", FEED_USER, str(tmp_path / "results.json"), str(tmp_path / "photos.tsv")
     )
@@ -891,7 +893,7 @@ def test_view_lists_the_photos_by_rank(feed, feed_user):
 
 
 def test_photo_actions_keep_to_the_view(feed, feed_user):
-    """Favorite and hide take the readable ids of the view, an album the own ones."""
+    """Favorite takes the readable ids, an album the own ones, hide each member."""
     a, b, d = feed["a"], feed["b"], feed["d"]
     picks = VIEW.format("picks")
     target, query = _post(
@@ -1124,7 +1126,10 @@ def test_shared_photo_stays_out_of_albums_and_the_trash(feed, feed_user, tmp_pat
         result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
                   "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
                   "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
-        rows = [("year:1999", "picks", [shared, a]), ("year:1999", "delete", [shared])]
+        rows = [
+            ("year:1999", "picks", [shared, a]),
+            ("year:1999", "delete", [shared], a),
+        ]
         _stage_feed(tmp_path, [result], rows)
         picks = VIEW.format("picks")
         album = {"action": "album", "album": "zz shared"}
@@ -1145,9 +1150,54 @@ def test_shared_photo_stays_out_of_albums_and_the_trash(feed, feed_user, tmp_pat
         _http(path, method="DELETE", csrf=False)
 
 
-def test_trash_takes_only_checked_delete_candidates(feed, feed_user):
+def test_view_skips_a_row_with_a_bad_keeper(feed, feed_user, tmp_path):
+    """A row of photos.tsv whose keeper is no number drops out of its view."""
+    a, b = feed["a"], feed["b"]
+    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
+              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
+              "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
+    rows = [("year:1999", "picks", [a], "x"), ("year:1999", "best", [b])]
+    _stage_feed(tmp_path, [result], rows)
+    assert _ids(_feed_http(feed_user, VIEW.format("picks"))[1]) == []
+    assert _ids(_feed_http(feed_user, VIEW.format("best"))[1]) == [str(b)]
+
+
+def test_trash_keeps_a_candidate_whose_keeper_is_gone(feed, feed_user, tmp_path):
+    """A delete candidate stays while the top photo of its burst is gone."""
+    d = feed["d"]
+    path = f"/remote.php/dav/files/{FEED_USER}/zz/k.jpg"
+    assert _feed_http(feed_user, path, b"keeper", method="PUT")[0] == 201
+    keeper = psql(
+        "SELECT fc.fileid FROM oc_filecache fc JOIN oc_storages s "
+        f"ON s.numeric_id = fc.storage WHERE s.id = 'home::{FEED_USER}' "
+        "AND fc.path = 'files/zz/k.jpg';"
+    )
+    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
+              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
+              "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
+    _stage_feed(tmp_path, [result], [("year:1999", "delete", [d], int(keeper))])
+    assert _feed_http(feed_user, path, method="DELETE")[0] == 204
+    page = _feed_http(feed_user, VIEW.format("delete"))[1]
+    assert "Not for the trash: the keeper is gone" in page
+    query = _post(feed_user, VIEW.format("delete"), {"action": "trash", "ids[]": [d]})[
+        1
+    ]
+    assert (query["done"], query["why[keeper_gone]"]) == (["0"], ["1"])
+    assert psql(f"SELECT path FROM oc_filecache WHERE fileid = {d};").strip() == (
+        "files/zz/d.jpg"
+    )
+
+
+def test_trash_takes_only_checked_delete_candidates(feed, feed_user, enabled):
     """Only a delete candidate goes to the trash; a favorite stays."""
     d, f = feed["d"], feed["f"]
+    journal = 'cat "$1/journal.tsv" 2>/dev/null || true'
+    before = www(journal, enabled).stdout
+    query = _post(
+        feed_user, VIEW.format("delete"), {"action": "trash", "ids[]": [feed["a"]]}
+    )[1]
+    assert (query["done"], query["why[not_member]"]) == (["0"], ["1"])
+    assert www(journal, enabled).stdout == before
     _post(feed_user, VIEW.format("best"), {"action": "favorite", "ids[]": [f]})
     page = _feed_http(feed_user, VIEW.format("delete"))[1]
     assert "Not for the trash: favorite" in page

@@ -6,7 +6,7 @@ namespace OCA\Rueckschau\Service;
 
 class FeedFiles {
 	public const VIEWS = ['picks', 'best', 'delete'];
-	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score'];
+	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper'];
 	public const PHOTOS_MAX = 64 * 1024 * 1024;
 	public const RESULTS_MAX = 1024 * 1024;
 	public const RESULT_ID = '/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D';
@@ -39,32 +39,11 @@ class FeedFiles {
 	 */
 	public function views(string $userId, array $ids): array {
 		$found = array_fill_keys($ids, array_fill_keys(self::VIEWS, []));
-		$dir = $this->dir($userId);
-		$path = $dir . '/photos.tsv';
-		if ($ids === [] || $dir === null || !is_file($path) || (int)@filesize($path) > self::PHOTOS_MAX) {
-			return $found;
-		}
-		$handle = @fopen($path, 'rb');
-		if ($handle === false) {
-			return $found;
-		}
-		try {
-			if (rtrim((string)fgets($handle), "\n") !== implode("\t", self::PHOTO_COLUMNS)) {
-				return $found;
+		$this->scan($userId, $ids, static function (array $cells) use (&$found): void {
+			if (isset($found[$cells[0]][$cells[1]])) {
+				$found[$cells[0]][$cells[1]][(int)$cells[2]] = (int)$cells[3];
 			}
-			while (($line = fgets($handle)) !== false) {
-				$id = strstr($line, "\t", true);
-				if ($id === false || !isset($found[$id])) {
-					continue;
-				}
-				$cells = explode("\t", rtrim($line, "\n"));
-				if (count($cells) === count(self::PHOTO_COLUMNS) && isset($found[$cells[0]][$cells[1]]) && ctype_digit($cells[2]) && ctype_digit($cells[3])) {
-					$found[$cells[0]][$cells[1]][(int)$cells[2]] = (int)$cells[3];
-				}
-			}
-		} finally {
-			fclose($handle);
-		}
+		});
 		foreach ($found as &$views) {
 			foreach ($views as &$files) {
 				ksort($files);
@@ -72,6 +51,58 @@ class FeedFiles {
 			}
 		}
 		return $found;
+	}
+
+	/**
+	 * The keeper of each photo of the view delete of one result: the top own
+	 * photo of its burst.
+	 *
+	 * @return array<int, int> keeper file id by file id
+	 */
+	public function keepers(string $userId, string $id): array {
+		$keepers = [];
+		$this->scan($userId, [$id], static function (array $cells) use (&$keepers): void {
+			if ($cells[1] === 'delete') {
+				$keepers[(int)$cells[3]] = (int)$cells[5];
+			}
+		});
+		return $keepers;
+	}
+
+	/**
+	 * Pass each well-formed row of photos.tsv of the given results to $take.
+	 *
+	 * @param string[] $ids
+	 * @param callable(list<string>): void $take
+	 */
+	private function scan(string $userId, array $ids, callable $take): void {
+		$dir = $this->dir($userId);
+		$path = $dir . '/photos.tsv';
+		if ($ids === [] || $dir === null || !is_file($path) || (int)@filesize($path) > self::PHOTOS_MAX) {
+			return;
+		}
+		$handle = @fopen($path, 'rb');
+		if ($handle === false) {
+			return;
+		}
+		$wanted = array_flip($ids);
+		try {
+			if (rtrim((string)fgets($handle), "\n") !== implode("\t", self::PHOTO_COLUMNS)) {
+				return;
+			}
+			while (($line = fgets($handle)) !== false) {
+				$id = strstr($line, "\t", true);
+				if ($id === false || !isset($wanted[$id])) {
+					continue;
+				}
+				$cells = explode("\t", rtrim($line, "\n"));
+				if (count($cells) === count(self::PHOTO_COLUMNS) && ctype_digit($cells[2]) && ctype_digit($cells[3]) && ctype_digit($cells[5])) {
+					$take($cells);
+				}
+			}
+		} finally {
+			fclose($handle);
+		}
 	}
 
 	public function time(string $userId): int {

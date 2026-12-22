@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+shopt -s dotglob
 umask 077
 
 die() {
@@ -74,7 +75,7 @@ start() {
 	job=
 	return "$rc"
 }
-contract=3
+contract=4
 exec {answer}> >(head -c 16 >"$state/contract.txt")
 reader=$!
 start contract "$image" contract </dev/null >&"$answer" || true

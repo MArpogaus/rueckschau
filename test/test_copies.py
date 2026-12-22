@@ -285,6 +285,16 @@ def test_only_groups_with_an_offered_member_count(tree, tmp_path):
     assert f'alt="Photo {a}"' not in page
 
 
+def test_a_member_of_two_groups_follows_the_keeper_of_each(tree, tmp_path):
+    """The page checks a member of two groups against the keeper of each group."""
+    a, b = tree["a.jpg"], tree["b.jpg"]
+    gone = 2**31 - 1
+    _seed(tmp_path, _rows([gone, a]) + _rows([b, a]))
+    page = _http(PAGE)[1]
+    assert "Groups left: 1" in page
+    assert f'alt="Photo {b}"' in page
+
+
 def test_the_page_after_a_post_says_what_happened(tree):
     """Reasons are counted by key; an empty submit and a stale group have a message."""
     assert _post(tree["keep.jpg"], "trash")[0] == 303

@@ -32,7 +32,7 @@ copies_header=$'group\tfileid\tkeeper\tcos\tw\th'
 target_re='^([0-9]{4}|evaluate|feed)$'
 request_re='^([0-9]{4}|evaluate)$'
 feed_max=67108864
-feed_header=$'result\tview\trank\tfileid\tscore'
+feed_header=$'result\tview\trank\tfileid\tscore\tkeeper'
 
 stage() {
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"' sh "$1" "$2"

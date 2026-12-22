@@ -96,8 +96,9 @@ class FeedService {
 	 * @param int[] $ids
 	 * @return array<int, ?string> by file id: null when the file may go to the trash, else a key of WHY
 	 */
-	public function deleteVerdicts(string $userId, array $ids): array {
-		return $this->apply->deleteVerdicts($userId, $ids, $this->files->time($userId));
+	public function deleteVerdicts(string $userId, string $id, array $ids): array {
+		$keepers = array_intersect_key($this->files->keepers($userId, $id), array_flip($ids));
+		return $this->apply->keeperVerdicts($userId, $keepers, $this->files->time($userId));
 	}
 
 	/**
@@ -118,7 +119,8 @@ class FeedService {
 			if ($view !== 'delete') {
 				throw new FeedException('trash_view');
 			}
-			$done = $this->apply->trashFiles($userId, $members, $this->files->time($userId), "feed:$userId:$id");
+			$keepers = array_intersect_key($this->files->keepers($userId, $id), array_flip($members));
+			$done = $this->apply->trashFiles($userId, $members, $keepers, $this->files->time($userId), "feed:$userId:$id");
 			$gone = array_merge(...array_map(
 				static fn (string $v): array => array_map(static fn (int $fileId): string => "$v:$fileId", $done['trashed']),
 				FeedFiles::VIEWS,

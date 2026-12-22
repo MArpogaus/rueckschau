@@ -62,7 +62,7 @@ Step 1: backtest (the user starts it once on the host)
 Step 2: yearly run, after the backtest passes
   run0 systemctl start --no-block rueckschau@2026.service   (root unit, C2)
    └─ systemd-run --machine=nextcloud@ --user (limits) rueckschau-run.sh <year>
-       0 check  : podman run --network=none … contract -> 2, else stop
+       0 check  : podman run --network=none … contract -> 3, else stop
        1 export : rueckschau-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
        2 engine : podman run --network=none … index, collection year and trips -> select/<year>-*
    └─ rueckschau-apply.sh <year>: occ rueckschau:apply (one call)   -> tag rueckschau-<year>
@@ -167,7 +167,8 @@ default_transaction_read_only=on'`, `-v ON_ERROR_STOP=1` and `-v uid=`
 mistakes, not against hostile SQL; the installed file is the anchor.
 Output: TSV with the columns of `test/golden/columns.txt`, `ORDER BY
 fileid`. `preview` is the F1 path relative to the preview root (extension from the
-mimetype), empty when missing. Filters: `home::<uid>`, `files/%`,
+mimetype), empty when missing. `own` is `t` for a file in the home
+storage of the user and `f` for a shared file. Filters: `home::<uid>`, `files/%`,
 `isvideo = 0`, `orphan = 0`. With `-v shares=1`, the export also takes
 the files below a share with the user (2.6). The year run passes
 `-v shares=0`.
@@ -447,7 +448,9 @@ The page `/feed/{result}/{view}` shows one view as a grid of previews,
 60 on a page, in the order of the engine. A star marks a favorite. The
 user can mark photos and then add them to the favorites, add them to an
 album by name or hide them. An album takes only the files that the
-user owns, as an album of the Photos app does. On the view `delete`, the user can move
+user owns, as an album of the Photos app does. The view `delete` holds
+own files only. Each burst keeps its top own photo, also when a shared
+photo is better. On the view `delete`, the user can move
 marked photos to the trash. Each refused photo counts with its reason.
 A result has the buttons "Hide" and "Save the picks as album". A saved result
 becomes a new album of the Photos app with the picks that the user

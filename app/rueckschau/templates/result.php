@@ -8,7 +8,7 @@ $verb = ['favorite' => 'marked as favorite', 'album' => 'added to the album', 'h
 $about = [
 	'picks' => 'Your favorites of this result, then the best photo of one motive after the other, up to the size of the scope. With more favorites than the size, the picks come from your favorites only.',
 	'best' => 'The top photo of each motive: a motive is a group of photos of one event that look alike.',
-	'delete' => 'Each photo here has a better shot of the same motive and moment. Only your own files go to the trash, never a favorite and never a file in a folder that the admin protects. The checks run again when you click.',
+	'delete' => 'Each photo here has a better own shot of the same motive and moment; a better photo that others share does not count. Only your own files go to the trash, never a favorite and never a file in a folder that the admin protects. The checks run again when you click.',
 ];
 $delete = $_['view'] === 'delete';
 ?>

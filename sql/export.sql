@@ -45,7 +45,12 @@ SELECT
 	coalesce(pv.path, '') AS preview,
 	coalesce(fd.faces, 0) AS faces,
 	coalesce(fd.face_max_area, 0) AS face_max_area,
-	coalesce(pl.name, '') AS place
+	coalesce(pl.name, '') AS place,
+	EXISTS (
+		SELECT 1
+		FROM oc_storages s
+		WHERE s.numeric_id = fc.storage AND s.id = 'home::' || :'uid'
+	) AS own
 FROM oc_memories m
 JOIN oc_filecache fc ON fc.fileid = m.fileid
 LEFT JOIN LATERAL (

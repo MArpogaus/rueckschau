@@ -107,7 +107,7 @@ def run(tmp_path):
     calls_log = tmp_path / "podman.log"
 
     def _env(engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
-             contract="2", report_rc=0, extra=None):  # fmt: skip
+             contract="3", report_rc=0, extra=None):  # fmt: skip
         return {**os.environ, "RUECKSCHAU_IMAGE": "img", "RUECKSCHAU_USER": "admin",
                "RUECKSCHAU_STATE": str(state), "RUECKSCHAU_DATA": str(tmp_path),
                "RUECKSCHAU_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
@@ -121,7 +121,7 @@ def run(tmp_path):
         return log.read_text().splitlines() if log.exists() else []
 
     def _run(target, engine, export_rc=0, trips_rc=0, photos_rc=0, copies_rc=0,
-             contract="2", report_rc=0, **extra):  # fmt: skip
+             contract="3", report_rc=0, **extra):  # fmt: skip
         env = _env(engine, export_rc, trips_rc, photos_rc, copies_rc, contract,
                    report_rc, extra)  # fmt: skip
         proc = subprocess.run([str(bin_dir / "rueckschau-run.sh"), target], env=env,
@@ -156,15 +156,15 @@ def test_year_reports_running_then_ranked(run):
 
 @pytest.mark.parametrize(
     ("contract", "shown"),
-    [("1", "1"), ("", "none"), ("fail", "none"), ("2abc", "none")],
+    [("2", "2"), ("", "none"), ("fail", "none"), ("3abc", "none")],
 )
 def test_other_contract_stops_before_the_export(run, contract, shown):
     """An image with another contract, or none, stops the run before the export."""
     proc, calls, _ = run("2024", "year", contract=contract)
     assert proc.returncode == 2
     assert (
-        f"the image has the engine contract {shown}; this script needs 2: "
-        "use an image with contract 2, or the rueckschau release that fits the image"
+        f"the image has the engine contract {shown}; this script needs 3: "
+        "use an image with contract 3, or the rueckschau release that fits the image"
         in proc.stderr
     )
     assert not any(c.startswith("exec -i") for c in run.podman_calls())

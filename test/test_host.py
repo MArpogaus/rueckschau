@@ -177,7 +177,10 @@ def _under(folder: str) -> tuple[int, set[int]]:
 
 
 def test_export_shares_count_only_when_asked_for_and_accepted(manifest, tmp_path):
-    """Shares to the user or a group of the user count; refused or pending do not."""
+    """Shares to the user or a group of the user count; refused or pending do not.
+
+    Only the files in the home storage of a user are own files of that user.
+    """
     folders = [_under(f"Synthetic/{year}") for year in (2021, 2022, 2023, 2024)]
     if any(not ids for _, ids in folders):
         pytest.skip("needs photos in Synthetic/2021 to Synthetic/2024 of the test user")
@@ -201,6 +204,8 @@ def test_export_shares_count_only_when_asked_for_and_accepted(manifest, tmp_path
     )
     assert _engine_rejects(path) == ""
     assert {int(r["fileid"]) for r in _rows(path)} == mine | ours | {single}
+    assert {r["own"] for r in _rows(path)} == {"f"}
+    assert {r["own"] for r in _rows(manifest / "export" / "manifest.tsv")} == {"t"}
     assert not _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}", "-v", "shares=0")
     owner = _rolled_back(setup, "export.sql", "-v", "shares=1")
     assert owner == (manifest / "export" / "manifest.tsv").read_text()

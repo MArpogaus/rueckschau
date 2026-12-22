@@ -67,7 +67,7 @@ start() {
 	job=
 	return "$rc"
 }
-contract=5
+contract=6
 exec {answer}> >(head -c 16 >"$state/contract.txt")
 reader=$!
 start contract "$image" contract </dev/null >&"$answer" || true
@@ -114,34 +114,6 @@ engine_in() {
 	only_files
 }
 
-evaluate_user() {
-	local dir=$2 years last=$2/evaluate/years.json
-	if ! years=$(python3 -I -c 'import json, sys
-user = json.load(sys.stdin)
-if not user.get("book_years"):
-    sys.exit(1)
-print(json.dumps([user["book_years"], user.get("assisted_years", [])]))' <"$dir/scopes.yaml"); then
-		rm -rf "$dir/evaluate"
-		return 0
-	fi
-	if [[ -f $last && $(<"$last") == "$years" ]]; then
-		[[ -n $(find "$last" -mtime +6) ]] || return 0
-	else
-		rm -rf "$dir/evaluate"
-	fi
-	if ((SECONDS >= budget)); then
-		echo "rueckschau: the backtest of $1 waits for the next night: the budget is spent"
-		return 0
-	fi
-	rm -rf "$dir/evaluate"
-	if engine_in "$dir" evaluate; then
-		printf '%s\n' "$years" >"$last"
-	else
-		echo "rueckschau: no taste for $1: the backtest did not pass its checks" >&2
-		rm -rf "$dir/evaluate"
-	fi
-}
-
 export_user() {
 	local uid=$1 dir=$state/users/$1
 	mkdir -p "$dir"
@@ -152,13 +124,13 @@ export_user() {
 }
 
 feed_user() {
-	local uid=$1 dir=$state/users/$1
+	local uid=$1 dir=$state/users/$1 check=()
 	if [[ ! -s $dir/export/manifest.tsv ]]; then
 		echo "rueckschau: $uid has no photos"
 		return 0
 	fi
-	evaluate_user "$uid" "$dir"
-	engine_in "$dir" feed || return 1
+	((SECONDS >= budget)) || check=(--check)
+	engine_in "$dir" feed "${check[@]}" || return 1
 	"$bridge" feed "$uid" "$dir/feed/results.json" "$dir/feed/photos.tsv" || return 1
 }
 

@@ -90,9 +90,9 @@ run0 cat "$SRC/sql/inventory.sql" |
   psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$NC_USER"
 ```
 
-- A favorite is a photo that the user likes. A year in which the user
-  marked all the photos that they like is a book year. The engine
-  trains on its favorites.
+- A favorite is a photo that the user likes. A year with at least 50
+  favorites that the user made outside the feed is a book year. The
+  engine learns the taste of the user from the book years.
 - `no_exif_date` counts photos without an EXIF capture date, for example
   photos saved from messengers. Memories dates them by the file time,
   which can be years off.
@@ -158,9 +158,9 @@ ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
 ```
 
 The first run indexes all years of all users, one hour each night.
-The feed of a year appears once each photo of the year has its index
-row. A backtest of a user runs only while the budget has time left.
-Else it waits for the next night. The run deletes the state of each
+A photo joins the feed once it has its index row. While the budget has
+time left, the feed of a user runs its taste check when the check is
+due. Else the check waits for the next night. The run deletes the state of each
 user who turned the feed off.
 
 ## Trash
@@ -290,7 +290,7 @@ inside `nextcloud-app` as `www-data`.
 | `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
 | `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
 | `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
-| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds for the index of a run, at least 60; a backtest starts only before the end |
+| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds for the index of a run, at least 60; a taste check starts only before the end |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_MEMORY` and `RUECKSCHAU_CPU` from

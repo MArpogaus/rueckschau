@@ -48,8 +48,9 @@ engine's `docs/design.md`, section 3.1. Install steps: `docs/install.md`.
 - F2: `occ` starts one PHP process per call. So the run reads the list
   of users with one call, and the scopes of each user with one call.
 - F3: One SELECT over `oc_memories`, `oc_filecache`, `oc_storages`
-  (`home::<uid>`), `oc_previews` and the favorites in
-  `oc_vcategory_to_object` gives the manifest. `datetaken` is local
+  (`home::<uid>`), `oc_previews`, the favorites in
+  `oc_vcategory_to_object` and the feed favorites in
+  `oc_rueckschau_decisions` gives the manifest. `datetaken` is local
   time, `epoch` is UTC. Memories filters `orphan = 0`.
 - F4: Recognize keeps face boxes in `oc_recognize_face_detections`.
 
@@ -62,7 +63,7 @@ rueckschau-feed.timer, each night at 03:30
          0 check : podman run --network=none … contract -> test/golden/contract.txt, else stop
          1 users : occ rueckschau:users; per user occ rueckschau:user and the export
          2 index : podman run … index on union/, the manifests of all users
-         3 feed  : per user podman run … evaluate (when due) and feed
+         3 feed  : per user podman run … feed, with --check while the budget lasts
          4 copy  : rueckschau-bridge.sh feed <user> -> appdata_<id>/rueckschau/users/<user>/
      └─ rueckschau-bridge.sh status -> appdata_<id>/rueckschau/status-feed.json
 user: page Rückschau -> results -> save, hide, favorites, albums, trash
@@ -165,8 +166,8 @@ and runs `podman stop -t 30` on the container. While the stop fails,
 for example before the container exists, it tries again every second.
 It exits with 143 only when the container is gone. The target `index`
 finishes its batch, commits and exits 0, and the next run goes on from
-there. The stop of `evaluate` or `feed` takes up to 30 s, because they
-do not handle TERM and podman kills them after 30 s. The lock stays
+there. The stop of `feed` takes up to 30 s, because it does not handle
+TERM and podman kills it after 30 s. The lock stays
 held until the container is gone, also during start-up.
 
 Role changes in the deployment: the subvolume, the copy of the host
@@ -230,16 +231,14 @@ The feed shows the results of the engine target `feed` (photosieve
 `docs/design.md` 3.3) to each user who turns the feed on.
 
 Settings: the section "Rückschau" of the personal settings holds a
-switch, a form with one row per scope, the book years and the assisted
-years. A row has a name, a grouping (year, trip, month or place), a
+switch and a form with one row per scope. A row has a name, a grouping (year, trip, month or place), a
 minimum of photos, a size and a spread. "Add a scope" adds an
 empty row, and "Remove" takes a row away. A row with an empty name
 does not count, so the form also works without JavaScript. The app
 checks each value with the rules of the engine (`ScopeRules`) and shows
 each error next to its row. A failed check stores nothing, and the form
 keeps the entered values. The app stores the switch (`feed`, `1` for
-on) and the JSON lists `scopes`, `book_years` and `assisted_years` as
-user values of the app. The app stores `scopes` only when they differ
+on) and the JSON list `scopes` as user values of the app. The app stores `scopes` only when they differ
 from the scopes of the engine template. A user without own scopes gets
 the template scopes, and the form shows them. `test/golden/scopes.json`
 is a copy of the engine file with the cases that both checks share.
@@ -252,7 +251,10 @@ other user in the state. For each listed user, the script copies
 `params.yaml` of the state into `users/<uid>/`. `occ rueckschau:user
 <uid>` prints the user values as JSON, and the script writes them to
 `users/<uid>/scopes.yaml`. The export (2.2) with shares writes
-`users/<uid>/export/manifest.tsv`. With the user file, the engine
+`users/<uid>/export/manifest.tsv`. The column `feed_favorite` marks a
+favorite that the user made in the feed: the action "favorite" records
+each photo that was no favorite before (decision `favorite-feed`). With
+the user file, the engine
 ignores the `window` and the `trips` block of `params.yaml`. Thus a
 home of the host user does not apply to other users. Then the engine runs:
 
@@ -260,16 +262,12 @@ home of the host user does not apply to other users. Then the engine runs:
    manifests of all users, each file once. The deadline is the rest of
    one hour since the start (`RUECKSCHAU_FEED_BUDGET`, seconds), at
    least 60 seconds. The newest year of all users goes first. A first
-   index can take several nights. Until then the feed leaves out the
-   years with photos without an index row.
-2. For each user, with `/state` on `users/<uid>`: `evaluate`. It runs
-   only for a user with book years. It runs only when the year lists
-   changed or the last backtest is older than 7 days. The script keeps the year lists
-   of the last backtest in `evaluate/years.json`. A backtest starts only
-   while the budget has time left. Else it waits for the next night.
-   When `evaluate` exits with an error, the script deletes its verdict,
-   so the feed takes the quality score.
-3. For each user: `feed`.
+   index can take several nights. Until then a photo without an index
+   row drops out of its year.
+2. For each user, with `/state` on `users/<uid>`: `feed`. While the
+   budget has time left, the script adds `--check`, and the engine runs
+   the taste check when it is due (photosieve `docs/design.md` 3.3).
+   Else the feed keeps the last verdict, and the check waits.
 
 All engine calls share one index in `index/` (`PHOTOSIEVE_INDEX_DIR`),
 so a shared file gets its features once. The bridge verb `feed <uid>` copies `feed/results.json` (at most
@@ -338,9 +336,9 @@ files that the user can read.
   environment file and enable the timer (`docs/install.md`). The admin
   page shows the state of the last run. A failure alerts through ntfy.
 - Each user turns the feed on in the personal settings and sets the
-  scopes. A book year is a year in which the user marked all the photos
-  that they like as favorites. The user adds it to the book years, so
-  the backtest can train on it.
+  scopes. A book year is a year with at least 50 favorites that the
+  user made outside the feed. With 3 book years, the taste check of
+  the engine decides the order.
 - Stop a run with `run0 systemctl stop rueckschau-feed.service`. The
   next night starts a new run, and the index goes on from its last
   batch.

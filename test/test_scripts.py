@@ -51,12 +51,10 @@ link) ln -s /etc/hostname "$st/link"; exit 0 ;;
 fifo) mkfifo "$st/fifo"; exit 0 ;;
 esac
 [[ -z ${FEED_FAIL-} || $st != */"$FEED_FAIL" ]] || exit 1
-case ${*: -1} in
-evaluate) mkdir -p "$st/evaluate"; exit "${EVAL_RC-0}" ;;
-feed)
+if [[ " $* " == *" img feed "* ]]; then
 	mkdir -p "$st/feed"; echo '{"results": []}' >"$st/feed/results.json"
-	printf 'result\\tview\\trank\\tfileid\\tscore\\tkeeper\\n' >"$st/feed/photos.tsv" ;;
-esac
+	printf 'result\\tview\\trank\\tfileid\\tscore\\tkeeper\\n' >"$st/feed/photos.tsv"
+fi
 exit 0
 """
 
@@ -352,7 +350,7 @@ def _feed(run, users="anna\nbob\n", **extra):
 
 def test_feed_runs_each_user_in_an_own_state(run):
     """Each user gets a scopes file and an export; one index; then each feed."""
-    file = '{"scopes":[],"book_years":[2022,2023]}'
+    file = '{"scopes":[]}'
     proc, calls, state = _feed(run, USER_FILE=file)
     assert proc.returncode == 0, proc.stderr
     for uid in ("anna", "bob"):
@@ -365,13 +363,13 @@ def test_feed_runs_each_user_in_an_own_state(run):
         ["uid=anna", "shares=1"], ["uid=bob", "shares=1"],
     ]  # fmt: skip
     verbs = [a[a.index("img") + 1 :] for a in _engine_calls(run)]
-    assert [v[0] for v in verbs] == ["index", *["evaluate", "feed"] * 2]
+    assert verbs[1:] == [["feed", "--check"]] * 2
     assert verbs[0][1:3] == ["--all-years", "--deadline"]
     union = state / "union"
     assert f"{union}:/state:Z" in _engine_calls(run)[0]
     assert (union / "export" / "manifest.tsv").read_text() == "1\tx\n2\tx\n"
     assert (union / "params.yaml").read_text() == "years: [2024]\n"
-    for uid, call in zip(("anna", "bob"), _engine_calls(run)[1::2], strict=True):
+    for uid, call in zip(("anna", "bob"), _engine_calls(run)[1:], strict=True):
         assert f"{state}/users/{uid}:/state:Z" in call
     assert all(f"{state}/index:/index:Z" in call for call in _engine_calls(run))
     users = [c for c in run.podman_calls() if "rueckschau:user " in c]
@@ -390,17 +388,14 @@ def test_the_index_gets_the_rest_of_the_budget(run):
     assert 990 <= deadlines[0] <= 998
 
 
-def test_spent_budget_waits_with_the_backtest(run):
-    """After the budget the index gets 60 s and the backtest waits a night."""
-    proc, calls, _ = _feed(
-        run, users="anna\n", USER_FILE='{"book_years":[2022,2023]}',
-        RUECKSCHAU_FEED_BUDGET="0",
-    )  # fmt: skip
+def test_spent_budget_runs_the_feed_without_the_check(run):
+    """After the budget the index gets 60 s and the feed runs without a check."""
+    proc, calls, _ = _feed(run, users="anna\n", RUECKSCHAU_FEED_BUDGET="0")
     assert proc.returncode == 0, proc.stderr
     verbs = [a[a.index("img") + 1 :] for a in _engine_calls(run)]
     assert [v[0] for v in verbs] == ["index", "feed"]
     assert verbs[0][3] == "60"
-    assert "the backtest of anna waits for the next night" in proc.stdout
+    assert verbs[1] == ["feed"]
     assert calls[-1] == "status done 1 user in 0 min"
 
 
@@ -505,61 +500,6 @@ def test_feed_needs_params(run):
     proc, _, state = run()
     assert proc.returncode == 2
     assert f"{state}/params.yaml is missing" in proc.stderr
-
-
-def test_backtest_runs_on_a_change_or_after_a_week(run):
-    """The backtest of a user runs when the years change or after a week."""
-    years = '{"book_years":[2022,2023,2024]}'
-    _feed(run, users="anna\n", USER_FILE=years)
-    _feed(run, users="anna\n", USER_FILE=years)
-    verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
-    assert verbs == ["index", "evaluate", "feed", "index", "feed"]
-    last = run.state / "users" / "anna" / "evaluate" / "years.json"
-    os.utime(last, (time.time() - 8 * 86400,) * 2)
-    _feed(run, users="anna\n", USER_FILE=years)
-    _feed(run, users="anna\n", USER_FILE='{"book_years":[2023,2024]}')
-    assisted = '{"book_years":[2023,2024],"assisted_years":[2024]}'
-    _feed(run, users="anna\n", USER_FILE=assisted)
-    verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
-    assert verbs[5:] == ["index", "evaluate", "feed"] * 3
-
-
-def test_new_scopes_keep_the_verdict(run):
-    """A change of the scopes alone keeps the verdict, also without budget."""
-    _feed(run, users="anna\n", USER_FILE='{"book_years":[2022,2023]}')
-    proc, _, state = _feed(
-        run, users="anna\n", RUECKSCHAU_FEED_BUDGET="0",
-        USER_FILE='{"scopes":[],"book_years":[2022,2023]}',
-    )  # fmt: skip
-    assert proc.returncode == 0, proc.stderr
-    assert (state / "users" / "anna" / "evaluate").is_dir()
-    verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
-    assert verbs == ["index", "evaluate", "feed", "index", "feed"]
-
-
-@pytest.mark.parametrize(
-    "file",
-    ["{}", '{"book_years":[]}', '{"scopes":[{"name":"book_years"}]}'],
-)
-def test_no_book_years_drop_the_backtest(run, file):
-    """A user without book years gets no backtest; an old one goes away."""
-    _feed(run, users="anna\n", USER_FILE='{"book_years":[2022,2023,2024]}')
-    assert (run.state / "users" / "anna" / "evaluate").is_dir()
-    _feed(run, users="anna\n", USER_FILE=file)
-    assert not (run.state / "users" / "anna" / "evaluate").exists()
-    verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
-    assert verbs == ["index", "evaluate", "feed", "index", "feed"]
-
-
-def test_failed_backtest_keeps_the_feed(run):
-    """A backtest that fails leaves no verdict, and the feed still runs."""
-    proc, calls, state = _feed(
-        run, users="anna\n", USER_FILE='{"book_years":[2024]}', EVAL_RC="2"
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert "no taste for anna" in proc.stderr
-    assert not (state / "users" / "anna" / "evaluate").exists()
-    assert calls[-1] == "status done 1 user in 0 min"
 
 
 FEED_HEADER = (

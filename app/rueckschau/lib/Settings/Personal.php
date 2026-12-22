@@ -40,8 +40,6 @@ class Personal implements ISettings {
 		return new TemplateResponse('rueckschau', 'personal', [
 			'on' => $draft['on'],
 			'rows' => [...array_map($row, $scopes), $blank],
-			'book_years' => $draft['book_years'],
-			'assisted_years' => $draft['assisted_years'],
 			'errors' => $draft['errors'],
 			'saved' => $draft['saved'] ?? false,
 			'bys' => ScopeRules::BYS,
@@ -62,7 +60,7 @@ class Personal implements ISettings {
 	}
 
 	/**
-	 * @return array{on: bool, scopes: list<array<string, mixed>>, book_years: string, assisted_years: string, errors: array<string, string>}
+	 * @return array{on: bool, scopes: list<array<string, mixed>>, errors: array<string, string>}
 	 */
 	private function stored(string $userId): array {
 		$errors = [];
@@ -72,12 +70,9 @@ class Personal implements ISettings {
 			$file = [];
 			$errors['file'] = $e->getMessage();
 		}
-		$years = static fn (string $key): string => implode(', ', array_map('strval', $file[$key] ?? []));
 		return [
 			'on' => $this->settings->on($userId),
 			'scopes' => $file['scopes'] ?? ScopeRules::DEFAULT,
-			'book_years' => $years('book_years'),
-			'assisted_years' => $years('assisted_years'),
 			'errors' => $errors,
 		];
 	}

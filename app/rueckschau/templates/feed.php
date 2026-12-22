@@ -44,9 +44,9 @@ $notice = $_['notice'];
 	<?php else: ?>
 		<p class="intro">
 			<?php if (in_array('taste', array_column($_['cards'], 'score'), true)): ?>
-				The order follows your taste: the backtest of your favorites passed.
+				The order follows your taste: the check of your favorites passed.
 			<?php else: ?>
-				The order follows the quality of the photos. It follows your taste after the backtest of your favorites passes; the settings say what the backtest needs.
+				The order follows the quality of the photos. It follows your taste after the check of your favorites passes; the settings say what the check needs.
 			<?php endif; ?>
 			<a href="<?php p($_['settings']); ?>">Scopes and years</a>
 			<?php if (!$_['on']): ?><br>Rückschau is off for you: the nightly run makes no new results.<?php endif; ?>

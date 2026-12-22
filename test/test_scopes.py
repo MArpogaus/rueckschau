@@ -57,46 +57,37 @@ def test_the_default_is_the_template_of_the_engine(runner):
     assert _call(runner, "default") == GOLDEN[0]["content"]["scopes"]
 
 
-def _form(rows, book="", assisted=""):
+def _form(rows, **extra):
     fields = ("name", "by", "min_photos", "size", "spread")
-    return {f: [str(row[i]) for row in rows] for i, f in enumerate(fields)} | {
-        "book_years": book,
-        "assisted_years": assisted,
-    }
+    return {f: [str(row[i]) for row in rows] for i, f in enumerate(fields)} | extra
 
 
 def test_form_rows_become_scopes(runner):
-    """Rows with a name become scopes; numbers become numbers; years split."""
+    """Rows with a name become scopes; numbers become numbers; other fields go."""
     form = _form(
         [("trips", "trip", " 20 ", "40", "days"), ("", "year", "", "", "top")],
-        "2022, 2021\n2020,",
-        "2022",
+        book_years="2022, 2021",
     )
     [content] = _call(runner, "form", [form])
     trips = {"name": "trips", "by": "trip", "min_photos": 20, "size": 40}
-    assert content == {
-        "scopes": [trips | {"spread": "days"}],
-        "book_years": [2022, 2021, 2020],
-        "assisted_years": [2022],
-    }
+    assert content == {"scopes": [trips | {"spread": "days"}]}
     assert _call(runner, "check", [content]) == [[]]
 
 
 @pytest.mark.parametrize(
-    ("rows", "book", "where"),
+    ("rows", "where"),
     [
-        ([("Trips", "trip", 20, 40, "days")], "", "scopes.0"),
-        ([("a", "trip", 20, 40, "days"), ("a", "year", 1, 9, "top")], "", "scopes.1"),
-        ([("a", "trip", "2e1", 40, "days")], "", "scopes.0"),
-        ([("a", "trip", 20, 40, "days")], "2021 21", "book_years"),
-        ([("", "trip", 20, 40, "days")], "", "scopes"),
-        ([("a" * 33, "trip", 20, 40, "days")], "", "scopes.0"),
-        ([("a", "trip", 0, 40, "days")], "", "scopes.0"),
+        ([("Trips", "trip", 20, 40, "days")], "scopes.0"),
+        ([("a", "trip", 20, 40, "days"), ("a", "year", 1, 9, "top")], "scopes.1"),
+        ([("a", "trip", "2e1", 40, "days")], "scopes.0"),
+        ([("", "trip", 20, 40, "days")], "scopes"),
+        ([("a" * 33, "trip", 20, 40, "days")], "scopes.0"),
+        ([("a", "trip", 0, 40, "days")], "scopes.0"),
     ],
 )
-def test_bad_form_names_the_entry(runner, rows, book, where):
+def test_bad_form_names_the_entry(runner, rows, where):
     """The check names the row or the key of the first error."""
-    [content] = _call(runner, "form", [_form(rows, book)])
+    [content] = _call(runner, "form", [_form(rows)])
     [errors] = _call(runner, "check", [content])
     assert where in errors, errors
 

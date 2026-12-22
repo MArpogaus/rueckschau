@@ -59,18 +59,8 @@ $last = count($_['rows']) - 1;
 		</table>
 		</div>
 		<p><button type="button" data-add hidden>Add a scope</button></p>
-		<h3>Years</h3>
-		<p>A favorite is a photo that you like. A book year is a year with complete favorites: you marked every photo of the year that you like. An assisted year is a book year whose favorites came partly from Rückschau. The backtest tests the order on each book year that is not assisted, and needs at least 2 of them. Each of them learns from 2 other book years; an assisted year counts only for the years after it. When the backtest passes, the order follows your taste; else it follows the quality of the photos. Separate the years with commas.</p>
-		<p>
-			<label for="rueckschau-book">Book years</label>
-			<input id="rueckschau-book" type="text" name="book_years" value="<?php p($_['book_years']); ?>" placeholder="2021, 2022">
-		</p>
-		<?php if (isset($errors['book_years'])): ?><p class="error"><?php p($errors['book_years']); ?></p><?php endif; ?>
-		<p>
-			<label for="rueckschau-assisted">Assisted years</label>
-			<input id="rueckschau-assisted" type="text" name="assisted_years" value="<?php p($_['assisted_years']); ?>">
-		</p>
-		<?php if (isset($errors['assisted_years'])): ?><p class="error"><?php p($errors['assisted_years']); ?></p><?php endif; ?>
+		<h3>Order</h3>
+		<p>The picks follow the quality of the photos until your favorites show your taste. A book year is a year with at least 50 favorites that you made outside the feed. With 3 book years or more, a check runs when your book years change, and once a week. For each book year, it learns from the other book years and tests the order on this year. When your taste finds clearly more of your favorites than the quality, the picks follow your taste. In a burst of shots, the quality picks the shot to keep, until the check shows that your taste finds your favorite shot more often. The check leaves out each favorite that you made in the feed, because the feed suggested it.</p>
 		<button type="submit" class="primary">Save</button>
 	</form>
 </div>

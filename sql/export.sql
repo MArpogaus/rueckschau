@@ -32,16 +32,7 @@ SELECT
 	m.h AS h,
 	m.lat AS lat,
 	m.lon AS lon,
-	EXISTS (
-		SELECT 1
-		FROM oc_vcategory_to_object o
-		JOIN oc_vcategory c ON c.id = o.categoryid
-		WHERE o.objid = m.fileid
-			AND o.type = 'files'
-			AND c.uid = :'uid'
-			AND c.type = 'files'
-			AND c.category = '_$!<Favorite>!$_'
-	) AS favorite,
+	fv.favorite AS favorite,
 	coalesce(pv.path, '') AS preview,
 	coalesce(fd.faces, 0) AS faces,
 	coalesce(fd.face_max_area, 0) AS face_max_area,
@@ -50,9 +41,28 @@ SELECT
 		SELECT 1
 		FROM oc_storages s
 		WHERE s.numeric_id = fc.storage AND s.id = 'home::' || :'uid'
-	) AS own
+	) AS own,
+	fv.favorite AND EXISTS (
+		SELECT 1
+		FROM oc_rueckschau_decisions d
+		WHERE d.user_id = :'uid'
+			AND d.kind = 'favorite-feed'
+			AND d.object = m.fileid::text
+	) AS feed_favorite
 FROM oc_memories m
 JOIN oc_filecache fc ON fc.fileid = m.fileid
+CROSS JOIN LATERAL (
+	SELECT EXISTS (
+		SELECT 1
+		FROM oc_vcategory_to_object o
+		JOIN oc_vcategory c ON c.id = o.categoryid
+		WHERE o.objid = m.fileid
+			AND o.type = 'files'
+			AND c.uid = :'uid'
+			AND c.type = 'files'
+			AND c.category = '_$!<Favorite>!$_'
+	) AS favorite
+) fv
 LEFT JOIN LATERAL (
 	SELECT concat_ws(
 		'/',

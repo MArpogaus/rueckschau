@@ -198,6 +198,35 @@ def test_export_skips_a_shared_folder_in_the_trash(manifest):
                         f"uid={GUEST}", "-v", "shares=1")  # fmt: skip
 
 
+def test_export_marks_the_favorites_made_in_the_feed(manifest, tmp_path):
+    """A favorite with a record of the feed is a feed favorite; nothing else is."""
+    _, ids = _under("Synthetic/2021")
+    if len(ids) < 3:
+        pytest.skip("needs 3 photos in Synthetic/2021 of the test user")
+    a, b, c = sorted(ids)[:3]
+    category = (
+        f"SELECT id FROM oc_vcategory WHERE uid = '{USER}' AND type = 'files' "
+        "AND category = '_$!<Favorite>!$_'"
+    )
+    setup = (
+        f"INSERT INTO oc_vcategory (uid, type, category) SELECT '{USER}', 'files', "
+        f"'_$!<Favorite>!$_' WHERE NOT EXISTS ({category});\n"
+        f"DELETE FROM oc_vcategory_to_object WHERE categoryid = ({category}) "
+        f"AND objid IN ({a}, {b}, {c});\n"
+        "INSERT INTO oc_vcategory_to_object (objid, categoryid, type) "
+        f"SELECT f, ({category}), 'files' FROM unnest(ARRAY[{a}, {b}]) f;\n"
+        "INSERT INTO oc_rueckschau_decisions (user_id, kind, object) VALUES "
+        f"('{USER}', 'favorite-feed', '{a}'), ('{USER}', 'favorite-feed', '{c}'), "
+        f"('{GUEST}', 'favorite-feed', '{b}');\n"
+    )
+    path = tmp_path / "favorites.tsv"
+    path.write_text(_rolled_back(setup, "export.sql", "-v", "shares=0"))
+    assert _engine_rejects(path) == ""
+    rows = {int(r["fileid"]): (r["favorite"], r["feed_favorite"]) for r in _rows(path)}
+    assert [rows[a], rows[b], rows[c]] == [("t", "t"), ("t", "f"), ("f", "f")]
+    assert {r[1] for i, r in rows.items() if i not in (a, b, c)} == {"f"}
+
+
 def test_inventory_counts_gps_and_places(manifest):
     """with_gps counts photos with a position, with_place those with a place."""
     rows = _rows(manifest / "export" / "manifest.tsv")

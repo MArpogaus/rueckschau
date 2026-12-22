@@ -8,11 +8,10 @@ class ScopeRules {
 	public const FIELDS = ['name', 'by', 'min_photos', 'size', 'spread'];
 	public const BYS = ['year', 'trip', 'month', 'place'];
 	public const SPREADS = ['top', 'days'];
-	public const KEYS = ['scopes', 'book_years', 'assisted_years'];
+	public const KEYS = ['scopes'];
 	public const MAX_SCOPES = 50;
 	public const MAX_NAME = 32;
 	public const MAX_SIZE = 500;
-	public const MAX_YEARS = 100;
 	public const DEFAULT = [
 		['name' => 'year', 'by' => 'year', 'min_photos' => 1, 'size' => 200, 'spread' => 'top'],
 		['name' => 'trips', 'by' => 'trip', 'min_photos' => 20, 'size' => 40, 'spread' => 'days'],
@@ -37,11 +36,6 @@ class ScopeRules {
 		if (array_key_exists('scopes', $content)) {
 			$errors += self::scopes($content['scopes']);
 		}
-		foreach (['book_years', 'assisted_years'] as $key) {
-			if (array_key_exists($key, $content) && !self::years($content[$key])) {
-				$errors[$key] = 'a list of at most ' . self::MAX_YEARS . ' unique years of 4 digits';
-			}
-		}
 		return $errors;
 	}
 
@@ -50,7 +44,7 @@ class ScopeRules {
 	 * an empty name is left out. A number field keeps its text when it is
 	 * not a number, so that the check names it.
 	 *
-	 * @param array<string, mixed> $form name, by, min_photos, size and spread as lists, book_years and assisted_years as text
+	 * @param array<string, mixed> $form name, by, min_photos, size and spread as lists
 	 * @return array<string, mixed>
 	 */
 	public static function fromForm(array $form): array {
@@ -70,15 +64,7 @@ class ScopeRules {
 			}
 			$scopes[] = $scope;
 		}
-		$content = ['scopes' => $scopes];
-		foreach (['book_years', 'assisted_years'] as $key) {
-			$text = trim(is_string($form[$key] ?? null) ? $form[$key] : '');
-			if ($text !== '') {
-				$years = preg_split('/[\s,]+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-				$content[$key] = array_map(static fn (string $y): int|string => preg_match('/^[0-9]{4}$/D', $y) ? (int)$y : $y, $years);
-			}
-		}
-		return $content;
+		return ['scopes' => $scopes];
 	}
 
 	/**
@@ -121,17 +107,5 @@ class ScopeRules {
 			!in_array($scope['spread'], self::SPREADS, true) => 'the spread must be top or days',
 			default => null,
 		};
-	}
-
-	private static function years(mixed $years): bool {
-		if (!is_array($years) || !array_is_list($years) || count($years) > self::MAX_YEARS) {
-			return false;
-		}
-		foreach ($years as $year) {
-			if (!is_int($year) || $year < 1000 || $year > 9999) {
-				return false;
-			}
-		}
-		return count(array_unique($years)) === count($years);
 	}
 }

@@ -366,8 +366,8 @@ def test_feed_lists_the_live_results_newest_first(feed, feed_user):
     assert "Bad Id" not in page
     assert "zz-long" not in page
     assert "the quality of the photos" in page
-    assert "the settings say what the backtest needs" in page
-    assert "book years, 2 of them" not in page
+    assert "the settings say what the check needs" in page
+    assert "book year" not in page
     assert "year · 1999-01-02 to 1999-12-30, 6 photos, 0 favorites." in page
     assert "6 photos, 0 favorites. Order by quality" in page
     assert "Picks: 3" in page
@@ -551,16 +551,15 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     """The form stores nothing with an error and the checked rows without one."""
     page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
     assert 'value="trips"' in page
-    rule = "learns from 2 other book years; an assisted year counts only for the"
+    rule = "A book year is a year with at least 50 favorites that you made outside"
     assert rule in page
+    assert 'name="book_years"' not in page
     assert re.search(r'name="on" value="1"\s+checked', page) is None
     rows = {
         "by[]": ["year", "trip"],
         "min_photos[]": ["1", "20"],
         "size[]": ["30", "40"],
         "spread[]": ["top", "days"],
-        "book_years": "1999",
-        "assisted_years": "",
     }
     target, _ = _post(
         feed_user,
@@ -574,8 +573,9 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     _post(
         feed_user,
         "/apps/rueckschau/settings",
-        {"on": "1", "name[]": ["year", "trips", ""], **rows, "book_years": "1999,"},
+        {"on": "1", "name[]": ["year", "trips", ""], **rows, "book_years": "1999"},
     )
+    _occ("user:setting", FEED_USER, "rueckschau", "book_years", "[1999]")
     assert json.loads(_occ("rueckschau:user", FEED_USER)) == {
         "scopes": [
             {
@@ -593,8 +593,8 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
                 "spread": "days",
             },
         ],
-        "book_years": [1999],
     }
+    _occ("user:setting", FEED_USER, "rueckschau", "book_years", "--delete")
     assert FEED_USER in _occ("rueckschau:users").split()
     page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
     assert 'value="30"' in page

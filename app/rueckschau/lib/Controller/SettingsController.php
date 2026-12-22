@@ -36,15 +36,11 @@ class SettingsController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/settings')]
 	#[NoAdminRequired]
 	public function save(string $on = ''): RedirectResponse {
-		$form = $this->request->getParams();
-		$content = ScopeRules::fromForm($form);
+		$content = ScopeRules::fromForm($this->request->getParams());
 		$errors = $this->settings->save($this->session->getUser()->getUID(), $on === '1', $content);
-		$text = static fn (string $key): string => is_string($form[$key] ?? null) ? trim($form[$key]) : '';
 		$this->store->set(Personal::DRAFT, [
 			'on' => $on === '1',
 			'scopes' => $content['scopes'],
-			'book_years' => $text('book_years'),
-			'assisted_years' => $text('assisted_years'),
 			'errors' => $errors,
 			'saved' => $errors === [],
 		]);

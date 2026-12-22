@@ -209,10 +209,7 @@ when the user clicks:
 
 A file that passes goes through the normal delete of Nextcloud
 (`Node::delete()`). So the trash app and the listeners of other apps,
-such as Photos and Activity, see the delete. The trash names a file by
-its name and the second of the delete. A second file with the same name
-in this second would delete the first one for good. So the service waits
-for the next second while the trash holds such a file. Then the service
+such as Photos and Activity, see the delete. The service then
 reads where the file went:
 
 - The file is still in the files of the user: the service refuses the
@@ -222,6 +219,15 @@ reads where the file went:
 - The file is gone: the trash app deleted it for good. It does that
   when its move fails, or when another app keeps the file out of the
   trash. The page names the number of such files.
+
+The trash names a file by its name and the second of the delete. A
+second file with the same name in this second would delete the first one
+for good. So the service waits for the next second while the trash holds
+such a file. Nextcloud deletes the video of a Live Photo with the photo,
+so the service checks the name of the video too. Two clicks at the same
+time could both find a name free. So the service takes a lock of
+Nextcloud for each user, and a second click gets an error while the
+first one runs.
 
 The trash retention of the host (`trashbin_retention_obligation`) also
 removes trashed files after its time. Each call adds one line to
@@ -377,7 +383,8 @@ files that the user can read.
 - Trash on the dev stack (`test/test_app.py`): a trashed candidate is
   in the trash and restores, and the next feed files show it again. A
   favorite stays, and so does a candidate
-  in a protected folder or in an album. A file larger than the trash
+  in a protected folder or in an album. Photos of one name, Live Photos
+  with a video of one name and a double click lose no file. A file larger than the trash
   takes stays, and so does a candidate or keeper changed since the run. Nothing goes while
   the trash app is off.
 - Scope rules (`test/test_scopes.py`): the app agrees with the engine

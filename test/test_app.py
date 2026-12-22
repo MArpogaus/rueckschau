@@ -19,6 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from conftest import REPO, psql, www
@@ -977,19 +978,60 @@ def test_a_trashed_candidate_restores(feed, feed_user, tmp_path):
 def test_photos_of_one_name_all_go_to_the_trash(feed, feed_user, tmp_path):
     """The trash deletes a file of the same name and second for good.
 
-    So the deletes of one click wait for the next second.
+    So the deletes of one click wait for the next second, and a second click
+    meanwhile gets an error.
     """
-    folders = ("one", "two", "three")
+    folders = ("one", "two", "three", "four")
     for name in folders:
         path = f"/remote.php/dav/files/{FEED_USER}/zz/{name}"
         assert _feed_http(feed_user, path, method="MKCOL")[0] == 201
     photos = [_own_file(feed_user, f"{name}/same.jpg") for name in folders]
     _stage_delete(tmp_path, photos, _own_file(feed_user, "samek.jpg"))
-    query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": photos})[1]
-    assert query["done"] == ["3"]
+
+    def _click(seconds):
+        time.sleep(seconds)
+        return _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": photos})[1]
+
+    with ThreadPoolExecutor() as pool:
+        first, second = pool.map(_click, (0, 1))
+    assert first["done"] == ["4"]
+    assert second["error"] == ["trash_runs"]
     paths = {_path(photo) for photo in photos}
-    assert len(paths) == 3
+    assert len(paths) == 4
     assert all(p.startswith("files_trashbin/files/same.jpg.d") for p in paths)
+
+
+LIVE = (
+    '<d:propertyupdate xmlns:d="DAV:" xmlns:nc="http://nextcloud.org/ns"><d:set>'
+    "<d:prop><nc:metadata-files-live-photo>{}</nc:metadata-files-live-photo></d:prop>"
+    "</d:set></d:propertyupdate>"
+)
+
+
+def test_live_photos_of_one_name_all_go_to_the_trash(feed, feed_user, tmp_path):
+    """Nextcloud deletes the video of a Live Photo with the photo.
+
+    The videos have one name, the photos do not.
+    """
+    photos, videos = [], []
+    for ext in ("HEIC", "heif", "jpeg", "jpg"):
+        path = f"/remote.php/dav/files/{FEED_USER}/zz/live{ext}"
+        assert _feed_http(feed_user, path, method="MKCOL")[0] == 201
+        photo = _own_file(feed_user, f"live{ext}/l.{ext}")
+        video = _own_file(feed_user, f"live{ext}/l.MOV")
+        for name, peer in ((f"l.{ext}", video), ("l.MOV", photo)):
+            body = LIVE.format(peer).encode()
+            code = _feed_http(feed_user, f"{path}/{name}", body, method="PROPPATCH")[0]
+            assert code == 207
+        photos.append(photo)
+        videos.append(video)
+    _stage_delete(tmp_path, photos, _own_file(feed_user, "livek.jpg"))
+    query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": photos})[1]
+    assert query["done"] == ["4"]
+    paths = {_path(video) for video in videos}
+    assert len(paths) == 4
+    assert all(p.startswith("files_trashbin/files/l.MOV.d") for p in paths)
+    assert all(_path(photo).startswith("files_trashbin/files/l.") for photo in photos)
 
 
 def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path):

@@ -18,6 +18,8 @@ use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\ITagManager;
 use OCP\IUserManager;
+use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -49,6 +51,7 @@ class FileActions {
 		private LoggerInterface $logger,
 		private IAppConfig $appConfig,
 		private ITagManager $tagManager,
+		private ILockingProvider $locks,
 	) {
 	}
 
@@ -207,19 +210,27 @@ class FileActions {
 	 * trash app deletes a file for good when its move fails or another app
 	 * keeps the file out of the trash. So the result reads where each file
 	 * went: refused when it stays in the files of the user, trashed when
-	 * Nextcloud still holds it (in the trash), deleted when it is gone.
+	 * Nextcloud still holds it (in the trash), deleted when it is gone. Only
+	 * one call per user runs at a time, so that awaitTrashNames holds.
 	 *
 	 * @param int[] $ids
 	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
 	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
+	 * @throws FeedException when another call of the user runs
 	 */
 	public function trash(string $userId, array $ids, array $candidates, string $label): array {
-		$verdicts = $this->deleteVerdicts($userId, $candidates);
-		$home = $this->root->getUserFolder($userId);
+		$lock = 'rueckschau/' . md5($userId);
+		try {
+			$this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
+		} catch (LockedException) {
+			throw new FeedException('trash_runs');
+		}
 		$trashed = [];
 		$deleted = [];
 		$refused = [];
 		try {
+			$verdicts = $this->deleteVerdicts($userId, $candidates);
+			$home = $this->root->getUserFolder($userId);
 			foreach ($ids as $id) {
 				$why = array_key_exists($id, $verdicts) ? $verdicts[$id] : 'not_member';
 				$why ??= $this->delete($home, $userId, $id);
@@ -236,6 +247,7 @@ class FileActions {
 			if ($deleted !== []) {
 				$this->journal("deleted:$label", $deleted, []);
 			}
+			$this->locks->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
 		}
 		return ['trashed' => $trashed, 'deleted' => $deleted, 'refused' => $refused];
 	}
@@ -247,7 +259,7 @@ class FileActions {
 		try {
 			$node = $this->file($home, $userId, $id);
 			if ($node !== null) {
-				$this->awaitTrashName($userId, $node->getName());
+				$this->awaitTrashNames($home, $userId, $node);
 				$node->delete();
 			}
 		} catch (\Throwable $e) {
@@ -262,10 +274,14 @@ class FileActions {
 	/**
 	 * Wait while the trash holds a file of this name from this second. The
 	 * trash names a file by its name and the second of the delete. It
-	 * deletes a file that already has this name for good.
+	 * deletes a file that already has this name for good. Nextcloud deletes
+	 * the video of a Live Photo with the photo, so its name counts too.
 	 */
-	private function awaitTrashName(string $userId, string $name): void {
-		while ($this->root->nodeExists("/$userId/files_trashbin/files/" . Trashbin::getTrashFilename($name, time()))) {
+	private function awaitTrashNames(Folder $home, string $userId, File $photo): void {
+		$video = $home->getFirstNodeById((int)($photo->getMetadata()['files-live-photo'] ?? 0));
+		$names = array_filter([$photo->getName(), $video?->getName()]);
+		$taken = fn (string $name): bool => $this->root->nodeExists("/$userId/files_trashbin/files/" . Trashbin::getTrashFilename($name, time()));
+		while (array_filter($names, $taken) !== []) {
 			usleep(50_000);
 		}
 	}

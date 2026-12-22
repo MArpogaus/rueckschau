@@ -247,3 +247,12 @@
 #rueckschau-photos form.notice button {
 	margin-left: 8px;
 }
+
+#rueckschau-photos .so-far {
+	padding: 0 8px;
+	border-radius: var(--border-radius-pill, 20px);
+	background: var(--color-warning);
+	color: var(--color-warning-text, var(--color-main-text));
+	font-size: 0.8em;
+	font-weight: normal;
+}

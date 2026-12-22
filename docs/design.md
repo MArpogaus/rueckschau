@@ -465,7 +465,11 @@ user can mark photos and then add them to the favorites, add them to an
 album by name or hide them. An album takes only the files that the
 user owns, as an album of the Photos app does. On the view `delete`, the user can move
 marked photos to the trash. Each refused photo counts with its reason.
-A result has the buttons "Hide" and "Save the picks as album". A saved result
+A result of a period that has not ended (key `open` of the engine) shows
+"so far" next to its title. It has no buttons "Hide" and "Save the picks
+as album", and the app refuses both, since a later night still adds
+photos. The actions on its photos work. Else a result has the buttons
+"Hide" and "Save the picks as album". A saved result
 becomes a new album of the Photos app with the picks that the user
 owns and did not hide. Its name is the title of the result, with a number when another
 album has the name. The run never changes it. A saved or hidden result
@@ -480,7 +484,10 @@ id while its first day keeps its photos (photosieve design 3.4). When an admin
 deletes a user, the app deletes the decisions and the feed files of the
 user. When Nextcloud makes an account, the app deletes them too. Thus a
 new account never sees the feed of an old account with the same id.
-This also holds when a run wrote the files after the deletion.
+This also holds when a run wrote the files after the deletion. An
+account can go and come back with the same id while a run is running.
+Then the run can write the feed of the old account once, and the next
+night replaces it.
 
 Checks: each page reads the files of the session user only. An action
 takes only the ids of the view of a live result. It reads each file

@@ -14,12 +14,16 @@ $delete = $_['view'] === 'delete';
 ?>
 <div id="app-content">
 <div id="rueckschau-photos">
-	<h2><a href="<?php p($_['back']); ?>">Rückschau</a>: <?php p($_['title']); ?></h2>
-	<form method="post" action="<?php p($_['decide']); ?>" class="actions">
-		<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
-		<button type="submit" name="action" value="save">Save the picks as album</button>
-		<button type="submit" name="action" value="hide">Hide the result</button>
-	</form>
+	<h2><a href="<?php p($_['back']); ?>">Rückschau</a>: <?php p($_['title']); ?><?php if ($_['open']): ?> <span class="so-far">so far</span><?php endif; ?></h2>
+	<?php if ($_['open']): ?>
+		<p>The period has not ended, so a later night still adds photos. Save and hide come when it ends.</p>
+	<?php else: ?>
+		<form method="post" action="<?php p($_['decide']); ?>" class="actions">
+			<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+			<button type="submit" name="action" value="save">Save the picks as album</button>
+			<button type="submit" name="action" value="hide">Hide the result</button>
+		</form>
+	<?php endif; ?>
 	<p class="slots">
 		<?php foreach ($_['views'] as $v): ?>
 			<a href="<?php p($v['url']); ?>"<?php if ($v['name'] === $_['view']): ?> aria-current="page"<?php endif; ?>><?php p($label[$v['name']]); ?>: <?php p($v['count']); ?></a>

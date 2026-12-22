@@ -108,6 +108,7 @@ class FeedController extends Controller {
 		}
 		return new TemplateResponse('rueckschau', 'result', [
 			'title' => FeedFiles::title($found),
+			'open' => $found['open'],
 			'view' => $view,
 			'views' => array_map(static fn (string $v): array => [
 				'name' => $v, 'count' => count($views[$v]), 'url' => $link($v),

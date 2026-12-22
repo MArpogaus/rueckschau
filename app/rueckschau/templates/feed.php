@@ -72,20 +72,22 @@ $notice = $_['notice'];
 							<img src="<?php p($card['thumb']); ?>" width="256" height="256" loading="lazy" alt="Cover of <?php p($card['title']); ?>">
 						<?php endif; ?>
 					</a>
-					<h3><a href="<?php p($card['links']['picks']); ?>"><?php p($card['title']); ?></a></h3>
+					<h3><a href="<?php p($card['links']['picks']); ?>"><?php p($card['title']); ?></a><?php if ($card['open']): ?> <span class="so-far">so far</span><?php endif; ?></h3>
 					<small><?php p($card['scope']); ?> · <?php p($card['start']); ?><?php if ($card['end'] !== $card['start']): ?> to <?php p($card['end']); ?><?php endif; ?>, <?php p($count($card['photos'], 'photo')); ?>, <?php p($count($card['favorites'], 'favorite')); ?>. <?php p($order[$card['score']] ?? ''); ?></small>
 					<p class="views">
 						<?php foreach ($card['links'] as $view => $url): ?>
 							<a href="<?php p($url); ?>"><?php p($label[$view]); ?>: <?php p($card['counts'][$view]); ?></a>
 						<?php endforeach; ?>
 					</p>
-					<form method="post" action="<?php p($card['action']); ?>" class="actions">
-						<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
-						<input type="hidden" name="scope" value="<?php p($_['scope']); ?>">
-						<input type="hidden" name="page" value="<?php p($_['page']); ?>">
-						<button type="submit" name="action" value="save">Save the picks as album</button>
-						<button type="submit" name="action" value="hide">Hide</button>
-					</form>
+					<?php if (!$card['open']): ?>
+						<form method="post" action="<?php p($card['action']); ?>" class="actions">
+							<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+							<input type="hidden" name="scope" value="<?php p($_['scope']); ?>">
+							<input type="hidden" name="page" value="<?php p($_['page']); ?>">
+							<button type="submit" name="action" value="save">Save the picks as album</button>
+							<button type="submit" name="action" value="hide">Hide</button>
+						</form>
+					<?php endif; ?>
 				</li>
 			<?php endforeach; ?>
 		</ul>

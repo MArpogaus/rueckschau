@@ -166,8 +166,16 @@ class FeedService {
 		throw new FeedException('action');
 	}
 
+	/**
+	 * @throws FeedException when the period of the result has not ended
+	 */
 	public function hide(string $userId, string $id): bool {
-		return $this->result($userId, $id) !== null && $this->decisions->add($userId, Decisions::HIDDEN_RESULT, [$id]) === 1;
+		$result = $this->result($userId, $id);
+		if ($result === null) {
+			return false;
+		}
+		self::closed($result);
+		return $this->decisions->add($userId, Decisions::HIDDEN_RESULT, [$id]) === 1;
 	}
 
 	/**
@@ -193,6 +201,7 @@ class FeedService {
 		if ($result === null) {
 			return null;
 		}
+		self::closed($result);
 		$picks = $this->apply->ownFiles($userId, $this->views($userId, [$id])[$id]['picks']);
 		if ($picks === []) {
 			throw new FeedException('no_photo');
@@ -231,6 +240,18 @@ class FeedService {
 	/**
 	 * @throws FeedException when the name is empty
 	 */
+	/**
+	 * A result whose period has not ended takes no save and no hide: a later run still adds photos.
+	 *
+	 * @param array<string, mixed> $result
+	 * @throws FeedException
+	 */
+	private static function closed(array $result): void {
+		if ($result['open']) {
+			throw new FeedException('open');
+		}
+	}
+
 	public static function albumName(string $text): string {
 		$name = self::cleanAlbum($text);
 		if ($name === '') {

@@ -168,6 +168,7 @@ class FeedFiles {
 			'photos' => $number($result['photos'] ?? null),
 			'favorites' => $number($result['favorites'] ?? null),
 			'score' => $text('score'),
+			'open' => ($result['open'] ?? null) === true,
 		];
 	}
 }

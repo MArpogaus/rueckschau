@@ -1170,6 +1170,36 @@ def test_view_skips_a_row_with_a_bad_keeper(feed, feed_user, tmp_path):
     assert _ids(_feed_http(feed_user, VIEW.format("best"))[1]) == [str(b)]
 
 
+def test_an_open_result_takes_no_save_and_no_hide(feed, feed_user, tmp_path):
+    """A result of a period that has not ended shows so far; photo actions work."""
+    a = feed["a"]
+    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
+              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
+              "photos": 2, "favorites": 0, "score": "quality",
+              "open": True}  # fmt: skip
+    _stage_feed(tmp_path, [result], [("year:1999", "picks", [a])])
+    page = _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    assert 'Year 1999</a> <span class="so-far">so far</span>' in page
+    assert 'value="save"' not in page
+    assert 'value="hide"' not in page
+    picks = _feed_http(feed_user, VIEW.format("picks"))[1]
+    assert '<span class="so-far">so far</span></h2>' in picks
+    assert "Save the picks as album" not in picks
+    assert "Hide the result" not in picks
+    for action in ("save", "hide"):
+        query = _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": action})
+        assert query[1]["error"] == ["open"]
+    assert "Year 1999" not in _feed_albums()
+    assert "Year 1999" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    query = _post(feed_user, VIEW.format("picks"), {"action": "favorite", "ids[]": [a]})
+    assert query[1]["done"] == ["1"]
+    result["open"] = False
+    _stage_feed(tmp_path, [result], [("year:1999", "picks", [a])])
+    page = _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    assert "so far" not in page
+    assert 'value="save"' in page
+
+
 def _own_file(feed_user, name):
     """Upload zz/<name> to the feed user and return its file id."""
     path = f"/remote.php/dav/files/{FEED_USER}/zz/{name}"

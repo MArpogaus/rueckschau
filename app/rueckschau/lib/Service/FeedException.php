@@ -15,6 +15,7 @@ class FeedException extends RuntimeException {
 		'trash_view' => 'only the delete view moves photos to the trash',
 		'action' => 'the action is unknown',
 		'gone' => 'the result is no longer in the feed',
+		'open' => 'the period of the result has not ended',
 	];
 
 	public function __construct(

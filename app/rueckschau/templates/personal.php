@@ -60,7 +60,7 @@ $last = count($_['rows']) - 1;
 		</div>
 		<p><button type="button" data-add hidden>Add a scope</button></p>
 		<h3>Order</h3>
-		<p>The picks follow the quality of the photos until your favorites show your taste. A book year is a year with at least 50 favorites that you made outside the feed. With 3 book years or more, a check runs when your book years change, and once a week. For each book year, it learns from the other book years and tests the order on this year. When your taste finds clearly more of your favorites than the quality, the picks follow your taste. In a burst of shots, the quality picks the shot to keep, until the check shows that your taste finds your favorite shot more often. The check leaves out each favorite that you made in the feed, because the feed suggested it.</p>
+		<p>The picks follow the quality of the photos until your favorites show your taste. A book year is a year with at least 50 favorites that you made outside the feed. With 3 book years or more, a check runs when your book years change, and once a week. For each book year, it learns from the other book years and tests the order on this year. When your taste finds clearly more of your favorites than the quality, the picks follow your taste. In a burst of shots, the quality picks the shot to keep, until the check shows on at least 100 bursts that your taste finds your favorite shot more often. The check leaves out each favorite that you made in the feed, because the feed suggested it. After a passed check, your taste learns from all your favorites.</p>
 		<button type="submit" class="primary">Save</button>
 	</form>
 </div>

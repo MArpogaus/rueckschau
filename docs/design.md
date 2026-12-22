@@ -193,10 +193,10 @@ when the user clicks:
   comparison ignores case.
 - The keeper file of the candidate exists. The engine gives each
   candidate a keeper with at least as many pixels.
-- Neither the candidate nor its keeper is newer than the feed files of
-  the user. The bridge copies them at the end of the run. The check
-  does not see a change during the run. The service refuses a changed
-  file with the reason
+- The candidate and its keeper have the etags of the export. The columns
+  `etag` and `keeper_etag` of `photos.tsv` hold them. Nextcloud gives a
+  file a new etag with each new content, also when a sync client keeps
+  the old time. The service refuses a changed file with the reason
   "changed since the run".
 - The trash app is on for the user. If it is off, the service refuses
   every id and deletes nothing.
@@ -336,9 +336,9 @@ takes only the ids of the view of a live result. It reads each file
 through the user folder of the session user. The trash runs the checks
 of 2.4. Each delete candidate names its keeper in the column `keeper`
 of `photos.tsv`. The keeper is the top own photo of the burst, or the
-larger copy of a strict copy. A candidate goes only while its keeper exists and is not
-newer than the run, so no burst loses its last own photo. The page
-shows the keeper beside each candidate. The line of
+larger copy of a strict copy. A candidate goes only while its keeper
+exists with the content of the run, so no burst loses its last own
+photo. The page shows the keeper beside each candidate. The line of
 an album add has the label `album:feed:<user>:<name>`. The favorites take only
 files that the user can read.
 

@@ -67,7 +67,7 @@ start() {
 	job=
 	return "$rc"
 }
-contract=6
+contract=7
 exec {answer}> >(head -c 16 >"$state/contract.txt")
 reader=$!
 start contract "$image" contract </dev/null >&"$answer" || true

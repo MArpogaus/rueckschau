@@ -6,7 +6,7 @@ namespace OCA\Rueckschau\Service;
 
 class FeedFiles {
 	public const VIEWS = ['picks', 'best', 'delete'];
-	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper'];
+	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper', 'etag', 'keeper_etag'];
 	public const PHOTOS_MAX = 64 * 1024 * 1024;
 	public const RESULTS_MAX = 1024 * 1024;
 	public const RESULT_ID = '/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D';
@@ -54,19 +54,19 @@ class FeedFiles {
 	}
 
 	/**
-	 * The keeper of each photo of the view delete of one result: the top own
-	 * photo of its burst.
+	 * The photos of the view delete of one result. Each has its keeper, the
+	 * top own photo of its burst, and the etags of both files in the run.
 	 *
-	 * @return array<int, int> keeper file id by file id
+	 * @return array<int, array{keeper: int, etag: string, keeper_etag: string}> by file id
 	 */
-	public function keepers(string $userId, string $id): array {
-		$keepers = [];
-		$this->scan($userId, [$id], static function (array $cells) use (&$keepers): void {
+	public function candidates(string $userId, string $id): array {
+		$candidates = [];
+		$this->scan($userId, [$id], static function (array $cells) use (&$candidates): void {
 			if ($cells[1] === 'delete') {
-				$keepers[(int)$cells[3]] = (int)$cells[5];
+				$candidates[(int)$cells[3]] = ['keeper' => (int)$cells[5], 'etag' => $cells[6], 'keeper_etag' => $cells[7]];
 			}
 		});
-		return $keepers;
+		return $candidates;
 	}
 
 	/**

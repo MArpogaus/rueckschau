@@ -26,7 +26,7 @@ instanceid=$(config instanceid)
 dir="$data/appdata_$instanceid/rueckschau"
 text_max=1048576
 feed_max=67108864
-feed_header=$'result\tview\trank\tfileid\tscore\tkeeper'
+feed_header=$'result\tview\trank\tfileid\tscore\tkeeper\tetag\tkeeper_etag'
 
 stage() {
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"' sh "$1" "$2"

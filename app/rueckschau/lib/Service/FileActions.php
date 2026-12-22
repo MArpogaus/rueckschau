@@ -52,51 +52,20 @@ class FileActions {
 	}
 
 	/**
-	 * Check each file that may go to the trash while its keeper stays: the
-	 * checks of deleteVerdicts, then the keeper must exist and must not be
-	 * newer than $since.
-	 *
-	 * @param array<int, int> $keepers keeper file id by file id
-	 * @return array<int, ?string> by file id: null when the file may go to the trash, else a key of WHY
-	 */
-	public function keeperVerdicts(string $userId, array $keepers, int $since): array {
-		$base = $this->deleteVerdicts($userId, array_keys($keepers), $since);
-		$home = $this->root->getUserFolder($userId);
-		$nodes = [];
-		$verdicts = [];
-		foreach ($keepers as $id => $keeper) {
-			if (!array_key_exists($keeper, $nodes)) {
-				$nodes[$keeper] = $this->file($home, $userId, $keeper);
-			}
-			$verdicts[$id] = self::keeperCheck($base[$id], $nodes[$keeper], $since);
-		}
-		return $verdicts;
-	}
-
-	/**
-	 * The verdict of deleteVerdicts, then the keeper must exist and must
-	 * not be newer than $since.
-	 */
-	private static function keeperCheck(?string $why, ?File $keeper, int $since): ?string {
-		return match (true) {
-			$why !== null && $why !== 'changed' => $why,
-			$keeper === null => 'keeper_gone',
-			$why === 'changed' || $keeper->getMTime() > $since => 'changed',
-			default => null,
-		};
-	}
-
-	/**
 	 * Check each delete candidate of a feed view. A null value means that
-	 * the file may go to the trash now; a key of WHY says why it may not. A file that is newer than $since (the
-	 * time of the engine file) changed after the run. A file in an album of
-	 * any user stays. A file that the trash refuses for its size stays,
-	 * because a delete that the trash refuses deletes the file for good.
+	 * the file may go to the trash now; a key of WHY says why it may not. A
+	 * file in an album of any user stays. A file that the trash refuses for
+	 * its size stays, because a delete that the trash refuses deletes the
+	 * file for good. The keeper must exist, and the etags of both files must
+	 * be those of the run.
 	 *
-	 * @param int[] $ids
+	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
 	 * @return array<int, ?string> by file id
 	 */
-	public function deleteVerdicts(string $userId, array $ids, int $since): array {
+	public function deleteVerdicts(string $userId, array $candidates): array {
+		if ($candidates === []) {
+			return [];
+		}
 		$user = $this->users->get($userId);
 		$trash = $user !== null && $this->apps->isEnabledForUser('files_trashbin', $user);
 		$home = $this->root->getUserFolder($userId);
@@ -108,9 +77,11 @@ class FileActions {
 		} catch (\Throwable) {
 			$albums = null;
 		}
+		$keepers = [];
 		$verdicts = [];
-		foreach ($ids as $id) {
+		foreach ($candidates as $id => $candidate) {
 			$node = $this->file($home, $userId, $id);
+			$keeper = $keepers[$candidate['keeper']] ??= $this->file($home, $userId, $candidate['keeper']);
 			$verdicts[$id] = match (true) {
 				!$trash => 'trash_off',
 				!is_array($favorites) => 'favorites_unreadable',
@@ -120,7 +91,8 @@ class FileActions {
 				$this->isProtected($home->getRelativePath($node->getPath()), $folders) => 'protected',
 				$albums->getForFile($id) !== [] => 'album',
 				$limit >= 0 && $node->getSize() >= $limit => 'trash_small',
-				$node->getMTime() > $since => 'changed',
+				$keeper === null => 'keeper_gone',
+				$node->getEtag() !== $candidate['etag'] || $keeper->getEtag() !== $candidate['keeper_etag'] => 'changed',
 				default => null,
 			};
 		}
@@ -146,11 +118,11 @@ class FileActions {
 	 * The result says where each file went (see trash).
 	 *
 	 * @param int[] $ids
-	 * @param array<int, int> $keepers keeper file id by file id
+	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
 	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 */
-	public function trashFiles(string $userId, array $ids, array $keepers, int $since, string $label): array {
-		return $this->trash($userId, $ids, $this->keeperVerdicts($userId, $keepers, $since), $label);
+	public function trashFiles(string $userId, array $ids, array $candidates, string $label): array {
+		return $this->trash($userId, $ids, $this->deleteVerdicts($userId, $candidates), $label);
 	}
 
 	/**

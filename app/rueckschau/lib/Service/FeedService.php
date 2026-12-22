@@ -96,18 +96,18 @@ class FeedService {
 
 	/**
 	 * @param int[] $ids delete candidates of the result
-	 * @return array<int, int> keeper file id by file id; an id without a valid keeper is missing
+	 * @return array<int, array{keeper: int, etag: string, keeper_etag: string}> by file id; an id without a valid keeper is missing
 	 */
-	public function keepers(string $userId, string $id, array $ids): array {
-		return array_intersect_key($this->files->keepers($userId, $id), array_flip($ids));
+	public function candidates(string $userId, string $id, array $ids): array {
+		return array_intersect_key($this->files->candidates($userId, $id), array_flip($ids));
 	}
 
 	/**
-	 * @param array<int, int> $keepers keeper file id by file id, from keepers
+	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id, from candidates
 	 * @return array<int, ?string> by file id: null when the file may go to the trash, else a key of WHY
 	 */
-	public function deleteVerdicts(string $userId, array $keepers): array {
-		return $this->actions->keeperVerdicts($userId, $keepers, $this->files->time($userId));
+	public function deleteVerdicts(string $userId, array $candidates): array {
+		return $this->actions->deleteVerdicts($userId, $candidates);
 	}
 
 	/**
@@ -130,7 +130,7 @@ class FeedService {
 				throw new FeedException('trash_view');
 			}
 			$time = $this->files->time($userId);
-			$done = $this->actions->trashFiles($userId, $members, $this->keepers($userId, $id, $members), $time, "feed:$userId:$id");
+			$done = $this->actions->trashFiles($userId, $members, $this->candidates($userId, $id, $members), "feed:$userId:$id");
 			$this->addTrashed($userId, $time, [...$done['trashed'], ...$done['deleted']]);
 			return ['done' => count($done['trashed']), 'deleted' => count($done['deleted']), 'refused' => $refused + $done['refused']];
 		}

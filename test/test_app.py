@@ -338,13 +338,28 @@ def feed(feed_user, tmp_path):
     return {"a": a, "b": b, "c": c, "d": d, "e": e, "f": f}
 
 
+def _etags(ids):
+    """Return the etag of each file id in the file cache."""
+    ids = ",".join(str(i) for i in {0, *ids})
+    rows = psql(f"SELECT fileid, etag FROM oc_filecache WHERE fileid IN ({ids});")
+    return dict(row.split("\t") for row in rows.splitlines())
+
+
 def _stage_feed(tmp_path, results, rows):
-    """Stage the feed files; a row of a view is (result, view, ids[, keeper])."""
-    lines = [
-        f"{row[0]}\t{row[1]}\t{rank}\t{fileid}\t0.5\t{row[3] if len(row) > 3 else 0}\n"
-        for row in rows
-        for rank, fileid in reversed(list(enumerate(row[2])))
-    ]
+    """Stage the feed files; a row of a view is (result, view, ids[, keeper]).
+
+    A row with a keeper gets the etags that both files have now.
+    """
+    etags = _etags(i for row in rows for i in [*row[2], *row[3:]] if isinstance(i, int))
+    lines = []
+    for result, view, ids, *keeper in rows:
+        for rank, fileid in reversed(list(enumerate(ids))):
+            last = [0, "", ""]
+            if keeper:
+                pair = (str(fileid), str(keeper[0]))
+                last = [keeper[0], *(etags.get(i, "") for i in pair)]
+            cells = [result, view, rank, fileid, 0.5, *last]
+            lines.append("\t".join(str(cell) for cell in cells) + "\n")
     (tmp_path / "results.json").write_text(json.dumps({"results": results}))
     columns = (REPO / "test" / "golden" / "feed_columns.txt").read_text().split()
     (tmp_path / "photos.tsv").write_text("\t".join(columns) + "\n" + "".join(lines))
@@ -870,10 +885,18 @@ def _trash_line(enabled):
     return www('cat "$1/journal.tsv"', enabled).stdout.splitlines()[-1].split("\t")[1:]
 
 
-def _put(feed_user, name, data):
-    """Write zz/<name> of the feed user again."""
-    path = f"/remote.php/dav/files/{FEED_USER}/zz/{name}"
-    assert _feed_http(feed_user, path, data, method="PUT")[0] == 204
+def _replace(feed_user, name):
+    """Write zz/<name> again with the old time that a sync client keeps."""
+    status, _ = _http(
+        f"/remote.php/dav/files/{FEED_USER}/zz/{name}",
+        b"changed",
+        csrf=False,
+        user=FEED_USER,
+        password=feed_user["password"],
+        method="PUT",
+        headers={"X-OC-Mtime": "946684800"},
+    )
+    assert status == 204
 
 
 TRASH = {"action": "trash"}
@@ -973,11 +996,10 @@ def test_a_file_larger_than_the_trash_takes_stays(
 
 
 def test_a_candidate_changed_since_the_run_stays(feed, feed_user, tmp_path, enabled):
-    """A candidate that is newer than the run is refused; the others go."""
+    """A candidate with other content than in the run is refused; the others go."""
     photo, other = _own_file(feed_user, "ch.jpg"), _own_file(feed_user, "ch2.jpg")
     _stage_delete(tmp_path, [photo, other], _own_file(feed_user, "chk.jpg"))
-    time.sleep(2)
-    _put(feed_user, "ch.jpg", b"changed")
+    _replace(feed_user, "ch.jpg")
     query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo, other]})[
         1
     ]
@@ -987,11 +1009,10 @@ def test_a_candidate_changed_since_the_run_stays(feed, feed_user, tmp_path, enab
 
 
 def test_a_changed_keeper_keeps_its_candidates(feed, feed_user, tmp_path):
-    """A keeper that is newer than the run stops its candidates."""
+    """A keeper with other content than in the run stops its candidates."""
     photo, keeper = _own_file(feed_user, "ck.jpg"), _own_file(feed_user, "ckk.jpg")
     _stage_delete(tmp_path, [photo], keeper)
-    time.sleep(2)
-    _put(feed_user, "ckk.jpg", b"changed")
+    _replace(feed_user, "ckk.jpg")
     assert (
         "Not for the trash: changed since the run"
         in _feed_http(feed_user, VIEW.format("delete"))[1]

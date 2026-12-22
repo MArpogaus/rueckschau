@@ -53,7 +53,7 @@ esac
 [[ -z ${FEED_FAIL-} || $st != */"$FEED_FAIL" ]] || exit 1
 if [[ " $* " == *" img feed "* ]]; then
 	mkdir -p "$st/feed"; echo '{"results": []}' >"$st/feed/results.json"
-	printf 'result\\tview\\trank\\tfileid\\tscore\\tkeeper\\n' >"$st/feed/photos.tsv"
+	touch "$st/feed/photos.tsv"
 fi
 exit 0
 """
@@ -545,7 +545,7 @@ def feed_verb(tmp_path):
 
 def test_feed_verb_writes_the_files_of_the_user(feed_verb):
     """Both files land in the directory of the user, no temp file stays."""
-    text = FEED_HEADER + "year:2024\tpicks\t1\t5\t0.5\t0\n"
+    text = FEED_HEADER + "year:2024\tpicks\t1\t5\t0.5\t0\t\t\n"
     proc, users = feed_verb(text)
     assert proc.returncode == 0, proc.stderr
     assert (users / "anna" / "photos.tsv").read_text() == text

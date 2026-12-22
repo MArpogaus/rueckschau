@@ -94,8 +94,8 @@ class FeedController extends Controller {
 		$views = $this->feed->views($userId, [$result])[$result];
 		[$page, $pages, $ids] = self::page($views[$view], $page, self::PHOTOS);
 		$favorites = array_flip($this->feed->favorites($userId));
-		$keepers = $view === 'delete' ? $this->feed->keepers($userId, $result, $ids) : [];
-		$verdicts = $view === 'delete' ? $this->feed->deleteVerdicts($userId, $keepers) : [];
+		$candidates = $view === 'delete' ? $this->feed->candidates($userId, $result, $ids) : [];
+		$verdicts = $this->feed->deleteVerdicts($userId, $candidates);
 		$link = fn (string $v, array $query = []): string => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result, 'view' => $v] + $query);
 		$refused = [];
 		foreach ($why as $key => $count) {
@@ -116,9 +116,9 @@ class FeedController extends Controller {
 				'open' => $this->urls->linkToRoute('files.view.showFile', ['fileid' => $id]),
 				'favorite' => isset($favorites[$id]),
 				'why' => $verdicts[$id] ?? null,
-				'keeper' => isset($keepers[$id]) ? [
-					'thumb' => $this->thumb($keepers[$id]),
-					'open' => $this->urls->linkToRoute('files.view.showFile', ['fileid' => $keepers[$id]]),
+				'keeper' => isset($candidates[$id]) ? [
+					'thumb' => $this->thumb($candidates[$id]['keeper']),
+					'open' => $this->urls->linkToRoute('files.view.showFile', ['fileid' => $candidates[$id]['keeper']]),
 				] : null,
 			], $ids),
 			'reasons' => FileActions::WHY,

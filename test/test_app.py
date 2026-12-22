@@ -1334,6 +1334,161 @@ def test_a_failed_delete_leaves_the_file(feed, feed_user, tmp_path):
     )
 
 
+def _path(fileid):
+    """Return the path of a file in the file cache, empty when it is gone."""
+    return psql(f"SELECT path FROM oc_filecache WHERE fileid = {fileid};").strip()
+
+
+def _trash_line(enabled):
+    """Return the label, the trashed and the refused ids of the last journal line."""
+    return www('cat "$1/journal.tsv"', enabled).stdout.splitlines()[-1].split("\t")[1:]
+
+
+def _put(feed_user, name, data):
+    """Write zz/<name> of the feed user again."""
+    path = f"/remote.php/dav/files/{FEED_USER}/zz/{name}"
+    assert _feed_http(feed_user, path, data, method="PUT")[0] == 204
+
+
+TRASH = {"action": "trash"}
+LABEL = f"trash:feed:{FEED_USER}:year:1999"
+
+
+def test_a_trashed_candidate_restores(feed, feed_user, tmp_path):
+    """The trash needs the CSRF check, and a trashed candidate comes back."""
+    photo = _own_file(feed_user, "rs.jpg")
+    _stage_delete(tmp_path, [photo], _own_file(feed_user, "rsk.jpg"))
+    data = TRASH | {"ids[]": [photo]}
+    assert _feed_http(feed_user, VIEW.format("delete"), data)[0] == 412
+    assert _path(photo) == "files/zz/rs.jpg"
+    assert _post(feed_user, VIEW.format("delete"), data)[1]["done"] == ["1"]
+    name = _path(photo).rsplit("/", 1)[1]
+    assert name.startswith("rs.jpg.d")
+    base = f"/remote.php/dav/trashbin/{FEED_USER}"
+    status, _ = _http(
+        f"{base}/trash/{name}",
+        csrf=False,
+        user=FEED_USER,
+        password=feed_user["password"],
+        method="MOVE",
+        headers={"Destination": URL + f"{base}/restore/{name}"},
+    )
+    assert status == 201
+    assert _path(photo) == "files/zz/rs.jpg"
+
+
+def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path):
+    """The admin form sets the folders; a candidate below one stays."""
+    path = f"/remote.php/dav/files/{FEED_USER}/zz/prot"
+    assert _feed_http(feed_user, path, method="MKCOL")[0] == 201
+    photo = _own_file(feed_user, "prot/p.jpg")
+    _stage_delete(tmp_path, [photo], _own_file(feed_user, "protk.jpg"))
+    try:
+        assert _http("/apps/rueckschau/protected", {"folders": "/zz/prot/\n"})[0] == 303
+        stored = _occ("config:app:get", "rueckschau", "protected_folders").strip()
+        assert json.loads(stored) == ["/zz/prot"]
+        page = _feed_http(feed_user, VIEW.format("delete"))[1]
+        query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})
+        assert _http("/apps/rueckschau/protected", {"folders": "/a/../b"})[0] == 400
+    finally:
+        _occ("config:app:delete", "rueckschau", "protected_folders")
+        time.sleep(4)
+    assert "Not for the trash: protected folder" in page
+    assert (query[1]["done"], query[1]["why[protected]"]) == (["0"], ["1"])
+    assert _path(photo) == "files/zz/prot/p.jpg"
+
+
+TRASH_SIZE = "files_trashbin", "trashbin_size"
+
+
+@pytest.mark.parametrize(
+    ("limit", "unlimit"),
+    [
+        (("user:setting", FEED_USER, *TRASH_SIZE, "1"),
+         ("user:setting", FEED_USER, *TRASH_SIZE, "--delete")),
+        (("config:app:set", *TRASH_SIZE, "--value=1"),
+         ("config:app:delete", *TRASH_SIZE)),
+    ],
+    ids=["user", "app"],
+)  # fmt: skip
+def test_a_file_larger_than_the_trash_takes_stays(
+    feed, feed_user, tmp_path, enabled, limit, unlimit
+):
+    """A file at the trash size limit stays; a delete would remove it for good.
+
+    The web process caches app values for 3 s, so the test waits after each change.
+    """
+    photo = _own_file(feed_user, f"big-{limit[0].replace(':', '-')}.jpg")
+    _stage_delete(tmp_path, [photo], feed["c"])
+    _occ(*limit)
+    time.sleep(4)
+    try:
+        query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})
+    finally:
+        _occ(*unlimit)
+        time.sleep(4)
+    assert (query[1]["done"], query[1]["why[trash_small]"]) == (["0"], ["1"])
+    assert _path(photo).startswith("files/zz/big-")
+    assert _trash_line(enabled) == [LABEL, "", str(photo)]
+
+
+def test_a_candidate_changed_since_the_run_stays(feed, feed_user, tmp_path, enabled):
+    """A candidate that is newer than the run is refused; the others go."""
+    photo, other = _own_file(feed_user, "ch.jpg"), _own_file(feed_user, "ch2.jpg")
+    _stage_delete(tmp_path, [photo, other], _own_file(feed_user, "chk.jpg"))
+    time.sleep(2)
+    _put(feed_user, "ch.jpg", b"changed")
+    query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo, other]})[
+        1
+    ]
+    assert (query["done"], query["why[changed]"]) == (["1"], ["1"])
+    assert _path(photo) == "files/zz/ch.jpg"
+    assert _trash_line(enabled) == [LABEL, str(other), str(photo)]
+
+
+def test_a_changed_keeper_keeps_its_candidates(feed, feed_user, tmp_path):
+    """A keeper that is newer than the run stops its candidates."""
+    photo, keeper = _own_file(feed_user, "ck.jpg"), _own_file(feed_user, "ckk.jpg")
+    _stage_delete(tmp_path, [photo], keeper)
+    time.sleep(2)
+    _put(feed_user, "ckk.jpg", b"changed")
+    assert (
+        "Not for the trash: changed since the run"
+        in _feed_http(feed_user, VIEW.format("delete"))[1]
+    )
+    query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})[1]
+    assert (query["done"], query["why[changed]"]) == (["0"], ["1"])
+    assert _path(photo) == "files/zz/ck.jpg"
+
+
+def test_a_repeated_id_goes_once(feed, feed_user, tmp_path, enabled):
+    """The same id twice in one post counts once."""
+    photo = _own_file(feed_user, "rep.jpg")
+    _stage_delete(tmp_path, [photo], _own_file(feed_user, "repk.jpg"))
+    query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo, photo]})[
+        1
+    ]
+    assert query["done"] == ["1"]
+    assert _trash_line(enabled) == [LABEL, str(photo), ""]
+
+
+def test_nothing_goes_without_the_trash_app(feed, feed_user, tmp_path):
+    """With the trash app disabled every candidate stays."""
+    photo = _own_file(feed_user, "off.jpg")
+    _stage_delete(tmp_path, [photo], _own_file(feed_user, "offk.jpg"))
+    _occ("app:disable", "files_trashbin")
+    time.sleep(4)
+    try:
+        page = _feed_http(feed_user, VIEW.format("delete"))[1]
+        query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})
+    finally:
+        _occ("app:enable", "files_trashbin")
+        time.sleep(4)
+    assert "Not for the trash: the trash is not enabled for the user" in page
+    assert (query[1]["done"], query[1]["why[trash_off]"]) == (["0"], ["1"])
+    assert _path(photo) == "files/zz/off.jpg"
+
+
 def test_trash_takes_only_checked_delete_candidates(feed, feed_user, enabled):
     """Only a delete candidate goes to the trash; a favorite stays."""
     d, f = feed["d"], feed["f"]

@@ -227,7 +227,7 @@ the refused ids. A delete for good adds the line
 ### 2.5 Feed for each user
 
 The feed shows the results of the engine target `feed` (photosieve
-`docs/design.md` 3.4) to each user who turns the feed on.
+`docs/design.md` 3.3) to each user who turns the feed on.
 
 Settings: the section "Rückschau" of the personal settings holds a
 switch, a form with one row per scope, the book years and the assisted
@@ -312,7 +312,7 @@ Decisions: the table `rueckschau_decisions` holds the hides and the
 saved results, per user. A hidden photo stays hidden in the same view
 of each result. A photo that went to the trash is hidden in each view.
 A result stays saved or hidden while its id stays. A trip keeps its
-id while its first day keeps its photos (photosieve design 3.4). When an admin
+id while its first day keeps its photos (photosieve design 3.3). When an admin
 deletes a user, the app deletes the decisions and the feed files of the
 user. When Nextcloud makes an account, the app deletes them too. Thus a
 new account never sees the feed of an old account with the same id.

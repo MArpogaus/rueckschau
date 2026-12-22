@@ -43,7 +43,7 @@ fi
 st=$STATE
 for a in "$@"; do [[ $a != *:/state:Z ]] || st=${a%:/state:Z}; done
 if [[ $ENGINE == feed ]]; then
-	[[ $st != */users/"${FEED_FAIL-}" ]] || exit 1
+	[[ -z ${FEED_FAIL-} || $st != */"$FEED_FAIL" ]] || exit 1
 	case ${*: -1} in
 	evaluate) mkdir -p "$st/evaluate"; exit "${EVAL_RC-0}" ;;
 	feed)
@@ -1016,6 +1016,17 @@ def test_failed_user_keeps_the_others(run):
     assert calls[-1] == "status feed done 2 users in 0 min, failed: bob"
 
 
+def test_failed_index_keeps_the_feeds(run):
+    """A failed shared index is named in the status; each feed still runs."""
+    proc, calls, _ = _feed(run, FEED_FAIL="union")
+    assert proc.returncode == 0, proc.stderr
+    assert "the index of the users failed" in proc.stderr
+    verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
+    assert verbs == ["index", "feed", "feed"]
+    assert [c.split()[1] for c in calls if c.startswith("feed ")] == ["anna", "bob"]
+    assert calls[-1] == "status feed done 2 users in 0 min, failed: index"
+
+
 @pytest.mark.parametrize("uid", ["..", ".", "a b", "a/b", "-"])
 def test_bad_user_id_is_skipped(run, uid):
     """A user id outside the rule gets no state directory and no engine call."""
@@ -1062,8 +1073,10 @@ def test_backtest_runs_on_a_change_or_after_a_week(run):
     os.utime(last, (time.time() - 8 * 86400,) * 2)
     _feed(run, users="anna\n", USER_FILE=years)
     _feed(run, users="anna\n", USER_FILE='{"book_years":[2023,2024]}')
+    assisted = '{"book_years":[2023,2024],"assisted_years":[2024]}'
+    _feed(run, users="anna\n", USER_FILE=assisted)
     verbs = [a[a.index("img") + 1] for a in _engine_calls(run)]
-    assert verbs[5:] == ["index", "evaluate", "feed"] * 2
+    assert verbs[5:] == ["index", "evaluate", "feed"] * 3
 
 
 def test_new_scopes_keep_the_verdict(run):

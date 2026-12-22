@@ -467,6 +467,7 @@ def test_failed_user_keeps_the_others(run):
     """A user whose run fails is named in the status; the others go on."""
     proc, calls, _ = _feed(run, users="anna\nbob\ncarl\n", FEED_FAIL="bob")
     assert proc.returncode == 0, proc.stderr
+    assert "engine feed ended with exit code 1\n" in proc.stderr
     assert "the feed of bob failed" in proc.stderr
     assert [c.split()[1] for c in calls if c.startswith("feed ")] == ["anna", "carl"]
     assert calls[-1] == "status done 2 users in 0 min, failed: bob"

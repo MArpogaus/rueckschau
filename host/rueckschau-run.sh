@@ -110,7 +110,11 @@ engine_in() {
 		-e PHOTOSIEVE_INDEX_DIR=/index -v "$state/index:/index:Z" \
 		-v "$previews:/previews:ro" \
 		-v "$dir:/state:Z" -v "$dir/export:/state/export:ro" \
-		"$image" "$@" || return
+		"$image" "$@" || {
+		local rc=$?
+		echo "rueckschau: engine $1 ended with exit code $rc" >&2
+		return "$rc"
+	}
 	only_files
 }
 

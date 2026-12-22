@@ -281,12 +281,18 @@ of the engine.
 ## Feed
 
 The feed run makes the results of each user who turns the feed on
-(`docs/design.md` 2.6). It needs an image with contract 2 and the
+(`docs/design.md` 2.6). It needs an image with the contract of `test/golden/contract.txt` and the
 `params.yaml` of the state. `RUECKSCHAU_USER` does not apply to it.
 Enable the nightly timer:
 
 ```sh
 run0 systemctl enable --now rueckschau-feed.timer
+```
+
+To start a feed run now, for example after the install:
+
+```sh
+run0 systemctl start --no-block rueckschau@feed.service
 ```
 
 Each user turns the feed on in the personal settings, section
@@ -304,5 +310,5 @@ The feed of a year appears once each photo of the year has its index
 row. A backtest of a user runs only while the budget has time left.
 Else it waits for the next night. The status of the admin page shows
 the number of users and the minutes of the last run. It names the
-failed users. The run deletes the state of each user who turned the
+failed users, `index` for a failed index and `bad-id` for a bad user id. The run deletes the state of each user who turned the
 feed off.

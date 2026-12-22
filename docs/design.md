@@ -314,7 +314,7 @@ background. When the unit stops, the script gets TERM and runs
 before the container exists, it tries again every second. It exits with 143
 only when the container is gone. The target `index` finishes its batch,
 commits and exits 0, and the next run goes on from there. The stop of
-`collection` or `evaluate` takes up to 30 s, because they do not handle
+`collection`, `evaluate` or `feed` takes up to 30 s, because they do not handle
 TERM and podman kills them after 30 s. The lock stays
 held until the container is gone, also during start-up.
 
@@ -396,7 +396,7 @@ the template scopes, and the form shows them. `test/golden/scopes.json`
 is a copy of the engine file with the cases that both checks share.
 
 Run: the timer `rueckschau-feed.timer` starts `rueckschau@feed.service`
-each night at 03:30. `rueckschau-run.sh feed` checks the contract 2.
+each night at 03:30. `rueckschau-run.sh feed` checks the contract (2.4).
 `occ rueckschau:users` lists the enabled users with the switch on and
 the app enabled for them. The script first deletes `users/<uid>/` of each
 other user in the state. For each listed user, the script copies
@@ -428,7 +428,9 @@ too. The bridge verb `feed <uid>` copies `feed/results.json` (at most
 1 MiB) and `feed/photos.tsv` (at most 64 MiB) into `users/<uid>/` of
 the app data. It checks the header of `photos.tsv` first. A failed user
 does not stop the others, and the status names it. A user id outside
-`[A-Za-z0-9_.@-]+`, and the ids `.` and `..`, get no run.
+`[A-Za-z0-9_.@-]+`, and the ids `.` and `..`, get no run, and the
+status names `bad-id`. When the index fails, each feed still runs with
+the index rows that exist, and the status names `index`.
 
 Export: the files of a user are the files in the home storage of the
 user and the files below a share with the user. A share counts when
@@ -460,7 +462,9 @@ of each result. A photo that went to the trash is hidden in each view.
 A result stays saved or hidden while its id stays. A trip keeps its
 id while its first day keeps its photos (photosieve design 3.4). When an admin
 deletes a user, the app deletes the decisions and the feed files of the
-user.
+user. When Nextcloud makes an account, the app deletes them too. Thus a
+new account never sees the feed of an old account with the same id.
+This also holds when a run wrote the files after the deletion.
 
 Checks: each page reads the files of the session user only. An action
 takes only the ids of the view of a live result. It reads each file
@@ -468,8 +472,8 @@ through the user folder of the session user. The trash takes only files
 that the user owns and that are no favorite. It refuses files in a
 protected folder (2.5) and files changed after the run. The journal
 line of the trash has the label `trash:feed:<user>:<result>`. The line of
-an album add has the label `album:feed:<user>:<name>`. The favorites and an album
-take only files that the user can read.
+an album add has the label `album:feed:<user>:<name>`. The favorites take only
+files that the user can read.
 
 ## 3. Usability
 

@@ -21,7 +21,8 @@ The tests are in `test/` and use [pytest](https://docs.pytest.org):
 uv run --no-sync pytest
 ```
 
-The host script tests use stand-ins for podman and the bridge. The
+The host script tests use stand-ins for podman and the bridge.
+`test/test_scopes.py` needs `php`; without it the test skips. The
 tests of the app and of `export.sql` need a Nextcloud stack with the app
 enabled. They run with `RUECKSCHAU_DEVSTACK=1` and `RUECKSCHAU_IMAGE`, the
 engine image. The docstrings of `test/test_host.py` and
@@ -42,7 +43,8 @@ result keys. Copy each again when the engine changes it. `test/golden/contract.t
 `test/golden/contract.txt`. The engine raises the contract when it changes
 a target, the name of a file or the largest `size`. Copy it again and
 change the run script to match. A new largest `size` also changes the
-year cap of 500: `max_ids` of the apply script, `MAX_IDS` of the app,
+year cap of 500: `max_ids` of the apply script, `MAX_IDS` and
+`ScopeRules::MAX_SIZE` of the app,
 the design and the tests.
 
 ## Code conventions

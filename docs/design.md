@@ -230,7 +230,9 @@ Nextcloud for each user, and a second click gets an error while the
 first one runs.
 
 The trash retention of the host (`trashbin_retention_obligation`) also
-removes trashed files after its time. Each call adds one line to
+removes trashed files after its time. With the default retention,
+Nextcloud also removes the oldest trashed files when the storage of the
+user is nearly full. The view says so. Each call adds one line to
 `journal.tsv`: time, `trash:feed:<user>:<result>`, the trashed ids and
 the refused ids. A delete for good adds the line
 `deleted:feed:<user>:<result>` with the ids of the deleted files.

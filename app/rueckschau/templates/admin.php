@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 style('rueckschau', 'admin');
-$status = $_['status'];
 $label = static fn (string $target): string => match ($target) {
 	'evaluate' => 'Backtest',
 	'feed' => 'Feed of the users',
@@ -12,13 +11,15 @@ $label = static fn (string $target): string => match ($target) {
 ?>
 <div id="rueckschau" class="section">
 	<h2>Rückschau</h2>
-	<?php if ($status === null): ?>
+	<?php if ($_['statuses'] === []): ?>
 		<p>No run has reported yet.</p>
-	<?php else: ?>
+	<?php endif; ?>
+	<?php foreach ($_['statuses'] as $entry): ?>
+		<?php $status = $entry['status']; ?>
 		<p>
-			<strong><?php p($label($status['target'])); ?></strong>: <?php p($status['state']); ?>, <?php p($_['when']); ?><?php if ($status['detail'] !== ''): ?> (<?php p($status['detail']); ?>)<?php endif; ?>.
+			<strong><?php p($label($status['target'])); ?></strong>: <?php p($status['state']); ?>, <?php p($entry['when']); ?><?php if ($status['detail'] !== ''): ?> (<?php p($status['detail']); ?>)<?php endif; ?>.
 		</p>
-		<?php if ($_['stale']): ?>
+		<?php if ($entry['stale']): ?>
 			<p>This run reported last more than 37 hours ago and counts as stale: the host stopped it without a report, for example after a power loss.</p>
 		<?php elseif ($status['state'] === 'running'): ?>
 			<p>The engine works on the host. Runs are offered again when this one ends.</p>
@@ -33,7 +34,7 @@ $label = static fn (string $target): string => match ($target) {
 		<?php elseif ($status['state'] === 'failed'): ?>
 			<p>The journal on the host holds the error: <code>journalctl -u rueckschau@<?php p($status['target']); ?></code>, or <code>journalctl -u rueckschau-backtest</code> for a backtest started by hand.</p>
 		<?php endif; ?>
-	<?php endif; ?>
+	<?php endforeach; ?>
 	<?php if ($_['pending'] !== null): ?>
 		<p>Requested: <strong><?php p($label($_['pending'])); ?></strong>. The host starts the run when no other run is active. If the request stays here while no run is active, the host does not watch for it: <code>systemctl status rueckschau-request.path</code>.</p>
 		<form method="post" action="<?php p($_['withdraw']); ?>">

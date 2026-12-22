@@ -79,7 +79,7 @@ App, year run: Administration settings -> Rückschau -> Suggest photos
    └─ rueckschau-request.path (root) -> .service:
        rueckschau-bridge.sh request (www-data in nextcloud-app), regex, no active run
        -> systemctl start --no-block rueckschau@<target>.service
-  run and apply scripts -> rueckschau-bridge.sh status|report|trips|photos|copies|feed -> status.json, report-<variant>.txt, ...
+  run and apply scripts -> rueckschau-bridge.sh status|report|trips|photos|copies|feed -> status.json, status-feed.json, report-<variant>.txt, ...
 ```
 
 ### 2.1 The app and its bridge
@@ -91,7 +91,8 @@ bump per NC major.
 
 - The app (`app/rueckschau`) has an admin settings section, a personal
   settings section and the feed pages (2.6), with plain HTML forms and
-  no JavaScript build. It reads `status.json` and
+  no JavaScript build. It reads `status.json` (year runs and
+  backtests), `status-feed.json` (the nightly feed) and
   `report-<variant>.txt` from `<datadirectory>/appdata_<instanceid>/rueckschau`
   and writes `request`. A request holds the target only: a year or
   `evaluate`; no size and no uid. The route needs an admin and the CSRF

@@ -107,10 +107,11 @@ def idle(enabled):
     """Leave a finished run, no request and no temporary file around the test."""
     _bridge("request")
     assert _bridge("status", "1999", "done").returncode == 0
+    www('rm -f "$1/status-feed.json"', enabled)
     yield enabled
     _bridge("request")
     www(
-        'rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt '
+        'rm -f "$1/status-feed.json" "$1/report-$2.txt" "$1"/trips-199[89].txt '
         '"$1"/photos-199[789].tsv "$1"/photos-999[789].tsv '
         '"$1"/summary-199[789].json "$1"/summary-999[789].json '
         '"$1"/tripphotos-199[789].tsv "$1"/tripphotos-999[789].tsv',
@@ -121,7 +122,7 @@ def idle(enabled):
     temporary = [
         n
         for n in names
-        if n.startswith(("request.", "status.json."))
+        if n.startswith(("request.", "status.json.", "status-feed.json."))
         or ".txt." in n
         or ".tsv." in n
         or ".json." in n
@@ -212,6 +213,20 @@ def test_working_run_refuses_until_stale(idle, state):
     www('cat >"$1/status.json"', idle, stdin=json.dumps(status))
     assert "counts as stale" in _http("/settings/admin/rueckschau")[1]
     assert _run("1999") == 303
+
+
+@pytest.mark.usefixtures("unwatched")
+def test_feed_status_keeps_the_status_of_the_last_run(idle):
+    """The nightly feed keeps a failed year run on the page; a busy feed blocks."""
+    assert _bridge("status", "1999", "failed").returncode == 0
+    assert _bridge("status", "feed", "running").returncode == 0
+    assert _run("1999") == 409
+    assert _bridge("status", "feed", "done", "2 users in 1 min").returncode == 0
+    page = _http("/settings/admin/rueckschau")[1]
+    assert "Year 1999</strong>: failed" in page
+    assert "Feed of the users</strong>: done" in page
+    assert page.index("Year 1999</strong>") < page.index("Feed of the users</strong>")
+    assert "journalctl -u rueckschau@1999" in page
 
 
 def test_page_shows_status_and_report(idle, tmp_path):

@@ -52,10 +52,12 @@ status)
 	[[ $target =~ $target_re ]] || die "bad target"
 	[[ $word =~ ^(running|ranked|done|failed)$ ]] || die "bad state"
 	[[ $detail =~ ^[A-Za-z0-9\ ,.:+_@-]*$ ]] || die "bad detail"
+	name=status.json
+	[[ $target != feed ]] || name=status-feed.json
 	printf '{"target":"%s","state":"%s","time":%d,"detail":"%s"}\n' \
 		"$target" "$word" "$(date +%s)" "$detail" |
-		www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/status.json.XXXXXX") &&
-cat >"$tmp" && mv -f "$tmp" "$1/status.json"' sh "$dir"
+		www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") &&
+cat >"$tmp" && mv -f "$tmp" "$1/$2"' sh "$dir" "$name"
 	;;
 report)
 	variant=${2:-} file=${3:-}

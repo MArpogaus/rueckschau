@@ -1117,7 +1117,31 @@ def test_failed_backtest_keeps_the_feed(run):
     assert calls[-1] == "status feed done 1 user in 0 min"
 
 
-FEED_HEADER = "result\tview\trank\tfileid\tscore\n"
+@pytest.mark.parametrize(
+    ("target", "name"),
+    [
+        ("feed", "status-feed.json"),
+        ("2024", "status.json"),
+        ("evaluate", "status.json"),
+    ],
+)
+def test_the_feed_has_its_own_status_file(tmp_path, target, name):
+    """The feed writes status-feed.json, so it keeps the status of a year run."""
+    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
+           "DATADIR": str(tmp_path / "data")}  # fmt: skip
+    cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "status", target, "done"]
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
+    folder = tmp_path / "data" / "appdata_abc123" / "rueckschau"
+    assert [p.name for p in folder.iterdir()] == [name]
+    assert json.loads((folder / name).read_text())["target"] == target
+
+
+FEED_HEADER = (
+    "\t".join((REPO / "test" / "golden" / "feed_columns.txt").read_text().split())
+    + "\n"
+)
 FEED_JSON = '{"results": []}'
 
 

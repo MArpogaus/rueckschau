@@ -21,15 +21,16 @@ class Admin implements ISettings {
 	}
 
 	public function getForm(): TemplateResponse {
-		$status = $this->bridge->status();
 		$dated = fn (array $texts): array => array_map(fn (array $text): array => [
 			'text' => $text['text'],
 			'when' => $this->dates->formatDateTime($text['time']),
 		], $texts);
 		return new TemplateResponse('rueckschau', 'admin', [
-			'status' => $status,
-			'when' => $status === null ? '' : $this->dates->formatDateTime($status['time']),
-			'stale' => $this->bridge->stale($status),
+			'statuses' => array_map(fn (array $status): array => [
+				'status' => $status,
+				'when' => $this->dates->formatDateTime($status['time']),
+				'stale' => $this->bridge->stale($status),
+			], $this->bridge->statuses()),
 			'pending' => $this->bridge->pending(),
 			'busy' => $this->bridge->busy(),
 			'reports' => $dated($this->bridge->reports()),

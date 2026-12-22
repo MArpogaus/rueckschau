@@ -36,14 +36,16 @@ def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess
 
 @pytest.fixture(scope="module")
 def bridge_dir():
-    """Yield the app's bridge directory on the stack; restore its status file after."""
+    """Yield the app's bridge directory on the stack; restore its status files after."""
     occ = "php /var/www/html/occ config:system:get"
     found = www(f'echo "$({occ} datadirectory)/appdata_$({occ} instanceid)/rueckschau"')
     assert found.returncode == 0, found.stderr
     path = found.stdout.strip()
-    saved = www('cat "$1/status.json"', path)
+    names = ("status.json", "status-feed.json")
+    saved = {name: www('cat "$1/$2"', path, name) for name in names}
     yield path
-    if saved.returncode == 0:
-        www('cat >"$1/status.json"', path, stdin=saved.stdout)
-    else:
-        www('rm -f "$1/status.json"', path)
+    for name, kept in saved.items():
+        if kept.returncode == 0:
+            www('cat >"$1/$2"', path, name, stdin=kept.stdout)
+        else:
+            www('rm -f "$1/$2"', path, name)

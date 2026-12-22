@@ -24,14 +24,26 @@ class Bridge {
 	) {
 	}
 
+	public const STATUS_FILES = ['status.json', 'status-feed.json'];
+
 	public function dir(): string {
 		$data = rtrim($this->config->getSystemValueString('datadirectory'), '/');
 		$instance = $this->config->getSystemValueString('instanceid');
 		return $data . '/appdata_' . $instance . '/rueckschau';
 	}
 
-	public function status(): ?array {
-		$raw = @file_get_contents($this->dir() . '/status.json');
+	/**
+	 * The status of the last year run or backtest, then that of the last
+	 * feed run, each when it exists.
+	 *
+	 * @return list<array{target: string, state: string, time: int, detail: string}>
+	 */
+	public function statuses(): array {
+		return array_values(array_filter(array_map(fn (string $name): ?array => $this->status($name), self::STATUS_FILES)));
+	}
+
+	public function status(string $name): ?array {
+		$raw = @file_get_contents($this->dir() . '/' . $name);
 		$status = $raw === false ? null : json_decode($raw, true);
 		if (!is_array($status)
 			|| !is_string($status['target'] ?? null)
@@ -61,8 +73,8 @@ class Bridge {
 	}
 
 	public function busy(): bool {
-		$status = $this->status();
-		return $this->pending() !== null || ($this->working($status) && !$this->stale($status));
+		$active = array_filter($this->statuses(), fn (array $status): bool => $this->working($status) && !$this->stale($status));
+		return $this->pending() !== null || $active !== [];
 	}
 
 	public function reports(): array {

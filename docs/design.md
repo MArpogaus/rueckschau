@@ -208,8 +208,11 @@ when the user clicks:
 
 A file that passes goes through the normal delete of Nextcloud
 (`Node::delete()`). So the trash app and the listeners of other apps,
-such as Photos and Activity, see the delete. Then the service reads
-where the file went:
+such as Photos and Activity, see the delete. The trash names a file by
+its name and the second of the delete. A second file with the same name
+in this second would delete the first one for good. So the service waits
+for the next second while the trash holds such a file. Then the service
+reads where the file went:
 
 - The file is still in the files of the user: the service refuses the
   id with the reason "the trash did not take the file".

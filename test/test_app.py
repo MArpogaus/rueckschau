@@ -736,7 +736,7 @@ def test_an_open_result_takes_no_save_and_no_hide(feed, feed_user, tmp_path):
 
 def _own_file(feed_user, name):
     """Upload zz/<name> to the feed user and return its file id."""
-    path = f"/remote.php/dav/files/{FEED_USER}/zz/{name}"
+    path = f"/remote.php/dav/files/{FEED_USER}/zz/{urllib.parse.quote(name)}"
     assert _feed_http(feed_user, path, name.encode(), method="PUT")[0] == 201
     return int(
         psql(
@@ -938,6 +938,24 @@ def test_a_trashed_candidate_restores(feed, feed_user, tmp_path):
     data = TRASH | {"ids[]": [other]}
     assert _post(feed_user, VIEW.format("delete"), data)[1]["done"] == ["1"]
     assert _trashed() == [other]
+
+
+def test_photos_of_one_name_all_go_to_the_trash(feed, feed_user, tmp_path):
+    """The trash deletes a file of the same name and second for good.
+
+    So the deletes of one click wait for the next second.
+    """
+    folders = ("one", "two", "three")
+    for name in folders:
+        path = f"/remote.php/dav/files/{FEED_USER}/zz/{name}"
+        assert _feed_http(feed_user, path, method="MKCOL")[0] == 201
+    photos = [_own_file(feed_user, f"{name}/same.jpg") for name in folders]
+    _stage_delete(tmp_path, photos, _own_file(feed_user, "samek.jpg"))
+    query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": photos})[1]
+    assert query["done"] == ["3"]
+    paths = {_path(photo) for photo in photos}
+    assert len(paths) == 3
+    assert all(p.startswith("files_trashbin/files/same.jpg.d") for p in paths)
 
 
 def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path):

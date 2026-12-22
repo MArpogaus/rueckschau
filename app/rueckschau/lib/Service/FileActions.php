@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Service;
 
+use OCA\Files_Trashbin\Trashbin;
 use OCA\Photos\Album\AlbumMapper;
 use OCA\Photos\Exception\AlreadyInAlbumException;
 use OCP\App\IAppManager;
@@ -263,7 +264,11 @@ class FileActions {
 	 */
 	private function delete(Folder $home, string $userId, int $id): string {
 		try {
-			$this->file($home, $userId, $id)?->delete();
+			$node = $this->file($home, $userId, $id);
+			if ($node !== null) {
+				$this->awaitTrashName($userId, $node->getName());
+				$node->delete();
+			}
 		} catch (\Throwable $e) {
 			$this->logger->warning('rueckschau: the delete failed: ' . $e->getMessage());
 		}
@@ -271,6 +276,17 @@ class FileActions {
 			return 'trash_failed';
 		}
 		return $this->root->getFirstNodeById($id) === null ? 'deleted' : 'trashed';
+	}
+
+	/**
+	 * Wait while the trash holds a file of this name from this second. The
+	 * trash names a file by its name and the second of the delete. It
+	 * deletes a file that already has this name for good.
+	 */
+	private function awaitTrashName(string $userId, string $name): void {
+		while ($this->root->nodeExists("/$userId/files_trashbin/files/" . Trashbin::getTrashFilename($name, time()))) {
+			usleep(50_000);
+		}
 	}
 
 	private function file(Folder $home, string $userId, int $id): ?File {

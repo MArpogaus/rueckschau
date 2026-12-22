@@ -21,25 +21,13 @@ class Admin implements ISettings {
 	}
 
 	public function getForm(): TemplateResponse {
-		$dated = fn (array $texts): array => array_map(fn (array $text): array => [
-			'text' => $text['text'],
-			'when' => $this->dates->formatDateTime($text['time']),
-		], $texts);
+		$status = $this->bridge->status();
 		return new TemplateResponse('rueckschau', 'admin', [
-			'statuses' => array_map(fn (array $status): array => [
-				'status' => $status,
-				'when' => $this->dates->formatDateTime($status['time']),
-				'stale' => $this->bridge->stale($status),
-			], $this->bridge->statuses()),
-			'pending' => $this->bridge->pending(),
-			'busy' => $this->bridge->busy(),
-			'reports' => $dated($this->bridge->reports()),
-			'trips' => $dated($this->bridge->trips()),
-			'year' => (string)((int)date('Y') - 1),
-			'action' => $this->urls->linkToRoute('rueckschau.run.run'),
+			'status' => $status,
+			'when' => $status === null ? '' : $this->dates->formatDateTime($status['time']),
+			'stale' => $status !== null && $this->bridge->stale($status),
 			'protected' => implode("\n", $this->service->protectedFolders()),
-			'protect' => $this->urls->linkToRoute('rueckschau.run.protect'),
-			'withdraw' => $this->urls->linkToRoute('rueckschau.run.withdraw'),
+			'protect' => $this->urls->linkToRoute('rueckschau.settings.protect'),
 		], '');
 	}
 

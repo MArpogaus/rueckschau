@@ -76,27 +76,6 @@
 	background: var(--color-background-dark);
 }
 
-#rueckschau-photos .slot {
-	align-self: flex-start;
-	padding: 0 8px;
-	border-radius: var(--border-radius-pill, 12px);
-	background: var(--color-background-dark);
-}
-
-#rueckschau-photos .slot-exploit {
-	background: var(--color-primary-element);
-	color: var(--color-primary-element-text);
-}
-
-#rueckschau-photos .slot-kept {
-	background: var(--color-success);
-	color: var(--color-primary-element-text);
-}
-
-#rueckschau-photos .reason {
-	overflow-wrap: anywhere;
-}
-
 #rueckschau-photos small {
 	color: var(--color-text-maxcontrast);
 }

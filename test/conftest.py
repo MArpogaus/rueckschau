@@ -8,9 +8,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST_COLUMNS = tuple((REPO / "test" / "golden" / "columns.txt").read_text().split())
-PHOTO_COLUMNS = tuple(
-    (REPO / "test" / "golden" / "photo_columns.txt").read_text().split()
-)
 
 
 def psql(sql: str, *args: str) -> str:
@@ -36,16 +33,14 @@ def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess
 
 @pytest.fixture(scope="module")
 def bridge_dir():
-    """Yield the app's bridge directory on the stack; restore its status files after."""
+    """Yield the app's bridge directory on the stack; restore its status file after."""
     occ = "php /var/www/html/occ config:system:get"
     found = www(f'echo "$({occ} datadirectory)/appdata_$({occ} instanceid)/rueckschau"')
     assert found.returncode == 0, found.stderr
     path = found.stdout.strip()
-    names = ("status.json", "status-feed.json")
-    saved = {name: www('cat "$1/$2"', path, name) for name in names}
+    kept = www('cat "$1/status-feed.json"', path)
     yield path
-    for name, kept in saved.items():
-        if kept.returncode == 0:
-            www('cat >"$1/$2"', path, name, stdin=kept.stdout)
-        else:
-            www('rm -f "$1/$2"', path, name)
+    if kept.returncode == 0:
+        www('cat >"$1/status-feed.json"', path, stdin=kept.stdout)
+    else:
+        www('rm -f "$1/status-feed.json"', path)

@@ -5,30 +5,25 @@
 ## About The Project
 
 The Nextcloud side of photosieve. The engine
-[photosieve](https://github.com/MArpogaus/photosieve) suggests photos
-for albums of the year and of its trips. It also makes a feed of
-results for each user. This repository connects it to a Nextcloud
-server.
+[photosieve](https://github.com/MArpogaus/photosieve) makes a feed of
+results for each user. A result holds the best photos of a year, trip,
+month or place, and the candidates to delete. This repository connects
+the engine to a Nextcloud server.
 
 - `sql/export.sql` exports the photo manifest of one Nextcloud user in a
   read-only session. `sql/inventory.sql` counts photos, favorites and
   previews per year.
-- `host/rueckschau-run.sh` exports the manifest and runs the engine image.
-  `host/rueckschau-apply.sh` sets the restricted tag `rueckschau-<year>`
-  and makes the Photos albums of the picks, with two `occ` calls. The
-  album of the year holds the picks of the collection `year`. Each trip
-  album holds the picks of that trip in the collection `trips`. Each run
-  resets these albums, so copy the photos to keep into an album of your
-  own. The app journals each change and touches no other tag or album.
-  `host/rueckschau-bridge.sh` and the systemd units connect the app to
-  the host.
-- `app/rueckschau` is the Nextcloud app. It shows the last run, its trips
-  and the backtest in the administration settings and requests a run.
-  Its page for admins lists the photos of a year with slot and reason.
-  The page "Rückschau" shows each user the feed of the nightly run: the
-  results of the scopes of the user. The user saves a result as album,
-  hides it, or acts on single photos. The personal settings hold the
-  scopes of the user.
+- `host/rueckschau-run.sh` runs each night. It exports the manifest of
+  each user with the feed on and runs the engine image.
+  `host/rueckschau-bridge.sh` copies the status and the feed files into
+  the app data. The systemd units start the run and connect it to the
+  host.
+- `app/rueckschau` is the Nextcloud app. The page "Rückschau" shows each
+  user the feed of the nightly run: the results of the scopes of the
+  user. The user saves a result as album, hides it, or acts on single
+  photos. The personal settings hold the scopes of the user. The
+  administration settings show the state of the last run and hold the
+  protected folders.
 - `test/golden/columns.txt` lists the manifest columns, a copy of the
   engine's file. The export must keep them. `test/golden/contract.txt`
   holds the number of the engine contract that the run script needs.

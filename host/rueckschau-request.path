@@ -1,9 +1,0 @@
-[Unit]
-Description=Rückschau run requests from Nextcloud
-
-[Path]
-PathExists=/var/services/nextcloud/data/data/appdata_INSTANCEID/rueckschau/request
-Unit=rueckschau-request.service
-
-[Install]
-WantedBy=paths.target

@@ -16,8 +16,6 @@
 		<nextcloud min-version="35" max-version="35"/>
 	</dependencies>
 	<commands>
-		<command>OCA\Rueckschau\Command\Apply</command>
-		<command>OCA\Rueckschau\Command\Albums</command>
 		<command>OCA\Rueckschau\Command\Users</command>
 		<command>OCA\Rueckschau\Command\User</command>
 	</commands>

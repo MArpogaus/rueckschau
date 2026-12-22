@@ -41,7 +41,7 @@ git -C "$SRC" checkout <tag>
 ## State directory
 
 Create the state directory as a Btrfs subvolume, so that it stays out of
-snapshots and backups. The engine writes its manifest and results there.
+snapshots and backups. The engine writes its index and the results there.
 
 ```sh
 run0 -u nextcloud btrfs subvolume create "$NCHOME/data/photosieve"
@@ -73,7 +73,7 @@ keeps its old copy.
 
 ```sh
 run0 -u nextcloud mkdir -p "$NCHOME/bin"
-for f in rueckschau-run.sh rueckschau-apply.sh rueckschau-bridge.sh; do
+for f in rueckschau-run.sh rueckschau-bridge.sh; do
   run0 install -o nextcloud -m 0755 "$SRC/host/$f" "$NCHOME/bin/$f.new" &&
   run0 mv -f "$NCHOME/bin/$f.new" "$NCHOME/bin/$f"; done
 run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" "$NCHOME/bin/rueckschau-export.sql"
@@ -82,7 +82,7 @@ run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" "$NCHOME/bin/rueckschau-
 ## Inventory
 
 The inventory query prints photos, favorites and preview coverage per
-year. It runs in a read-only database session.
+year of one user. It runs in a read-only database session.
 
 ```sh
 run0 cat "$SRC/sql/inventory.sql" |
@@ -90,9 +90,9 @@ run0 cat "$SRC/sql/inventory.sql" |
   psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$NC_USER"
 ```
 
-- A favorite is a photo that you like. A year in which you marked all
-  the photos that you like is a book year. The engine trains on its
-  favorites.
+- A favorite is a photo that the user likes. A year in which the user
+  marked all the photos that they like is a book year. The engine
+  trains on its favorites.
 - `no_exif_date` counts photos without an EXIF capture date, for example
   photos saved from messengers. Memories dates them by the file time,
   which can be years off.
@@ -117,30 +117,51 @@ ncu podman exec -u www-data nextcloud-app php occ app:enable rueckschau
 
 ## Units
 
-Write the 4 units with the instance id and reload systemd. Create
-`/etc/rueckschau.env` from the template once; a second run
-keeps it. The template sets the image, the user id and the limits.
+Copy the 2 units and reload systemd. Create `/etc/rueckschau.env` from
+the template once; a second run keeps it. The template sets the image
+and the limits.
 
 ```sh
-ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid) && test -n "$ID" &&
-for f in rueckschau@.service rueckschau-request.service rueckschau-request.path rueckschau-feed.timer; do
-  sed "s/INSTANCEID/$ID/" "$SRC/host/$f" | run0 tee "/etc/systemd/system/$f" >/dev/null
+for f in rueckschau-feed.service rueckschau-feed.timer; do
+  run0 install -m 0644 "$SRC/host/$f" "/etc/systemd/system/$f"
 done
 run0 systemctl daemon-reload
 run0 test -e /etc/rueckschau.env || {
   run0 cp "$SRC/host/rueckschau.env.example" /etc/rueckschau.env
-  run0 sed -i -e "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" -e "s|^RUECKSCHAU_USER=.*|RUECKSCHAU_USER=$NC_USER|" /etc/rueckschau.env; }
-run0 systemctl --no-pager cat rueckschau@.service rueckschau-request.service rueckschau-request.path rueckschau-feed.timer
+  run0 sed -i "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" /etc/rueckschau.env; }
+run0 systemctl --no-pager cat rueckschau-feed.service rueckschau-feed.timer
 ```
 
-Read the units. Enable the path unit only after a backtest passed, as
-"Step 1" of the engine
-[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
-describes:
+Read the units, then enable the nightly timer:
 
 ```sh
-run0 systemctl enable --now rueckschau-request.path
+run0 systemctl enable --now rueckschau-feed.timer
 ```
+
+To start a run now, for example after the install:
+
+```sh
+run0 systemctl start --no-block rueckschau-feed.service
+```
+
+## Feed
+
+The run makes the results of each user who turns the feed on
+(`docs/design.md` 2.5). Each user turns the feed on in the personal
+settings, section "Rückschau". The same section holds the scopes and
+the years of the user. `occ rueckschau:users` lists the users with the
+feed on, and `occ rueckschau:user` prints the scopes file of a user.
+
+```sh
+ncu podman exec -u www-data nextcloud-app php occ rueckschau:users
+ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
+```
+
+The first run indexes all years of all users, one hour each night.
+The feed of a year appears once each photo of the year has its index
+row. A backtest of a user runs only while the budget has time left.
+Else it waits for the next night. The run deletes the state of each
+user who turned the feed off.
 
 ## Trash
 
@@ -174,7 +195,7 @@ In a new shell, run the first block of "Before you start" again.
 Update only while no run is active. Both commands must list nothing.
 
 ```sh
-run0 systemctl list-units --state=active,activating,deactivating 'rueckschau@*'
+run0 systemctl list-units --state=active,activating,deactivating 'rueckschau-feed.service'
 run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,deactivating 'rueckschau-*'
 ```
 
@@ -186,132 +207,92 @@ when the contract numbers differ. In that case, use an image with the
 contract number in `test/golden/contract.txt` of the installed release.
 Or check out the release of rueckschau that fits the image.
 Copy the scripts again with the block "Host scripts". Run the blocks
-"App" and "Units". Then set the new digest and restart the path unit:
+"App" and "Units". Then set the new digest and restart the timer:
 
 ```sh
 run0 sed -i "s|^RUECKSCHAU_IMAGE=.*|RUECKSCHAU_IMAGE=$IMAGE|" /etc/rueckschau.env
-run0 systemctl restart rueckschau-request.path
+run0 systemctl restart rueckschau-feed.timer
 ```
 
-The run keeps the index in the folder `index/` of the state. A state of
-an older release holds `index.sqlite` at its top. Move it once before
-the next run:
+## Update from an install with the year run
+
+An earlier install also had a run for one year, with a tag, albums, a
+copies page and run requests from the app. This release has only the
+feed. Remove the parts of the year run by hand, once, after the update.
+
+Remove the old units, the apply script and the user variable:
 
 ```sh
-ncu sh -c 'cd ~/data/photosieve && mkdir -p index && for f in index.sqlite index.sqlite-wal index.sqlite-shm; do [ ! -f "$f" ] || mv -n "$f" index/; done'
+run0 systemctl disable --now rueckschau-request.path
+run0 rm -f /etc/systemd/system/rueckschau@.service /etc/systemd/system/rueckschau-request.service /etc/systemd/system/rueckschau-request.path
+run0 systemctl daemon-reload
+run0 sed -i '/^RUECKSCHAU_USER=/d' /etc/rueckschau.env
+run0 rm -f "$NCHOME/bin/rueckschau-apply.sh"
 ```
 
-When the state holds the folders `embed/` and `quality/`, run the engine
-target `import-npz` once before the next run. The section "Index" of
-the engine
-[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
-shows the command.
+Remove the files of the year run from the app data and from the state.
+The next run then indexes all photos again.
+
+```sh
+ncu podman exec -u www-data nextcloud-app sh -c 'cd "$(php /var/www/html/occ config:system:get datadirectory)/appdata_$(php /var/www/html/occ config:system:get instanceid)/rueckschau" &&
+  rm -f status.json request report-*.txt trips-*.txt photos-*.tsv summary-*.json tripphotos-*.tsv copies-*.tsv'
+ncu sh -c 'cd ~/data/photosieve && rm -rf export select evaluate split embed quality index.sqlite index.sqlite-wal index.sqlite-shm'
+```
+
+Remove the values of the app for the user of the year run. List them
+first, then delete `albums` and each `skipped-<year>`:
+
+```sh
+ncu podman exec -u www-data nextcloud-app php occ user:setting "$NC_USER" rueckschau
+ncu podman exec -u www-data nextcloud-app php occ user:setting "$NC_USER" rueckschau albums --delete
+```
+
+The tag `rueckschau-<year>` of each year stays in Memories. Find its id
+with `occ tag:list` and delete it with `occ tag:delete <id>`. The albums
+`Rückschau <year>` and `Reise <start> bis <end>` now belong to the user.
+The app never changes them again.
 
 ## States
 
-The page shows one of 4 states.
+The administration page shows the state of the last run.
 
 | State | Meaning |
 |---|---|
-| `running` | The engine works. |
-| `ranked` | The run picked the suggestions, and the apply script sets the tag and the albums. |
-| `done` | The tag and the albums hold the suggestions, the backtest finished, or the feed run ended. |
-| `failed` | The journal of `rueckschau@<target>` holds the error. |
+| `running` | The run works. |
+| `done` | The run ended. The detail counts the users and names each failed user. |
+| `failed` | The journal of `rueckschau-feed.service` holds the error. |
 
-While a request waits or a run is `running` or `ranked`, the page offers
-no new run. A `running` or `ranked` state older than 37 hours counts as
-stale, and the page offers runs again. A request waits while a run is
-active, also a backtest that you started by hand. It starts when that
-run ends. "Withdraw the request" removes it.
-
-A request that stays while no run is active means that the path unit
-does not watch. Check it with
-`run0 systemctl status rueckschau-request.path`. The run unit
-skips while any `rueckschau-*` unit of the service user runs.
+A `running` state older than 37 hours counts as stale: the host
+stopped the run without a report, for example after a power loss. The
+run unit skips while any `rueckschau-*` unit of the service user runs,
+for example a run that you started by hand.
 
 ## Host scripts and variables
 
-`rueckschau-run.sh <year>|evaluate|feed` first checks the contract of the
-image. An image with another contract stops the run before the export.
-Then the script exports the manifest. It runs the engine target `index`,
-and then `collection year <year>` and `collection trips <year>`, or
-`evaluate`. The `params.yaml` of the state must name the collections
-`year` (filter `year`) and `trips` (filter `trips`), as in the template
-of the engine. `rueckschau-apply.sh <year>` makes the tag hold exactly
-the suggestions with one `occ rueckschau:apply` call, and touches no
-other tag and no favorite. Then one `occ rueckschau:albums` call gets
-the year picks and the trip picks. It makes the albums
-`Rückschau <year>` and `Reise <start> bis <end>`. Each run resets these
-albums to the picks. The user must have the Photos app enabled. The app
-writes each run to `journal.tsv` in its app data.
-`rueckschau-bridge.sh` reads a request of the app and writes its status.
-It also writes the backtest reports, the trips tables, the photos tables
-of both collections and the summaries. It writes the
-feed files of each user too. All 3 run as
-the service user. The bridge reads and writes the app's files inside
-`nextcloud-app` as `www-data`. Without the bridge, the run script works
-and the apply script sets the tag. The albums step then stops, because
-it needs the photos tables and the summary that the bridge copies.
+`rueckschau-run.sh` takes no argument. It first checks the contract of
+the image. An image with another contract stops the run before the
+export. Then the script runs the feed of each user with the feed on.
+`rueckschau-bridge.sh` writes the status and the feed files of each
+user. Both run as the service user. The bridge writes the app's files
+inside `nextcloud-app` as `www-data`.
 
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|
 | `RUECKSCHAU_IMAGE` | required | run | Engine image, pinned by digest |
-| `RUECKSCHAU_USER` | required for a year and `evaluate` | run, apply | Nextcloud user id |
-| `RUECKSCHAU_STATE` | `~/data/photosieve` | run, apply | State directory, a 0700 subvolume |
+| `RUECKSCHAU_STATE` | `~/data/photosieve` | run | State directory, a 0700 subvolume |
 | `RUECKSCHAU_DATA` | `~/data/data` | run | Nextcloud data directory on the host |
 | `RUECKSCHAU_THREADS` | 3 | run | CPU threads of the engine |
-| `RUECKSCHAU_PODMAN` | `podman` | run, apply, bridge | Container command |
-| `RUECKSCHAU_APP_CONTAINER` | `nextcloud-app` | run, apply, bridge | Nextcloud container |
+| `RUECKSCHAU_PODMAN` | `podman` | run, bridge | Container command |
+| `RUECKSCHAU_APP_CONTAINER` | `nextcloud-app` | run, bridge | Nextcloud container |
 | `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
 | `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
 | `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
-| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds for the index of a feed run, at least 60; a backtest starts only before the end |
+| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds for the index of a run, at least 60; a backtest starts only before the end |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
-`RUECKSCHAU_IMAGE`, `RUECKSCHAU_USER`, `RUECKSCHAU_MEMORY` and
-`RUECKSCHAU_CPU` from `/etc/rueckschau.env`. It passes only the
-image and the user to the run script and the user to the apply
-script; the other variables keep their defaults. A lower `RUECKSCHAU_CPU` slows the 3 engine threads down. For
-the memory limit, see the peak memory in section 6 of the engine's
+`RUECKSCHAU_IMAGE`, `RUECKSCHAU_MEMORY` and `RUECKSCHAU_CPU` from
+`/etc/rueckschau.env`. It passes only the image to the run script; the
+other variables keep their defaults. A lower `RUECKSCHAU_CPU` slows the
+3 engine threads down. For the memory limit, see the peak memory in
+section 6 of the engine's
 [design](https://github.com/MArpogaus/photosieve/blob/dev/docs/design.md).
-
-## Backtest and yearly run
-
-The backtest and the yearly run are in the
-[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
-of the engine.
-
-## Feed
-
-The feed run makes the results of each user who turns the feed on
-(`docs/design.md` 2.6). It needs an image with the contract of `test/golden/contract.txt` and the
-`params.yaml` of the state. `RUECKSCHAU_USER` does not apply to it.
-Enable the nightly timer:
-
-```sh
-run0 systemctl enable --now rueckschau-feed.timer
-```
-
-To start a feed run now, for example after the install:
-
-```sh
-run0 systemctl start --no-block rueckschau@feed.service
-```
-
-Each user turns the feed on in the personal settings, section
-"Rückschau". The same section holds the scopes and the years of the
-user. `occ rueckschau:users` lists the users with the feed on, and
-`occ rueckschau:user` prints the scopes file of a user.
-
-```sh
-ncu podman exec -u www-data nextcloud-app php occ rueckschau:users
-ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
-```
-
-The first run indexes all years of all users, one hour each night.
-The feed of a year appears once each photo of the year has its index
-row. A backtest of a user runs only while the budget has time left.
-Else it waits for the next night. The status of the admin page shows
-the number of users and the minutes of the last run. It names the
-failed users, `index` for a failed index and `bad-id` for a bad user id. The run deletes the state of each user who turned the
-feed off.

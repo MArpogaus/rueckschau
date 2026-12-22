@@ -16,7 +16,6 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\AppFramework\Http\TemplateResponse;
-use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
@@ -34,7 +33,6 @@ class FeedController extends Controller {
 		private FeedSettings $settings,
 		private IURLGenerator $urls,
 		private IUserSession $session,
-		private IGroupManager $groups,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -81,7 +79,6 @@ class FeedController extends Controller {
 			'previous' => $page > 1 ? $link(['page' => $page - 1]) : '',
 			'next' => $page < $pages ? $link(['page' => $page + 1]) : '',
 			'settings' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'rueckschau']),
-			'years' => $this->groups->isAdmin($userId) ? $this->urls->linkToRoute('rueckschau.page.index') : '',
 		]);
 	}
 

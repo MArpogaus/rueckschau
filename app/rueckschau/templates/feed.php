@@ -41,7 +41,6 @@ $notice = $_['notice'];
 		<?php else: ?>
 			<p class="intro">Rückschau is off for you. Turn it on in the <a href="<?php p($_['settings']); ?>">personal settings</a>; the nightly run then makes your results.</p>
 		<?php endif; ?>
-		<?php if ($_['years'] !== ''): ?><p><a href="<?php p($_['years']); ?>">Year runs</a></p><?php endif; ?>
 	<?php else: ?>
 		<p class="intro">
 			<?php if (in_array('taste', array_column($_['cards'], 'score'), true)): ?>
@@ -50,7 +49,6 @@ $notice = $_['notice'];
 				The order follows the quality of the photos. It follows your taste after the backtest of your favorites passes; the settings say what the backtest needs.
 			<?php endif; ?>
 			<a href="<?php p($_['settings']); ?>">Scopes and years</a>
-			<?php if ($_['years'] !== ''): ?> · <a href="<?php p($_['years']); ?>">Year runs</a><?php endif; ?>
 			<?php if (!$_['on']): ?><br>Rückschau is off for you: the nightly run makes no new results.<?php endif; ?>
 		</p>
 		<p class="slots">

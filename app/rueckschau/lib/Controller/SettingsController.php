@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Controller;
 
+use OCA\Rueckschau\Service\ApplyService;
 use OCA\Rueckschau\Service\FeedSettings;
 use OCA\Rueckschau\Service\ScopeRules;
 use OCA\Rueckschau\Settings\Personal;
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\IRequest;
 use OCP\ISession;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
+use RuntimeException;
 
 class SettingsController extends Controller {
 	public function __construct(
@@ -24,6 +28,7 @@ class SettingsController extends Controller {
 		private IUserSession $session,
 		private ISession $store,
 		private IURLGenerator $urls,
+		private ApplyService $service,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -44,5 +49,15 @@ class SettingsController extends Controller {
 			'saved' => $errors === [],
 		]);
 		return new RedirectResponse($this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'rueckschau']));
+	}
+
+	#[FrontpageRoute(verb: 'POST', url: '/protected')]
+	public function protect(string $folders = ''): RedirectResponse|DataResponse {
+		try {
+			$this->service->setProtectedFolders($folders);
+		} catch (RuntimeException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+		}
+		return new RedirectResponse($this->urls->linkToRoute('settings.AdminSettings.index', ['section' => 'rueckschau']));
 	}
 }

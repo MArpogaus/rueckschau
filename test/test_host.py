@@ -1,19 +1,17 @@
-"""Host side against a Nextcloud stack: export.sql and rueckschau-apply.sh.
+"""Host side against a Nextcloud stack: export.sql and inventory.sql.
 
 Runs only with ``RUECKSCHAU_DEVSTACK=1`` and a running stack. The containers
 and the user come from ``RUECKSCHAU_PODMAN`` (podman), ``RUECKSCHAU_APP_CONTAINER``
 (nextcloud-app), ``RUECKSCHAU_DB_CONTAINER`` (nextcloud-db) and
 ``RUECKSCHAU_TEST_USER`` (admin). ``RUECKSCHAU_IMAGE`` is the engine image that
-checks the exported manifest. The app must be enabled. The tests add and remove
-the tag ``rueckschau-1999``, restore the status file of the app, append lines to
-its apply journal, and change nothing else.
+checks the exported manifest. The tests change nothing in the stack.
 """
 
 import os
 import subprocess
 
 import pytest
-from conftest import MANIFEST_COLUMNS, PHOTO_COLUMNS, REPO, psql, www
+from conftest import MANIFEST_COLUMNS, REPO, psql
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUECKSCHAU_DEVSTACK") != "1", reason="needs RUECKSCHAU_DEVSTACK=1"
@@ -22,40 +20,11 @@ PODMAN = os.environ.get("RUECKSCHAU_PODMAN", "podman")
 APP = os.environ.get("RUECKSCHAU_APP_CONTAINER", "nextcloud-app")
 DB = os.environ.get("RUECKSCHAU_DB_CONTAINER", "nextcloud-db")
 USER = os.environ.get("RUECKSCHAU_TEST_USER", "admin")
-TAG = "rueckschau-1999"
 
 
 def _occ(*args: str) -> str:
     cmd = [PODMAN, "exec", "-u", "www-data", APP, "php", "/var/www/html/occ", *args]
     return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
-
-
-def _sql(sql: str) -> None:
-    cmd = [PODMAN, "exec", "-i", "-u", "postgres", DB, "psql", "-U", "nextcloud",
-           "-d", "nextcloud", "-v", "ON_ERROR_STOP=1", "-c", sql]  # fmt: skip
-    subprocess.run(cmd, capture_output=True, text=True, check=True)
-
-
-def _snapshot() -> tuple[str, str]:
-    """Favorites and all tag assignments except the test tag."""
-    favorites = psql(
-        "SELECT c.uid, o.objid FROM oc_vcategory_to_object o JOIN oc_vcategory c "
-        "ON c.id = o.categoryid ORDER BY 1, 2;"
-    )
-    tags = psql(
-        "SELECT t.name, t.visibility, t.editable, m.objectid "
-        "FROM oc_systemtag_object_mapping m JOIN oc_systemtag t "
-        f"ON t.id = m.systemtagid WHERE t.name <> '{TAG}' ORDER BY 1, 2, 3, 4;"
-    )
-    return favorites, tags
-
-
-def _members() -> list[str]:
-    return psql(
-        "SELECT m.objectid FROM oc_systemtag_object_mapping m JOIN oc_systemtag t "
-        f"ON t.id = m.systemtagid WHERE t.name = '{TAG}' AND t.visibility = 1 "
-        "AND t.editable = 0 ORDER BY 1;"
-    ).split()
 
 
 @pytest.fixture(scope="module")
@@ -256,102 +225,3 @@ def test_inventory_runs():
     """inventory.sql runs for the test user."""
     out = psql((REPO / "sql" / "inventory.sql").read_text(), "-v", f"uid={USER}")
     assert "Photos of the user per year" in out
-
-
-def _journal(bridge_dir: str) -> list[list[str]]:
-    found = www('cat "$1/journal.tsv" 2>/dev/null || true', bridge_dir)
-    return [line.split("\t") for line in found.stdout.splitlines()]
-
-
-def test_apply_changes_only_its_tag(manifest, bridge_dir):
-    """Apply sets exactly the suggestions; a rerun and favorites stay unchanged."""
-    ids = [line.split("\t")[0] for line in
-           (manifest / "export" / "manifest.tsv").read_text().splitlines()]  # fmt: skip
-    assert len(ids) >= 4, "the stack needs at least 4 indexed photos"
-    (manifest / "select").mkdir(exist_ok=True)
-    env = {**os.environ, "RUECKSCHAU_STATE": str(manifest), "RUECKSCHAU_PODMAN": PODMAN,
-           "RUECKSCHAU_APP_CONTAINER": APP, "RUECKSCHAU_USER": USER}  # fmt: skip
-    apply = [str(REPO / "host" / "rueckschau-apply.sh"), "1999"]
-    before = _snapshot()
-    header = "\t".join(PHOTO_COLUMNS)
-
-    def seed(picks):
-        (manifest / "select" / "1999-year.txt").write_text("\n".join(picks) + "\n")
-        (manifest / "select" / "1999-trips.txt").write_text("")
-        rows = "".join(f"{i}\t1\t-1\t0\t\t\t1\tkept\tx\n" for i in picks)
-        www('cat >"$1/photos-1999.tsv"', bridge_dir, stdin=f"{header}\n{rows}")
-
-    www('cat >"$1/summary-1999.json"', bridge_dir, stdin='{"trips": []}')
-    www('cat >"$1/tripphotos-1999.tsv"', bridge_dir, stdin=f"{header}\n")
-    try:
-        for wanted, expect, albums in [
-            (ids[:3], "3 added, 0 removed, 3", "albums 1, 3 added, 0 removed, 0 sk"),
-            (ids[:3], "0 added, 0 removed, 3", "albums 1, 0 added, 0 removed, 0 sk"),
-            (ids[1:4], "1 added, 1 removed, 3", "albums 1, 1 added, 1 removed, 0 sk"),
-        ]:  # fmt: skip
-            seed(wanted)
-            proc = subprocess.run(
-                apply, env=env, capture_output=True, text=True, check=False
-            )
-            assert proc.returncode == 0, proc.stderr
-            assert expect in proc.stdout
-            assert albums in proc.stdout
-            assert _members() == sorted(wanted)
-        assert _snapshot() == before
-        rows = [r for r in _journal(bridge_dir) if r[1] == TAG]
-        assert [r[2:] for r in rows[-3:]] == [
-            [",".join(ids[:3]), ""], ["", ""], [ids[3], ids[0]]
-        ]  # fmt: skip
-        gone = "999999999"
-        with (manifest / "export" / "manifest.tsv").open("a") as out:
-            out.write(f"{gone}\tx\n")
-        seed([*ids[1:4], gone])
-        proc = subprocess.run(
-            apply, env=env, capture_output=True, text=True, check=False
-        )
-        assert proc.returncode == 0, proc.stderr
-        assert "0 added, 0 removed, 1 not changed, 4 suggestions" in proc.stdout
-        assert "albums 1, 0 added, 0 removed, 1 skipped" in proc.stdout
-        assert _members() == sorted(ids[1:4])
-        seed(["999999998"])
-        proc = subprocess.run(
-            apply, env=env, capture_output=True, text=True, check=False
-        )
-        assert proc.returncode == 2
-        assert "not in the manifest" in proc.stderr
-    finally:
-        www(
-            'rm -f "$1"/photos-1999.tsv "$1"/summary-1999.json '
-            '"$1"/tripphotos-1999.tsv',
-            bridge_dir,
-        )
-        _sql(
-            "DELETE FROM oc_photos_albums_files WHERE album_id IN (SELECT album_id "
-            "FROM oc_photos_albums WHERE name = 'Rückschau 1999');"
-            "DELETE FROM oc_photos_albums WHERE name = 'Rückschau 1999';"
-        )
-        tags = psql(f"SELECT id FROM oc_systemtag WHERE name = '{TAG}';").split()
-        for tag_id in tags:
-            _occ("tag:delete", tag_id)
-
-
-@pytest.mark.parametrize(
-    ("tag", "stdin", "error"),
-    [
-        ("rueckschau-1999\n", "1\n", "tag must match"),
-        ("photobook-1999", "1\n", "tag must match"),
-        (TAG, "", "no file ids"),
-        (TAG, "1\n\n", "digits only"),
-        (TAG, "1x\n", "digits only"),
-        (TAG, "1\n" * 501, "more than 500"),
-    ],
-)
-def test_apply_command_rejects_bad_input(tag, stdin, error):
-    """The occ command exits 2 on a bad tag or bad ids and changes nothing."""
-    before = _snapshot()
-    cmd = [PODMAN, "exec", "-i", "-u", "www-data", APP, "php",
-           "/var/www/html/occ", "rueckschau:apply", USER, tag]  # fmt: skip
-    proc = subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)
-    assert proc.returncode == 2
-    assert error in proc.stdout + proc.stderr
-    assert _snapshot() == before

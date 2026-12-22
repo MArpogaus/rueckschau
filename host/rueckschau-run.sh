@@ -134,13 +134,20 @@ feed_user() {
 	"$bridge" feed "$uid" "$dir/feed/results.json" "$dir/feed/photos.tsv" || return 1
 }
 
+oldest_check() {
+	local uid
+	for uid in "$@"; do
+		printf '%s\t%s\n' "$(stat -c %Y "$state/users/$uid/feed/taste.json" 2>/dev/null || echo 0)" "$uid"
+	done | sort -s -n | cut -f 2
+}
+
 index_users() {
 	local union=$state/union left
 	mkdir -p "$union/export"
 	cp "$state/params.yaml" "$union/params.yaml" || return 1
 	awk -F '\t' '!seen[$1]++' "$@" /dev/null >"$union/export/manifest.tsv" || return 1
 	[[ -s $union/export/manifest.tsv ]] || return 0
-	left=$((budget - SECONDS))
+	left=$((budget - budget / 4 - SECONDS))
 	((left >= 60)) || left=60
 	engine_in "$union" index --all-years --deadline "$left"
 }
@@ -180,6 +187,7 @@ if ! index_users "${manifests[@]}"; then
 	failed+=(index)
 fi
 done_users=0
+mapfile -t ready < <(oldest_check "${ready[@]}")
 for uid in "${ready[@]}"; do
 	if feed_user "$uid"; then
 		done_users=$((done_users + 1))

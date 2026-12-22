@@ -259,15 +259,21 @@ ignores the `window` and the `trips` block of `params.yaml`. Thus a
 home of the host user does not apply to other users. Then the engine runs:
 
 1. Once: `index --all-years` on `union/`, whose manifest joins the
-   manifests of all users, each file once. The deadline is the rest of
-   one hour since the start (`RUECKSCHAU_FEED_BUDGET`, seconds), at
-   least 60 seconds. The newest year of all users goes first. A first
-   index can take several nights. Until then a photo without an index
-   row drops out of its year.
-2. For each user, with `/state` on `users/<uid>`: `feed`. While the
-   budget has time left, the script adds `--check`, and the engine runs
-   the taste check when it is due (photosieve `docs/design.md` 3.3).
-   Else the feed keeps the last verdict, and the check waits.
+   manifests of all users, each file once. The budget of a run is one
+   hour (`RUECKSCHAU_FEED_BUDGET`, seconds). The index ends after 3
+   quarters of it, counted from the start of the run, but it gets at
+   least 60 seconds. The last quarter is for the feeds. The newest year
+   of all users goes first. A first index can take several nights. Until
+   then a photo without an index row drops out of its year, and the
+   results of the year show "so far".
+2. For each user, with `/state` on `users/<uid>`: `feed`. The user with
+   the oldest taste check goes first (the time of `feed/taste.json`), so
+   the check reaches each user in turn. While the budget has time left,
+   the script adds `--check`, and the engine runs the taste check when
+   it is due (photosieve `docs/design.md` 3.3). Else the feed keeps the
+   last verdict, and the check waits. The engine fails when many index
+   rows are missing and the new feed would lose years. Then the app
+   keeps the last feed, and the status names the user.
 
 All engine calls share one index in `index/` (`PHOTOSIEVE_INDEX_DIR`),
 so a shared file gets its features once. The bridge verb `feed <uid>` copies `feed/results.json` (at most

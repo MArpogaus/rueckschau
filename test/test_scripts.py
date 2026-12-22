@@ -379,13 +379,26 @@ def test_feed_runs_each_user_in_an_own_state(run):
     assert calls == ["status running", *feed, "status done 2 users in 0 min"]
 
 
-def test_the_index_gets_the_rest_of_the_budget(run):
-    """One index call gets the budget that the exports left."""
+def test_the_index_leaves_a_quarter_of_the_budget_to_the_feeds(run):
+    """One index call gets 3 quarters of the budget, less the exports."""
     _feed(run, RUECKSCHAU_FEED_BUDGET="1000", EXPORT_SLEEP="1")
     deadlines = [int(a[a.index("--deadline") + 1]) for a in _engine_calls(run)
                  if "--deadline" in a]  # fmt: skip
     assert len(deadlines) == 1
-    assert 990 <= deadlines[0] <= 998
+    assert 740 <= deadlines[0] <= 748
+
+
+def test_the_user_with_the_oldest_check_goes_first(run):
+    """The feeds run in the order of the taste checks; no check comes first."""
+    for uid, age in (("anna", 100), ("bob", 300), ("carl", 200)):
+        taste = run.state / "users" / uid / "feed" / "taste.json"
+        taste.parent.mkdir(parents=True)
+        taste.write_text("{}")
+        os.utime(taste, (time.time() - age,) * 2)
+    proc, calls, _ = _feed(run, users="anna\nbob\ncarl\ndora\n")
+    assert proc.returncode == 0, proc.stderr
+    order = [c.split()[1] for c in calls if c.startswith("feed ")]
+    assert order == ["dora", "bob", "carl", "anna"]
 
 
 def test_spent_budget_runs_the_feed_without_the_check(run):

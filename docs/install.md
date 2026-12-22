@@ -148,8 +148,8 @@ run0 systemctl start --no-block rueckschau-feed.service
 
 The run makes the results of each user who turns the feed on
 (`docs/design.md` 2.5). Each user turns the feed on in the personal
-settings, section "Rückschau". The same section holds the scopes and
-the years of the user. `occ rueckschau:users` lists the users with the
+settings, section "Rückschau". The same section holds the scopes of the
+user. `occ rueckschau:users` lists the users with the
 feed on, and `occ rueckschau:user` prints the scopes file of a user.
 
 ```sh
@@ -157,11 +157,17 @@ ncu podman exec -u www-data nextcloud-app php occ rueckschau:users
 ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
 ```
 
-The first run indexes all years of all users, one hour each night.
-A photo joins the feed once it has its index row. While the budget has
+The first run indexes all years of all users, 45 minutes each night.
+The last quarter of the hour is for the feeds. A photo joins the feed
+once it has its index row. Until a year has all rows, its results show
+"so far", and the user cannot save or hide them. While the budget has
 time left, the feed of a user runs its taste check when the check is
-due. Else the check waits for the next night. The run deletes the state of each
-user who turned the feed off.
+due. Else the check waits for the next night. The run deletes the state
+of each user who turned the feed off.
+
+A lost index would empty the feeds. In that case the engine stops with
+an error, the app keeps the last feed, and the status names the user.
+The next nights build the index again.
 
 ## Trash
 
@@ -290,7 +296,7 @@ inside `nextcloud-app` as `www-data`.
 | `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
 | `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
 | `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
-| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds for the index of a run, at least 60; a taste check starts only before the end |
+| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a run: the index ends after 3 quarters (it gets at least 60 seconds), and a taste check starts only before the end |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_MEMORY` and `RUECKSCHAU_CPU` from

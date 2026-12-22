@@ -601,6 +601,14 @@ def test_feed_verb_takes_a_photos_file_of_256_mib(feed_verb, extra, message):
     assert not users.exists()
 
 
+def test_feed_verb_takes_many_results(feed_verb):
+    """A `results.json` above 1 MiB gets to the user."""
+    summary = json.dumps({"results": ["x" * 1024**2]})
+    proc, users = feed_verb(summary=summary)
+    assert proc.returncode == 0, proc.stderr
+    assert (users / "anna" / "results.json").read_text() == summary
+
+
 def test_feed_verb_keeps_the_old_files_when_the_move_fails(feed_verb):
     """A failed move exits 2, removes the temp files and keeps the old files."""
     assert feed_verb()[0].returncode == 0

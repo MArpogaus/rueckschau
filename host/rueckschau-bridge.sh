@@ -24,7 +24,6 @@ instanceid=$(config instanceid)
 [[ $data =~ ^/[A-Za-z0-9/_.-]+$ ]] || die "bad datadirectory"
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
 dir="$data/appdata_$instanceid/rueckschau"
-text_max=1048576
 feed_max=268435456
 feed_header=$'result\tview\trank\tfileid\tscore\tkeeper\tetag\tkeeper_etag'
 
@@ -45,7 +44,7 @@ feed)
 	uid=${2:-} json=${3:-} tsv=${4:-}
 	[[ $uid =~ ^[A-Za-z0-9_.@-]+$ && $uid != . && $uid != .. ]] || die "bad user id"
 	[[ -f $json && -s $json ]] || die "$json is missing or empty"
-	[[ $(wc -c <"$json") -le $text_max ]] || die "$json is too large"
+	[[ $(wc -c <"$json") -le $feed_max ]] || die "$json is too large"
 	python3 -I -c 'import json, sys
 sys.exit(not isinstance(json.load(sys.stdin).get("results"), list))' <"$json" ||
 		die "$json is not a feed with a results list"

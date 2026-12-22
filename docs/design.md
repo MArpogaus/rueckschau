@@ -290,8 +290,8 @@ home of the host user does not apply to other users. Then the engine runs:
    feed after the share ends.
 
 All engine calls share one index in `index/` (`PHOTOSIEVE_INDEX_DIR`),
-so a shared file gets its features once. The bridge verb `feed <uid>` copies `feed/results.json` (at most
-1 MiB) and `feed/photos.tsv` (at most 256 MiB) into `users/<uid>/` of
+so a shared file gets its features once. The bridge verb `feed <uid>`
+copies `feed/results.json` and `feed/photos.tsv` (each at most 256 MiB) into `users/<uid>/` of
 the app data. It checks the header of `photos.tsv` first. A failed user
 does not stop the others, and the status names it. A user id outside
 `[A-Za-z0-9_.@-]+`, and the ids `.` and `..`, get no run, and the

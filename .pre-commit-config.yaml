@@ -90,7 +90,7 @@ repos:
     types:
     - python
   - entry: '(^|\s)#(?! (frozen: )?v?\d+\.\d+\.\d+(\.\d+)?$)'
-    files: ^(pyproject\.toml|\.pre-commit-config\.yaml|\.github/.*\.ya?ml|host/.*\.(service|path|env\.example))$
+    files: ^(pyproject\.toml|\.pre-commit-config\.yaml|\.github/.*\.ya?ml|host/.*\.(service|timer|env\.example))$
     id: no-config-comments
     language: pygrep
     name: config files carry no comments

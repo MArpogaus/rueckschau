@@ -37,7 +37,7 @@ $notice = $_['notice'];
 	<?php endif; ?>
 	<?php if (!$_['ran']): ?>
 		<?php if ($_['on']): ?>
-			<p class="intro">No run has made results for you yet. The nightly run makes them; the first index of your photos can take several nights. <a href="<?php p($_['settings']); ?>">Scopes</a></p>
+			<p class="intro">No run has made results for you yet. The nightly run makes them; the first index of your photos can take several nights. <a href="<?php p($_['settings']); ?>">Scopes and years</a></p>
 		<?php else: ?>
 			<p class="intro">Rückschau is off for you. Turn it on in the <a href="<?php p($_['settings']); ?>">personal settings</a>; the nightly run then makes your results.</p>
 		<?php endif; ?>
@@ -47,7 +47,7 @@ $notice = $_['notice'];
 			<?php if (in_array('taste', array_column($_['cards'], 'score'), true)): ?>
 				The order follows your taste: the backtest of your favorites passed.
 			<?php else: ?>
-				The order follows the quality of the photos. It follows your taste after you name at least 3 book years, 2 of them not assisted, and the backtest of your favorites passes.
+				The order follows the quality of the photos. It follows your taste after the backtest of your favorites passes; the settings say what the backtest needs.
 			<?php endif; ?>
 			<a href="<?php p($_['settings']); ?>">Scopes and years</a>
 			<?php if ($_['years'] !== ''): ?> · <a href="<?php p($_['years']); ?>">Year runs</a><?php endif; ?>

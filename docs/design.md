@@ -406,8 +406,8 @@ other user in the state. For each listed user, the script copies
 <uid>` prints the user values as JSON, and the script writes them to
 `users/<uid>/scopes.yaml`. The export (2.2) with shares writes
 `users/<uid>/export/manifest.tsv`. With the user file, the engine
-ignores the `window` and the `trips` block of `params.yaml`, so a home
-of the host user does not apply to other users. Then the engine runs:
+ignores the `window` and the `trips` block of `params.yaml`. Thus a
+home of the host user does not apply to other users. Then the engine runs:
 
 1. Once: `index --all-years` on `union/`, whose manifest joins the
    manifests of all users, each file once. The deadline is the rest of
@@ -449,9 +449,7 @@ The page `/feed/{result}/{view}` shows one view as a grid of previews,
 60 on a page, in the order of the engine. A star marks a favorite. The
 user can mark photos and then add them to the favorites, add them to an
 album by name or hide them. An album takes only the files that the
-user owns, as an album of the Photos app does. The view `delete` holds
-own files only. Each burst keeps its top own photo, also when a shared
-photo is better. On the view `delete`, the user can move
+user owns, as an album of the Photos app does. On the view `delete`, the user can move
 marked photos to the trash. Each refused photo counts with its reason.
 A result has the buttons "Hide" and "Save the picks as album". A saved result
 becomes a new album of the Photos app with the picks that the user

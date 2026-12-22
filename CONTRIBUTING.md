@@ -43,9 +43,9 @@ result keys. Copy each again when the engine changes it. `test/golden/contract.t
 `test/golden/contract.txt`. The engine raises the contract when it changes
 a target, the name of a file or the largest `size`. Copy it again and
 change the run script to match. A new largest `size` also changes the
-year cap of 500: `max_ids` of the apply script, `MAX_IDS` and
-`ScopeRules::MAX_SIZE` of the app,
-the design and the tests.
+year cap of 500. The cap is in `max_ids` of the apply script, in
+`MAX_IDS` and `ScopeRules::MAX_SIZE` of the app, in the design and in
+the tests.
 
 ## Code conventions
 

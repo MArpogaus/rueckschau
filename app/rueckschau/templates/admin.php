@@ -54,7 +54,7 @@ $label = static fn (string $target): string => match ($target) {
 			<input type="hidden" name="target" value="evaluate">
 			<button type="submit">Run the backtest</button>
 		</form>
-		<p>The year must be listed in <code>years</code> in params.yaml. A run first indexes the new or changed photos of all years in <code>years</code>. The first index of a year takes 40 to 80 minutes.</p>
+		<p>The year must be listed in <code>years</code> in params.yaml. A run first indexes the new or changed photos of all years in <code>years</code>. The first index of a year takes 40 to 80 minutes. The backtest uses the book years of params.yaml; the feed runs its own backtest for each user.</p>
 	<?php endif; ?>
 	<h3>Protected folders</h3>
 	<p>The copies review and the delete view of the feed never move a photo in these folders or below them to the trash. One folder per line, relative to the files of the user, for example <code>/Documents</code>.</p>

@@ -861,6 +861,8 @@ def test_feed_lists_the_live_results_newest_first(feed, feed_user):
     assert "Bad Id" not in page
     assert "zz-long" not in page
     assert "the quality of the photos" in page
+    assert "the settings say what the backtest needs" in page
+    assert "book years, 2 of them" not in page
     assert "year · 1999-01-02 to 1999-12-30, 6 photos, 0 favorites." in page
     assert "6 photos, 0 favorites. Order by quality" in page
     assert "Picks: 3" in page
@@ -1021,6 +1023,8 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     """The form stores nothing with an error and the checked rows without one."""
     page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
     assert 'value="trips"' in page
+    rule = "learns from 2 other book years; an assisted year counts only for the"
+    assert rule in page
     assert re.search(r'name="on" value="1"\s+checked', page) is None
     rows = {
         "by[]": ["year", "trip"],

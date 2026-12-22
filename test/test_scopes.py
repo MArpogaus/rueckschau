@@ -69,7 +69,7 @@ def test_form_rows_become_scopes(runner):
     """Rows with a name become scopes; numbers become numbers; years split."""
     form = _form(
         [("trips", "trip", " 20 ", "40", "days"), ("", "year", "", "", "top")],
-        "2022, 2021\n2020",
+        "2022, 2021\n2020,",
         "2022",
     )
     [content] = _call(runner, "form", [form])

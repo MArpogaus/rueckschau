@@ -7,9 +7,9 @@ WITH roots AS (
 	FROM oc_share sh
 	JOIN oc_filecache fc ON fc.fileid = sh.file_source
 		AND left(fc.path, 6) = 'files/'
-	LEFT JOIN oc_share own ON own.parent = sh.id
-		AND own.share_type = 2
-		AND own.share_with = :'uid'
+	LEFT JOIN oc_share usergroup ON usergroup.parent = sh.id
+		AND usergroup.share_type = 2
+		AND usergroup.share_with = :'uid'
 	WHERE :'shares' = '1'
 		AND sh.item_type IN ('file', 'folder')
 		AND (sh.expiration IS NULL OR sh.expiration > now())
@@ -19,8 +19,8 @@ WITH roots AS (
 				SELECT gid FROM oc_group_user WHERE uid = :'uid'
 			))
 		)
-		AND coalesce(own.accepted, sh.accepted) = 1
-		AND coalesce(own.permissions, sh.permissions) & 1 = 1
+		AND coalesce(usergroup.accepted, sh.accepted) = 1
+		AND coalesce(usergroup.permissions, sh.permissions) & 1 = 1
 )
 SELECT
 	m.fileid AS fileid,

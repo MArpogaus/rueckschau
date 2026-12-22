@@ -301,10 +301,11 @@ user can mark photos and then add them to the favorites, add them to an
 album by name or hide them. An album takes only the files that the
 user owns, as an album of the Photos app does. On the view `delete`, the user can move
 marked photos to the trash. Each refused photo counts with its reason.
-A result of a period that has not ended (key `open` of the engine) shows
-"so far" next to its title. It has no buttons "Hide" and "Save the picks
-as album", and the app refuses both, since a later night still adds
-photos. The actions on its photos work. Else a result has the buttons
+An open result (key `open` of the engine) shows "so far" next to its
+title. Its period has not ended, or the index lacks photos of its year.
+It has no buttons "Hide" and "Save the picks as album", and the app
+refuses both, since a later night still adds photos. The actions on its
+photos work. Else a result has the buttons
 "Hide" and "Save the picks as album". A saved result
 becomes a new album of the Photos app with the picks that the user
 owns and did not hide. Its name is the title of the result, with a number when another

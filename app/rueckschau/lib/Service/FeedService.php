@@ -240,10 +240,7 @@ class FeedService {
 	}
 
 	/**
-	 * @throws FeedException when the name is empty
-	 */
-	/**
-	 * A result whose period has not ended takes no save and no hide: a later run still adds photos.
+	 * An open result takes no save and no hide: its period has not ended, or the index lacks photos of its year.
 	 *
 	 * @param array<string, mixed> $result
 	 * @throws FeedException
@@ -254,6 +251,9 @@ class FeedService {
 		}
 	}
 
+	/**
+	 * @throws FeedException when the name is empty
+	 */
 	public static function albumName(string $text): string {
 		$name = self::cleanAlbum($text);
 		if ($name === '') {

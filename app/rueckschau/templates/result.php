@@ -16,7 +16,7 @@ $delete = $_['view'] === 'delete';
 <div id="rueckschau-photos">
 	<h2><a href="<?php p($_['back']); ?>">Rückschau</a>: <?php p($_['title']); ?><?php if ($_['open']): ?> <span class="so-far">so far</span><?php endif; ?></h2>
 	<?php if ($_['open']): ?>
-		<p>The period has not ended, so a later night still adds photos. Save and hide come when it ends.</p>
+		<p>A later night still adds photos: the period has not ended, or the index lacks photos of the year. Save and hide come when the result is complete.</p>
 	<?php else: ?>
 		<form method="post" action="<?php p($_['decide']); ?>" class="actions">
 			<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">

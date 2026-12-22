@@ -689,7 +689,7 @@ def test_view_skips_a_row_with_a_bad_keeper(feed, feed_user, tmp_path):
 
 
 def test_an_open_result_takes_no_save_and_no_hide(feed, feed_user, tmp_path):
-    """A result of a period that has not ended shows so far; photo actions work."""
+    """A result that still gets photos shows so far; photo actions work."""
     a = feed["a"]
     result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
               "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
@@ -702,6 +702,7 @@ def test_an_open_result_takes_no_save_and_no_hide(feed, feed_user, tmp_path):
     assert 'value="hide"' not in page
     picks = _feed_http(feed_user, VIEW.format("picks"))[1]
     assert '<span class="so-far">so far</span></h2>' in picks
+    assert "the index lacks photos of the year" in picks
     assert "Save the picks as album" not in picks
     assert "Hide the result" not in picks
     for action in ("save", "hide"):

@@ -9,16 +9,13 @@ use OCA\Rueckschau\Service\FeedSettings;
 use OCA\Rueckschau\Service\ScopeRules;
 use OCA\Rueckschau\Settings\Personal;
 use OCP\AppFramework\Controller;
-use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
-use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\IRequest;
 use OCP\ISession;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
-use RuntimeException;
 
 class SettingsController extends Controller {
 	public function __construct(
@@ -48,12 +45,8 @@ class SettingsController extends Controller {
 	}
 
 	#[FrontpageRoute(verb: 'POST', url: '/protected')]
-	public function protect(string $folders = ''): RedirectResponse|DataResponse {
-		try {
-			$this->actions->setProtectedFolders($folders);
-		} catch (RuntimeException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		}
+	public function protect(string $folders = ''): RedirectResponse {
+		$this->actions->setProtectedFolders($folders);
 		return new RedirectResponse($this->urls->linkToRoute('settings.AdminSettings.index', ['section' => 'rueckschau']));
 	}
 }

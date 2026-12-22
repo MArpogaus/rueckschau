@@ -1036,18 +1036,20 @@ def test_live_photos_of_one_name_all_go_to_the_trash(feed, feed_user, tmp_path):
     [
         (True, "/zz/pru\u0308f/\n"),
         (True, "/"),
-        (False, json.dumps(["zz//pru\u0308f/"])),
-        (False, "/zz/no list"),
+        (True, "/a/../b"),
+        (False, json.dumps([" ZZ//pru\u0308f/"])),
+        (False, json.dumps([["/a"]])),
+        (False, "/a"),
     ],
-    ids=["form", "form-all", "occ", "occ-no-list"],
+    ids=["form", "form-all", "form-dots", "occ", "occ-list", "occ-text"],
 )
 def test_trash_keeps_a_photo_in_a_protected_folder(
     feed, feed_user, tmp_path, request, form, value
 ):
     """A candidate below a protected folder stays, however an admin writes it.
 
-    The umlaut is decomposed, as macOS writes it. A value that is no JSON
-    list protects all files.
+    The umlaut is decomposed, as macOS writes it. A value that is no list
+    of plain paths protects all files.
     """
     path = f"/remote.php/dav/files/{FEED_USER}/zz/pr%C3%BCf"
     assert _feed_http(feed_user, path, method="MKCOL")[0] in {201, 405}
@@ -1063,7 +1065,6 @@ def test_trash_keeps_a_photo_in_a_protected_folder(
             time.sleep(4)
         page = _feed_http(feed_user, VIEW.format("delete"))[1]
         query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})
-        assert _http("/apps/rueckschau/protected", {"folders": "/a/../b"})[0] == 400
     finally:
         _occ("config:app:delete", "rueckschau", "protected_folders")
         time.sleep(4)

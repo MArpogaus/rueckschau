@@ -22,7 +22,6 @@ use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
-use RuntimeException;
 
 class FileActions {
 	public const JOURNAL = 'journal.tsv';
@@ -164,37 +163,25 @@ class FileActions {
 	}
 
 	/**
-	 * A value that is no list protects all files.
+	 * A value that is no list of plain paths protects all files.
 	 *
 	 * @return string[] path prefixes relative to the files root of the user
 	 */
 	public function protectedFolders(): array {
 		$stored = json_decode($this->appConfig->getValueString('rueckschau', 'protected_folders', '[]'), true);
-		if (!is_array($stored)) {
-			return ['/'];
-		}
-		return array_values(array_map(static function (string $path): string {
-			$segments = array_filter(explode('/', \Normalizer::normalize($path) ?: $path), static fn (string $part): bool => $part !== '');
-			return '/' . implode('/', $segments);
-		}, array_filter($stored, 'is_string')));
+		return array_values(array_map(static function (mixed $entry): string {
+			$path = is_string($entry) ? trim(\Normalizer::normalize($entry) ?: $entry) : '';
+			$segments = array_filter(explode('/', $path), static fn (string $part): bool => $part !== '');
+			return '/' . (array_intersect($segments, ['.', '..']) === [] ? implode('/', $segments) : '');
+		}, is_array($stored) ? $stored : ['/']));
 	}
 
 	/**
 	 * @param string $lines one folder per line
-	 * @throws RuntimeException when a line has a . or .. segment
 	 */
 	public function setProtectedFolders(string $lines): void {
-		$folders = [];
-		foreach (preg_split('/\R/u', $lines) ?: [] as $line) {
-			$line = trim($line);
-			if (array_intersect(explode('/', $line), ['.', '..']) !== []) {
-				throw new RuntimeException("a folder must not have a . or .. segment: $line");
-			}
-			if ($line !== '') {
-				$folders[] = $line;
-			}
-		}
-		$this->appConfig->setValueString('rueckschau', 'protected_folders', json_encode($folders, JSON_UNESCAPED_UNICODE));
+		$folders = array_filter(preg_split('/\R/u', $lines) ?: ['/'], static fn (string $line): bool => trim($line) !== '');
+		$this->appConfig->setValueString('rueckschau', 'protected_folders', json_encode(array_values($folders), JSON_UNESCAPED_UNICODE));
 	}
 
 	private function isProtected(?string $path, array $folders): bool {

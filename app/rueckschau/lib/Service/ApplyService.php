@@ -32,7 +32,6 @@ class ApplyService {
 		'trash_off' => 'the trash is not enabled for the user',
 		'favorites_unreadable' => 'the favorites cannot be read',
 		'albums_unreadable' => 'the albums cannot be read',
-		'keeper' => 'is the keeper',
 		'not_file' => 'not a file that the user owns',
 		'favorite' => 'favorite',
 		'protected' => 'protected folder',
@@ -40,8 +39,7 @@ class ApplyService {
 		'trash_small' => 'larger than the trash takes',
 		'keeper_gone' => 'the keeper is gone',
 		'changed' => 'changed since the run',
-		'pixels' => 'the member has no fewer pixels than the keeper',
-		'not_member' => 'not a member of the group or view',
+		'not_member' => 'not in the view',
 		'trash_failed' => 'the trash did not take the file',
 	];
 
@@ -183,36 +181,6 @@ class ApplyService {
 	}
 
 	/**
-	 * Check each member of the groups of copies. A null value means that the
-	 * member may go to the trash now; a key of WHY says why it may not. A file
-	 * that is newer than $since (the time of the copies file) changed after
-	 * the run and is refused.
-	 *
-	 * @param array<int, array{keeper: array{fileid: int, w: int, h: int}, members: list<array{fileid: int, w: int, h: int}>}> $groups by group id
-	 * @return array<int, array<int, ?string>> by group id, then member file id
-	 */
-	public function copyVerdicts(string $userId, array $groups, int $since): array {
-		$members = array_merge([], ...array_map(static fn (array $group): array => array_column($group['members'], 'fileid'), array_values($groups)));
-		$base = $this->deleteVerdicts($userId, $members, $since);
-		$home = $this->root->getUserFolder($userId);
-		$verdicts = [];
-		foreach ($groups as $id => $group) {
-			$keeper = $group['keeper'];
-			$keeperNode = $this->file($home, $userId, $keeper['fileid']);
-			foreach ($group['members'] as $member) {
-				$why = $base[$member['fileid']];
-				$verdicts[$id][$member['fileid']] = match (true) {
-					in_array($why, ['trash_off', 'favorites_unreadable'], true) => $why,
-					$member['fileid'] === $keeper['fileid'] => 'keeper',
-					default => self::keeperCheck($why, $keeperNode, $since)
-						?? ($member['w'] * $member['h'] >= $keeper['w'] * $keeper['h'] ? 'pixels' : null),
-				};
-			}
-		}
-		return $verdicts;
-	}
-
-	/**
 	 * Check each file that may go to the trash while its keeper stays: the
 	 * checks of deleteVerdicts, then the keeper must exist and must not be
 	 * newer than $since.
@@ -248,26 +216,8 @@ class ApplyService {
 	}
 
 	/**
-	 * Delete the checked members of one group of the year through Nextcloud,
-	 * which moves them to the trash of the user. The result says where each
-	 * file went (see trash).
-	 *
-	 * @param int[] $ids
-	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
-	 */
-	public function trashCopies(string $userId, string $year, int $group, array $ids): array {
-		$found = $this->bridge->copies($year)[$group] ?? null;
-		if ($found === null) {
-			throw new MissingGroupException("no group $group in the copies file of $year");
-		}
-		$verdicts = $this->copyVerdicts($userId, [$group => $found], $this->bridge->copiesTime($year))[$group];
-		return $this->trash($userId, $ids, $verdicts, "$year:$group");
-	}
-
-	/**
-	 * Check each delete candidate of a feed view, and each member of a group
-	 * of copies. A null value means that the file may go to the trash now; a
-	 * key of WHY says why it may not. A file that is newer than $since (the
+	 * Check each delete candidate of a feed view. A null value means that
+	 * the file may go to the trash now; a key of WHY says why it may not. A file that is newer than $since (the
 	 * time of the engine file) changed after the run. A file in an album of
 	 * any user stays. A file that the trash refuses for its size stays,
 	 * because a delete that the trash refuses deletes the file for good.
@@ -288,7 +238,7 @@ class ApplyService {
 			$albums = null;
 		}
 		$verdicts = [];
-		foreach (array_unique($ids) as $id) {
+		foreach ($ids as $id) {
 			$node = $this->file($home, $userId, $id);
 			$verdicts[$id] = match (true) {
 				!$trash => 'trash_off',
@@ -370,19 +320,6 @@ class ApplyService {
 	}
 
 	/**
-	 * @return int[] the groups of the year that the user skipped
-	 */
-	public function skippedGroups(string $userId, string $year): array {
-		$stored = json_decode($this->userConfig->getValueString($userId, 'rueckschau', "skipped-$year", '[]', true), true);
-		return is_array($stored) ? array_map('intval', $stored) : [];
-	}
-
-	public function skipGroup(string $userId, string $year, int $group): void {
-		$skipped = array_values(array_unique([...$this->skippedGroups($userId, $year), $group]));
-		$this->userConfig->setValueString($userId, 'rueckschau', "skipped-$year", json_encode($skipped), true);
-	}
-
-	/**
 	 * @return string[] path prefixes relative to the files root of the user
 	 */
 	public function protectedFolders(): array {
@@ -440,7 +377,7 @@ class ApplyService {
 		$deleted = [];
 		$refused = [];
 		try {
-			foreach (array_unique($ids) as $id) {
+			foreach ($ids as $id) {
 				$why = array_key_exists($id, $verdicts) ? $verdicts[$id] : 'not_member';
 				$why ??= $this->delete($home, $userId, $id);
 				match ($why) {

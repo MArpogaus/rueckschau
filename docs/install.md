@@ -142,20 +142,20 @@ describes:
 run0 systemctl enable --now rueckschau-request.path
 ```
 
-## Copies review
+## Trash
 
-The page `Copies` of a year lists groups of strict copies, one group at
-a time. The checked members go to the trash of the user, and the user can
-restore them. The trash app must be on for the user. If it is off, the
-page offers nothing. The page and the delete view of the feed keep a
-photo that is in an album or larger than the trash takes. When the trash
-app deletes a photo for good, for example because its move failed, the
+The view `delete` of the feed moves the checked photos to the trash of
+the user, and the user can restore them. The trash app must be on for
+the user. If it is off, the view offers nothing. The view keeps a photo
+that is in an album or larger than the trash takes. When the trash app
+deletes a photo for good, for example because its move failed, the
 page says so.
 
 Set the protected folders in the administration settings of the app,
 one folder per line, relative to the files of the user, for example
-`/Documents`. The page and the delete view of the feed never move a
-file in these folders or below them to the trash. The list is empty by default. Set it before the first review.
+`/Documents`. The delete view of the feed never moves a file in these
+folders or below them to the trash. The list is empty by default. Set
+it before the users see the feed.
 
 Nextcloud removes files from the trash after the retention time. Check
 the setting of the host before you trust the trash:
@@ -246,7 +246,7 @@ albums to the picks. The user must have the Photos app enabled. The app
 writes each run to `journal.tsv` in its app data.
 `rueckschau-bridge.sh` reads a request of the app and writes its status.
 It also writes the backtest reports, the trips tables, the photos tables
-of both collections, the summaries and the copies tables. It writes the
+of both collections and the summaries. It writes the
 feed files of each user too. All 3 run as
 the service user. The bridge reads and writes the app's files inside
 `nextcloud-app` as `www-data`. Without the bridge, the run script works

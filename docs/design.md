@@ -328,40 +328,23 @@ README lists the new variables: `nextcloud_service_rueckschau_image`,
 the role asserts that their keys equal the containers. A log alert rule
 reports a failed `rueckschau@` unit.
 
-### 2.5 Copies review
+### 2.5 Trash
 
-The run script copies `select/<year>-year.copies.tsv` of the engine through
-the bridge verb `copies <year> <file>`. The verb checks the header
-against `test/golden/copies_columns.txt` and accepts at most 4 MiB. A
-photo is in at most one row, and a row has about 50 bytes. So the cap
-holds the copies of about 80,000 photos. The verb replaces
-`copies-<year>.tsv` in one step. The run script logs a failure
-and the run goes on. The engine lists only members that reach
-`copies.cos` to the keeper.
-
-The page `/copies/<year>` needs an admin. It shows the number of groups
-that have a photo that can go to the trash, and the number of these
-photos. Then it shows the first such group that the user did not skip:
-the keeper and its members with size and `cos`. The members start
-checked. "Move to trash" and "Skip group" are POST requests with the
-CSRF token. The app stores a skipped group per user and year in the lazy
-user value `skipped-<year>`.
-
-`ApplyService::trashCopies` is the write path. It checks each id again
+The view `delete` of the feed (2.6) is the only path to the trash.
+`ApplyService::trashFiles` is the write path. It checks each id again
 when the user clicks:
 
-- The id is a member of the group in the copies file, and not the keeper.
+- The id is a delete candidate of the view.
 - The file exists in the files of the user, and the user owns it.
 - The file is not a favorite of the user.
 - The file is not in a protected folder. The admin setting
   `protected_folders` holds them: an app value, a JSON list of path
   prefixes relative to the files of the user, empty by default. The
   comparison ignores case.
-- The keeper file exists, and the member has fewer pixels than the keeper
-  (width and height from the copies file).
-- Neither the member nor the keeper is newer than the copies file (the
-  time when the bridge copies it, at the end of the run). The check does
-  not see a change during the run. The service refuses a changed file with the reason
+- The keeper file of the candidate exists. The engine gives each
+  candidate a keeper with at least as many pixels.
+- Neither the candidate nor its keeper is newer than the feed files of
+  the user. The bridge copies them at the end of the run. The check does not see a change during the run. The service refuses a changed file with the reason
   "changed since the run".
 - The trash app is on for the user. If it is off, the service refuses
   every id and deletes nothing.
@@ -386,9 +369,9 @@ where the file went:
 
 The trash retention of the host (`trashbin_retention_obligation`) also
 removes trashed files after its time. Each call adds one line to
-`journal.tsv`: time, `trash:<year>:<group>`, the trashed ids and the
-refused ids. A delete for good adds the line `deleted:<year>:<group>`
-with the ids of the deleted files.
+`journal.tsv`: time, `trash:feed:<user>:<result>`, the trashed ids and
+the refused ids. A delete for good adds the line
+`deleted:feed:<user>:<result>` with the ids of the deleted files.
 
 ### 2.6 Feed for each user
 
@@ -491,17 +474,12 @@ night replaces it.
 
 Checks: each page reads the files of the session user only. An action
 takes only the ids of the view of a live result. It reads each file
-through the user folder of the session user. The trash takes only files
-that the user owns and that are no favorite. It refuses files in a
-protected folder, files in an album, files larger than the trash takes
-(2.5) and files changed after the run. Each delete
-candidate names its keeper, the top own photo of its burst (column
-`keeper` of `photos.tsv`). A candidate goes only while its keeper
-exists and is not newer than the run. The copies review (2.5) uses the
-same check, so the two pages never empty a burst. The page shows the
-keeper beside each candidate. The journal
-line of the trash has the label `trash:feed:<user>:<result>`; a delete
-for good (2.5) adds the line `deleted:feed:<user>:<result>`. The line of
+through the user folder of the session user. The trash runs the checks
+of 2.5. Each delete candidate names its keeper in the column `keeper`
+of `photos.tsv`. The keeper is the top own photo of the burst, or the
+larger copy of a strict copy. A candidate goes only while its keeper exists and is not
+newer than the run, so no burst loses its last own photo. The page
+shows the keeper beside each candidate. The line of
 an album add has the label `album:feed:<user>:<name>`. The favorites take only
 files that the user can read.
 

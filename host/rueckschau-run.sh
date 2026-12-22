@@ -270,8 +270,6 @@ else
 		echo "rueckschau: cannot report the trips" >&2
 	"$bridge" photos "$target" "$year_files.photos.tsv" "$year_files.json" "$trip_files.photos.tsv" ||
 		echo "rueckschau: cannot report the photos" >&2
-	"$bridge" copies "$target" "$year_files.copies.tsv" ||
-		echo "rueckschau: cannot report the copies" >&2
 	trap - EXIT
 	status ranked
 	echo "rueckschau: done $target"

@@ -15,9 +15,6 @@ style('rueckschau', 'photos');
 				<a href="<?php p($y['url']); ?>"<?php if ($y['year'] === $_['year']): ?> aria-current="page"<?php endif; ?>><?php p($y['year']); ?></a>
 			<?php endforeach; ?>
 		</p>
-		<?php if ($_['copies'] !== ''): ?>
-			<p><a href="<?php p($_['copies']); ?>">Copies</a></p>
-		<?php endif; ?>
 		<p class="slots">
 			<a href="<?php p($_['all']); ?>"<?php if ($_['slot'] === ''): ?> aria-current="page"<?php endif; ?>>all</a>
 			<?php foreach ($_['slots'] as $s): ?>

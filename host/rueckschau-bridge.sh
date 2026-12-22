@@ -25,10 +25,8 @@ instanceid=$(config instanceid)
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
 dir="$data/appdata_$instanceid/rueckschau"
 photos_max=4194304
-copies_max=4194304
 text_max=1048576
 photos_header=$'fileid\tevent\ttrip\tmoment\tmotive\tscene\tscore\tslot\treason'
-copies_header=$'group\tfileid\tkeeper\tcos\tw\th'
 target_re='^([0-9]{4}|evaluate|feed)$'
 request_re='^([0-9]{4}|evaluate)$'
 feed_max=67108864
@@ -97,18 +95,6 @@ sys.exit(not isinstance(json.load(sys.stdin).get("trips"), list))' <"$json" ||
 		"$new_tsv" "$new_json" "$new_trips" "$dir" "$year" </dev/null || die "cannot replace the files"
 	new_tsv="" new_json="" new_trips=""
 	;;
-copies)
-	year=${2:-} tsv=${3:-}
-	[[ $year =~ ^[0-9]{4}$ ]] || die "bad year"
-	[[ -f $tsv && -s $tsv ]] || die "$tsv is missing or empty"
-	[[ $(wc -c <"$tsv") -le $copies_max ]] || die "$tsv is too large"
-	[[ $(head -n 1 -- "$tsv") == "$copies_header" ]] || die "$tsv has a wrong header"
-	new=""
-	trap 'if [[ -n $new ]]; then www rm -f -- "$new" </dev/null || true; fi' EXIT
-	new=$(stage "$dir" "copies-$year.tsv" <"$tsv") || die "cannot copy $tsv"
-	www sh -c 'mv -f "$1" "$2/copies-$3.tsv"' sh "$new" "$dir" "$year" </dev/null || die "cannot replace the copies file"
-	new=""
-	;;
 feed)
 	uid=${2:-} json=${3:-} tsv=${4:-}
 	[[ $uid =~ ^[A-Za-z0-9_.@-]+$ && $uid != . && $uid != .. ]] || die "bad user id"
@@ -128,5 +114,5 @@ sys.exit(not isinstance(json.load(sys.stdin).get("results"), list))' <"$json" ||
 		"$new_tsv" "$new_json" "$dir/users/$uid" </dev/null || die "cannot replace the files"
 	new_json="" new_tsv=""
 	;;
-*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json> <trip tsv> | copies <year> <file> | feed <user> <json> <tsv>" ;;
+*) die "usage: rueckschau-bridge.sh request | status <target> <state> [detail] | report <variant> <file> | trips <year> <file> | photos <year> <tsv> <json> <trip tsv> | feed <user> <json> <tsv>" ;;
 esac

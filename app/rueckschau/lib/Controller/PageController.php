@@ -74,7 +74,6 @@ class PageController extends Controller {
 			], $years),
 			'year' => $year,
 			'slot' => $slot,
-			'copies' => $this->bridge->copiesTime($year) === 0 ? '' : $this->urls->linkToRoute('rueckschau.copies.index', ['year' => $year]),
 			'all' => $this->urls->linkToRoute('rueckschau.page.year', ['year' => $year]),
 			'slots' => array_map(fn (string $name, int $count): array => [
 				'name' => $name,

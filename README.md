@@ -25,8 +25,6 @@ server.
 - `app/rueckschau` is the Nextcloud app. It shows the last run, its trips
   and the backtest in the administration settings and requests a run.
   Its page for admins lists the photos of a year with slot and reason.
-  A second page shows the strict copies of a year, one group at a time.
-  It moves the checked photos to the trash of the user.
   The page "Rückschau" shows each user the feed of the nightly run: the
   results of the scopes of the user. The user saves a result as album,
   hides it, or acts on single photos. The personal settings hold the

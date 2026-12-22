@@ -43,15 +43,8 @@ class FeedSettings {
 		if ($this->users->get($userId) === null) {
 			throw new RuntimeException("no user $userId");
 		}
-		$raw = $this->userConfig->getValueString($userId, self::APP, 'scopes', '');
-		if ($raw === '') {
-			return [];
-		}
-		$scopes = json_decode($raw, true);
-		if (!is_array($scopes) || !array_is_list($scopes)) {
-			throw new RuntimeException("the stored scopes of $userId are no JSON list");
-		}
-		return ['scopes' => $scopes];
+		$scopes = $this->userConfig->getValueArray($userId, self::APP, 'scopes');
+		return $scopes === [] ? [] : ['scopes' => $scopes];
 	}
 
 	public function on(string $userId): bool {
@@ -76,7 +69,7 @@ class FeedSettings {
 		if ($scopes === ScopeRules::DEFAULT) {
 			$this->userConfig->deleteUserConfig($userId, self::APP, 'scopes');
 		} else {
-			$this->userConfig->setValueString($userId, self::APP, 'scopes', json_encode($scopes, JSON_UNESCAPED_UNICODE));
+			$this->userConfig->setValueArray($userId, self::APP, 'scopes', $scopes);
 		}
 		$this->userConfig->setValueString($userId, self::APP, self::ON, $on ? '1' : '0');
 		return [];

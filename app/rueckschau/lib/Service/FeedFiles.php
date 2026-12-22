@@ -7,7 +7,6 @@ namespace OCA\Rueckschau\Service;
 class FeedFiles {
 	public const VIEWS = ['picks', 'best', 'delete'];
 	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper', 'etag', 'keeper_etag'];
-	public const RESULTS_MAX = 1024 * 1024;
 	public const RESULT_ID = '/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D';
 
 	public function __construct(
@@ -20,7 +19,7 @@ class FeedFiles {
 	 */
 	public function results(string $userId): ?array {
 		$dir = $this->dir($userId);
-		if ($dir === null || !is_file($dir . '/results.json') || (int)@filesize($dir . '/results.json') > self::RESULTS_MAX) {
+		if ($dir === null || !is_file($dir . '/results.json')) {
 			return null;
 		}
 		$file = json_decode((string)@file_get_contents($dir . '/results.json'), true);

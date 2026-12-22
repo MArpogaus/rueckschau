@@ -11,7 +11,6 @@ use OCP\ISession;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
 use OCP\Settings\ISettings;
-use RuntimeException;
 
 class Personal implements ISettings {
 	public const DRAFT = 'rueckschau-draft';
@@ -63,17 +62,10 @@ class Personal implements ISettings {
 	 * @return array{on: bool, scopes: list<array<string, mixed>>, errors: array<string, string>}
 	 */
 	private function stored(string $userId): array {
-		$errors = [];
-		try {
-			$file = $this->settings->file($userId);
-		} catch (RuntimeException $e) {
-			$file = [];
-			$errors['file'] = $e->getMessage();
-		}
 		return [
 			'on' => $this->settings->on($userId),
-			'scopes' => $file['scopes'] ?? ScopeRules::DEFAULT,
-			'errors' => $errors,
+			'scopes' => $this->settings->file($userId)['scopes'] ?? ScopeRules::DEFAULT,
+			'errors' => [],
 		];
 	}
 }

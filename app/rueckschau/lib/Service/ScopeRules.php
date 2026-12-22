@@ -24,13 +24,10 @@ class ScopeRules {
 	 * @return array<string, string> the errors by place: a key, or scopes.<row>
 	 */
 	public static function check(mixed $content): array {
-		if (!is_array($content) || ($content !== [] && array_is_list($content))) {
-			return ['file' => 'the scopes file must be a mapping'];
-		}
 		if ($content === []) {
 			return [];
 		}
-		if (array_keys($content) !== ['scopes']) {
+		if (!is_array($content) || array_keys($content) !== ['scopes']) {
 			return ['file' => 'the scopes file must hold only the key scopes'];
 		}
 		return self::scopes($content['scopes']);

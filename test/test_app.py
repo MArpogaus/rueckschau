@@ -1032,24 +1032,24 @@ def test_live_photos_of_one_name_all_go_to_the_trash(feed, feed_user, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("form", "value"),
+    ("form", "value", "shown"),
     [
-        (True, "/zz/pru\u0308f/\n"),
-        (True, "/"),
-        (True, "/a/../b"),
-        (False, json.dumps([" ZZ//pru\u0308f/"])),
-        (False, json.dumps([["/a"]])),
-        (False, "/a"),
+        (True, "/zz/pru\u0308f/\n", "/zz/prüf"),
+        (True, "/", "/"),
+        (True, "/a/../b", "/"),
+        (False, json.dumps([" ZZ//pru\u0308f/"]), "/ZZ/prüf"),
+        (False, json.dumps([["/a"]]), "/"),
+        (False, "/a", "/"),
     ],
     ids=["form", "form-all", "form-dots", "occ", "occ-list", "occ-text"],
 )
 def test_trash_keeps_a_photo_in_a_protected_folder(
-    feed, feed_user, tmp_path, request, form, value
+    feed, feed_user, tmp_path, request, form, value, shown
 ):
     """A candidate below a protected folder stays, however an admin writes it.
 
     The umlaut is decomposed, as macOS writes it. A value that is no list
-    of plain paths protects all files.
+    of plain paths protects all files. The admin page shows what counts.
     """
     path = f"/remote.php/dav/files/{FEED_USER}/zz/pr%C3%BCf"
     assert _feed_http(feed_user, path, method="MKCOL")[0] in {201, 405}
@@ -1063,11 +1063,13 @@ def test_trash_keeps_a_photo_in_a_protected_folder(
             app_value = "rueckschau", "protected_folders"
             _occ("config:app:set", *app_value, f"--value={value}")
             time.sleep(4)
+        admin = _http("/settings/admin/rueckschau")[1]
         page = _feed_http(feed_user, VIEW.format("delete"))[1]
         query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})
     finally:
         _occ("config:app:delete", "rueckschau", "protected_folders")
         time.sleep(4)
+    assert f">{shown}</textarea>" in admin
     assert "Not for the trash: protected folder" in page
     assert (query[1]["done"], query[1]["why[protected]"]) == (["0"], ["1"])
     assert _path(photo) == f"files/zz/prüf/{name}"

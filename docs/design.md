@@ -155,9 +155,10 @@ and the app come from a checkout of this repository, as
 `docs/install.md` shows. The units read an environment file (image and
 limits). Root unit `rueckschau-feed.service` as in C2,
 `TimeoutStartSec=36h`, nested `systemd-run -p KillMode=mixed -p
-RuntimeMaxSec=36h -p MemoryMax=… -p CPUQuota=… -p CPUWeight=20`. The
-timer `rueckschau-feed.timer` starts it. `ExecStopPost` stops the inner
-unit, also after a manual stop (result `success`), and reports `failed`
+RuntimeMaxSec=36h -p MemoryMax=… -p OOMPolicy=continue -p CPUQuota=… -p
+CPUWeight=20`. When one feed needs too much memory, the kernel stops only
+that engine, and the run goes on with the next user. The timer
+`rueckschau-feed.timer` starts it. `ExecStopPost` stops the inner unit, also after a manual stop (result `success`), and reports `failed`
 to the app on failure. The run script holds a `flock` on the state
 directory, so a run by hand and a unit run cannot overlap. The script
 gives each container a name (`rueckschau-<engine target>-<pid>`) and

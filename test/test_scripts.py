@@ -542,10 +542,14 @@ def feed_verb(tmp_path):
            "DATADIR": str(tmp_path / "data")}  # fmt: skip
     users = tmp_path / "data" / "appdata_abc123" / "rueckschau" / "users"
 
-    def _feed_verb(text=FEED_HEADER, summary=FEED_JSON, uid="anna", fail_mv=""):
+    def _feed_verb(
+        text=FEED_HEADER, summary=FEED_JSON, uid="anna", fail_mv="", size=None
+    ):
         env["FAIL_MV"] = fail_mv
         tsv, json_file = tmp_path / "photos.tsv", tmp_path / "results.json"
         tsv.write_text(text)
+        if size:
+            os.truncate(tsv, size)
         json_file.write_text(summary)
         cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "feed", uid,
                str(json_file), str(tsv)]  # fmt: skip
@@ -578,12 +582,20 @@ def test_feed_verb_writes_the_files_of_the_user(feed_verb):
         (FEED_HEADER, "", "anna", "missing or empty"),
         ("", FEED_JSON, "anna", "missing or empty"),
         ("result\tview\n", FEED_JSON, "anna", "wrong header"),
-        (FEED_HEADER + "x" * 268435456, FEED_JSON, "anna", "too large"),
     ],
 )
 def test_feed_verb_refuses_bad_input(feed_verb, text, summary, uid, message):
     """A bad user id or a bad file writes nothing."""
     proc, users = feed_verb(text, summary, uid)
+    assert proc.returncode == 2
+    assert message in proc.stderr
+    assert not users.exists()
+
+
+@pytest.mark.parametrize(("extra", "message"), [(0, "wrong header"), (1, "too large")])
+def test_feed_verb_takes_a_photos_file_of_256_mib(feed_verb, extra, message):
+    """A file of 256 MiB gets to the check of its header, a larger one does not."""
+    proc, users = feed_verb("result\tview\n", size=256 * 1024**2 + extra)
     assert proc.returncode == 2
     assert message in proc.stderr
     assert not users.exists()

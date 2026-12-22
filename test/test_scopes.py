@@ -66,7 +66,7 @@ def test_form_rows_become_scopes(runner):
     """Rows with a name become scopes; numbers become numbers; other fields go."""
     form = _form(
         [("trips", "trip", " 20 ", "40", "days"), ("", "year", "", "", "top")],
-        book_years="2022, 2021",
+        other="1",
     )
     [content] = _call(runner, "form", [form])
     trips = {"name": "trips", "by": "trip", "min_photos": 20, "size": 40}

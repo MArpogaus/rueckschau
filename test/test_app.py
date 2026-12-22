@@ -569,7 +569,6 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     assert 'value="trips"' in page
     rule = "A book year is a year with at least 50 favorites that you made outside"
     assert rule in page
-    assert 'name="book_years"' not in page
     assert re.search(r'name="on" value="1"\s+checked', page) is None
     rows = {
         "by[]": ["year", "trip"],
@@ -589,9 +588,8 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     _post(
         feed_user,
         "/apps/rueckschau/settings",
-        {"on": "1", "name[]": ["year", "trips", ""], **rows, "book_years": "1999"},
+        {"on": "1", "name[]": ["year", "trips", ""], **rows},
     )
-    _occ("user:setting", FEED_USER, "rueckschau", "book_years", "[1999]")
     assert json.loads(_occ("rueckschau:user", FEED_USER)) == {
         "scopes": [
             {
@@ -610,7 +608,6 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
             },
         ],
     }
-    _occ("user:setting", FEED_USER, "rueckschau", "book_years", "--delete")
     assert FEED_USER in _occ("rueckschau:users").split()
     page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
     assert 'value="30"' in page

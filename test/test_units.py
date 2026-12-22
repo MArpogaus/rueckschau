@@ -87,6 +87,7 @@ def test_stop_names_the_inner_unit_that_the_run_starts():
     start = " ".join(_command("ExecStart"))
     assert "--unit=rueckschau-run " in start
     assert " -p KillMode=mixed " in start
+    assert " -p OOMPolicy=continue " in start
     assert start.endswith("/home/nc/bin/rueckschau-run.sh")
     assert "stop rueckschau-run.service;" in STOP[2]
 

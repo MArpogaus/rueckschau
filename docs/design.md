@@ -190,7 +190,8 @@ when the user clicks:
 - The file is not in a protected folder. The admin setting
   `protected_folders` holds them: an app value, a JSON list of path
   prefixes relative to the files of the user, empty by default. The
-  comparison ignores case.
+  comparison ignores case, and the app stores a decomposed umlaut as
+  Nextcloud does (Unicode NFC).
 - The keeper file of the candidate exists. The engine gives each
   candidate a keeper with at least as many pixels.
 - The candidate and its keeper have the etags of the export. The columns

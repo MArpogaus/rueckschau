@@ -959,15 +959,21 @@ def test_photos_of_one_name_all_go_to_the_trash(feed, feed_user, tmp_path):
 
 
 def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path):
-    """The admin form sets the folders; a candidate below one stays."""
-    path = f"/remote.php/dav/files/{FEED_USER}/zz/prot"
+    """The admin form sets the folders; a candidate below one stays.
+
+    The form gets the name with a decomposed umlaut, as macOS writes it.
+    """
+    path = f"/remote.php/dav/files/{FEED_USER}/zz/pr%C3%BCf"
     assert _feed_http(feed_user, path, method="MKCOL")[0] == 201
-    photo = _own_file(feed_user, "prot/p.jpg")
+    photo = _own_file(feed_user, "prüf/p.jpg")
     _stage_delete(tmp_path, [photo], _own_file(feed_user, "protk.jpg"))
     try:
-        assert _http("/apps/rueckschau/protected", {"folders": "/zz/prot/\n"})[0] == 303
+        assert (
+            _http("/apps/rueckschau/protected", {"folders": "/zz/pru\u0308f/\n"})[0]
+            == 303
+        )
         stored = _occ("config:app:get", "rueckschau", "protected_folders").strip()
-        assert json.loads(stored) == ["/zz/prot"]
+        assert json.loads(stored) == ["/zz/prüf"]
         page = _feed_http(feed_user, VIEW.format("delete"))[1]
         query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})
         assert _http("/apps/rueckschau/protected", {"folders": "/a/../b"})[0] == 400
@@ -976,7 +982,7 @@ def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path):
         time.sleep(4)
     assert "Not for the trash: protected folder" in page
     assert (query[1]["done"], query[1]["why[protected]"]) == (["0"], ["1"])
-    assert _path(photo) == "files/zz/prot/p.jpg"
+    assert _path(photo) == "files/zz/prüf/p.jpg"
 
 
 TRASH_SIZE = "files_trashbin", "trashbin_size"

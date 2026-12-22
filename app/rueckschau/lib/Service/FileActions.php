@@ -176,6 +176,7 @@ class FileActions {
 	 * @throws RuntimeException when a line has a . or .. segment
 	 */
 	public function setProtectedFolders(string $lines): void {
+		$lines = \Normalizer::normalize($lines) ?: $lines;
 		$folders = [];
 		foreach (preg_split('/\R/u', $lines) ?: [] as $line) {
 			$segments = array_values(array_filter(explode('/', trim($line)), static fn (string $part): bool => $part !== ''));

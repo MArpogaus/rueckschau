@@ -167,7 +167,8 @@ class FileActions {
 	 * @return string[] path prefixes relative to the files root of the user
 	 */
 	public function protectedFolders(): array {
-		$stored = json_decode($this->appConfig->getValueString('rueckschau', 'protected_folders', '[]'), true);
+		$raw = $this->appConfig->getValueString('rueckschau', 'protected_folders', '[]');
+		$stored = json_decode(\Normalizer::normalize($raw) ?: $raw, true);
 		return is_array($stored) ? array_values(array_filter($stored, 'is_string')) : [];
 	}
 
@@ -176,7 +177,6 @@ class FileActions {
 	 * @throws RuntimeException when a line has a . or .. segment
 	 */
 	public function setProtectedFolders(string $lines): void {
-		$lines = \Normalizer::normalize($lines) ?: $lines;
 		$folders = [];
 		foreach (preg_split('/\R/u', $lines) ?: [] as $line) {
 			$segments = array_values(array_filter(explode('/', trim($line)), static fn (string $part): bool => $part !== ''));

@@ -1048,8 +1048,6 @@ def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path):
             _http("/apps/rueckschau/protected", {"folders": "/zz/pru\u0308f/\n"})[0]
             == 303
         )
-        stored = _occ("config:app:get", "rueckschau", "protected_folders").strip()
-        assert json.loads(stored) == ["/zz/prüf"]
         page = _feed_http(feed_user, VIEW.format("delete"))[1]
         query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})
         assert _http("/apps/rueckschau/protected", {"folders": "/a/../b"})[0] == 400

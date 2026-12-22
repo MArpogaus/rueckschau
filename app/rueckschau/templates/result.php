@@ -8,7 +8,7 @@ $verb = ['favorite' => 'marked as favorite', 'album' => 'added to the album', 'h
 $about = [
 	'picks' => 'Your favorites of this result, then the best photo of one motive after the other, up to the size of the scope. With more favorites than the size, the picks come from your favorites only.',
 	'best' => 'The top photo of each motive: a motive is a group of photos of one event that look alike.',
-	'delete' => 'Each photo here has a better own shot of the same motive and moment, or a larger copy of the same photo; a better photo that others share does not count. Beside each photo is the shot that stays. Only your own files go, never a favorite, a photo in an album or a file in a folder that the admin protects. Nextcloud moves them to the trash, and you can restore them there. When your storage is nearly full, Nextcloud can delete files in the trash for good at any time. The checks run again when you click.',
+	'delete' => 'Each photo here has a better own shot of the same motive and moment, or a larger copy of the same photo; a better photo that others share does not count. Beside each photo is the shot that stays. Only your own files go, never a favorite, a photo in an album or a file in a folder that the admin protects. Nextcloud moves them to the trash, and you can restore them there. When the trash needs space, Nextcloud deletes its oldest files for good, sometimes soon after the click. The checks run again when you click.',
 ];
 $delete = $_['view'] === 'delete';
 ?>

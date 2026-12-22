@@ -8,7 +8,7 @@ Test each command on the test VM first.
 Nextcloud needs the Memories app, installed and indexed: the
 `oc_memories` tables hold the photos. It also needs the Photos app for
 the albums. The Recognize app is optional and adds the faces. The host
-needs `python3` for the bridge and run scripts.
+needs `python3` for the bridge script.
 
 The engine runs from a container image of the repository
 [photosieve](https://github.com/MArpogaus/photosieve).
@@ -173,7 +173,7 @@ The next nights build the index again.
 
 The view `delete` of the feed moves the checked photos to the trash of
 the user, and the user can restore them. The trash app must be on for
-the user. If it is off, the view offers nothing. The view keeps a photo
+the user. If it is off, the page says so at each photo, and nothing goes. The view keeps a photo
 that is in an album or larger than the trash takes. When the trash app
 deletes a photo for good, for example because its move failed, the
 page says so.

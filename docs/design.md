@@ -137,7 +137,8 @@ features and results stay out of snapshots and backups.
 Before the export, the script runs the image with the target `contract`,
 without mounts, as a named container like the engine calls. The image
 prints the number of its contract: the targets, the names of the files
-that the script uses and the largest `size`. The script keeps only the
+that the script uses and the largest `size`. It also covers the columns
+of the manifest and of the output files. The script keeps only the
 first 16 bytes of the answer, in `contract.txt` of the state. A contract
 number has far fewer digits. The script drops the trailing newlines of
 the answer. Any character other than a digit gives no number. The script
@@ -352,7 +353,9 @@ files that the user can read.
 
 - Install: copy the host files, the app and the units, set the
   environment file and enable the timer (`docs/install.md`). The admin
-  page shows the state of the last run. A failure alerts through ntfy.
+  page shows the state of the last run. A failed unit
+  alerts through ntfy. When the feed of a user fails, only the status
+  names the user.
 - Each user turns the feed on in the personal settings and sets the
   scopes. A book year is a year with at least 50 favorites that the
   user made outside the feed. With 3 book years, the taste check of
@@ -390,7 +393,7 @@ files that the user can read.
 |---|---|
 | NC upgrade changes a table | `export.sql` test per NC major |
 | The export or the engine fails for one user | the other users go on; the status names the user |
-| The index fails or its hour ends | each feed runs with the index rows that exist; the status names a failed index |
+| The index fails or its time ends | each feed runs with the index rows that exist; the status names a failed index |
 | Run killed without its traps (power loss) | `running` until 37 h old, then the page calls it stale; the next night runs |
 | Unit run while a run started by hand runs | `ExecCondition` skips the unit; the other run goes on |
 

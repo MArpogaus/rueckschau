@@ -32,9 +32,7 @@ def manifest(tmp_path_factory):
     """Run export.sql for the test user and write the manifest."""
     state = tmp_path_factory.mktemp("host-state")
     (state / "export").mkdir()
-    out = psql(
-        (REPO / "sql" / "export.sql").read_text(), "-v", f"uid={USER}", "-v", "shares=0"
-    )
+    out = psql((REPO / "sql" / "export.sql").read_text(), "-v", f"uid={USER}")
     (state / "export" / "manifest.tsv").write_text(out)
     return state
 
@@ -108,9 +106,7 @@ def test_export_place_is_the_smallest_named_area(manifest):
     ids = [int(r["fileid"]) for r in _rows(manifest / "export" / "manifest.tsv")]
     town, country = ids[:2]
     path = manifest / "export" / "places.tsv"
-    path.write_text(
-        _rolled_back(_places(town, country), "export.sql", "-v", "shares=0")
-    )
+    path.write_text(_rolled_back(_places(town, country), "export.sql"))
     assert _engine_rejects(path) == ""
     place = {int(r["fileid"]): r["place"] for r in _rows(path)}
     assert place[town] == "Test town"
@@ -145,7 +141,7 @@ def _under(folder: str) -> tuple[int, set[int]]:
     return int(fid), {int(i) for i in ids.split()}
 
 
-def test_export_shares_count_only_when_asked_for_and_accepted(manifest, tmp_path):
+def test_export_shares_count_only_when_accepted(manifest, tmp_path):
     """Shares to the user or a group of the user count; refused or pending do not.
 
     Only the files in the home storage of a user are own files of that user.
@@ -168,15 +164,12 @@ def test_export_shares_count_only_when_asked_for_and_accepted(manifest, tmp_path
         + _share(-9108, 0, "rueckschau-test-other", pending)
     )
     path = tmp_path / "shares.tsv"
-    path.write_text(
-        _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}", "-v", "shares=1")
-    )
+    path.write_text(_rolled_back(setup, "export.sql", "-v", f"uid={GUEST}"))
     assert _engine_rejects(path) == ""
     assert {int(r["fileid"]) for r in _rows(path)} == mine | ours | {single}
     assert {r["own"] for r in _rows(path)} == {"f"}
     assert {r["own"] for r in _rows(manifest / "export" / "manifest.tsv")} == {"t"}
-    assert not _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}", "-v", "shares=0")
-    owner = _rolled_back(setup, "export.sql", "-v", "shares=1")
+    owner = _rolled_back(setup, "export.sql")
     assert owner == (manifest / "export" / "manifest.tsv").read_text()
 
 
@@ -192,10 +185,10 @@ def test_export_skips_a_shared_folder_in_the_trash(manifest):
         f"substr(path, {len(old) + 1}) WHERE storage = {home} "
         f"AND (path = '{old}' OR path LIKE '{old}/%');\n"
     )
-    out = _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}", "-v", "shares=1")
+    out = _rolled_back(setup, "export.sql", "-v", f"uid={GUEST}")
     assert not {int(line.split("\t")[0]) for line in out.splitlines()} & ids
     assert _rolled_back(_share(-9111, 0, GUEST, fid), "export.sql", "-v",
-                        f"uid={GUEST}", "-v", "shares=1")  # fmt: skip
+                        f"uid={GUEST}")  # fmt: skip
 
 
 def test_export_marks_the_favorites_made_in_the_feed(manifest, tmp_path):
@@ -220,7 +213,7 @@ def test_export_marks_the_favorites_made_in_the_feed(manifest, tmp_path):
         f"('{GUEST}', 'favorite-feed', '{b}');\n"
     )
     path = tmp_path / "favorites.tsv"
-    path.write_text(_rolled_back(setup, "export.sql", "-v", "shares=0"))
+    path.write_text(_rolled_back(setup, "export.sql"))
     assert _engine_rejects(path) == ""
     rows = {int(r["fileid"]): (r["favorite"], r["feed_favorite"]) for r in _rows(path)}
     assert [rows[a], rows[b], rows[c]] == [("t", "t"), ("t", "f"), ("f", "f")]

@@ -37,7 +37,7 @@ $notice = $_['notice'];
 	<?php endif; ?>
 	<?php if (!$_['ran']): ?>
 		<?php if ($_['on']): ?>
-			<p class="intro">No run has made results for you yet. The nightly run makes them; the first index of your photos can take several nights. <a href="<?php p($_['settings']); ?>">Scopes and years</a></p>
+			<p class="intro">No run has made results for you yet. The nightly run makes them; the first index of your photos can take several nights. <a href="<?php p($_['settings']); ?>">Scopes</a></p>
 		<?php else: ?>
 			<p class="intro">Rückschau is off for you. Turn it on in the <a href="<?php p($_['settings']); ?>">personal settings</a>; the nightly run then makes your results.</p>
 		<?php endif; ?>
@@ -48,7 +48,7 @@ $notice = $_['notice'];
 			<?php else: ?>
 				The order follows the quality of the photos. It follows your taste after the check of your favorites passes; the settings say what the check needs.
 			<?php endif; ?>
-			<a href="<?php p($_['settings']); ?>">Scopes and years</a>
+			<a href="<?php p($_['settings']); ?>">Scopes</a>
 			<?php if (!$_['on']): ?><br>Rückschau is off for you: the nightly run makes no new results.<?php endif; ?>
 		</p>
 		<p class="slots">

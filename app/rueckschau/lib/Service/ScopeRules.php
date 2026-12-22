@@ -8,7 +8,6 @@ class ScopeRules {
 	public const FIELDS = ['name', 'by', 'min_photos', 'size', 'spread'];
 	public const BYS = ['year', 'trip', 'month', 'place'];
 	public const SPREADS = ['top', 'days'];
-	public const KEYS = ['scopes'];
 	public const MAX_SCOPES = 50;
 	public const MAX_NAME = 32;
 	public const MAX_SIZE = 500;
@@ -28,15 +27,13 @@ class ScopeRules {
 		if (!is_array($content) || ($content !== [] && array_is_list($content))) {
 			return ['file' => 'the scopes file must be a mapping'];
 		}
-		$other = array_diff(array_map('strval', array_keys($content)), self::KEYS);
-		if ($other !== []) {
-			return ['file' => 'unknown key ' . reset($other)];
+		if ($content === []) {
+			return [];
 		}
-		$errors = [];
-		if (array_key_exists('scopes', $content)) {
-			$errors += self::scopes($content['scopes']);
+		if (array_keys($content) !== ['scopes']) {
+			return ['file' => 'the scopes file must hold only the key scopes'];
 		}
-		return $errors;
+		return self::scopes($content['scopes']);
 	}
 
 	/**

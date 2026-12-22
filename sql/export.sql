@@ -10,8 +10,7 @@ WITH roots AS (
 	LEFT JOIN oc_share usergroup ON usergroup.parent = sh.id
 		AND usergroup.share_type = 2
 		AND usergroup.share_with = :'uid'
-	WHERE :'shares' = '1'
-		AND sh.item_type IN ('file', 'folder')
+	WHERE sh.item_type IN ('file', 'folder')
 		AND (sh.expiration IS NULL OR sh.expiration > now())
 		AND (
 			(sh.share_type = 0 AND sh.share_with = :'uid')

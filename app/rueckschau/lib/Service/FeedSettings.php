@@ -37,25 +37,21 @@ class FeedSettings {
 	}
 
 	/**
-	 * @return array<string, mixed> the stored keys of the scopes file of the user
+	 * @return array<string, mixed> the scopes file of the user, empty for the defaults
 	 */
 	public function file(string $userId): array {
 		if ($this->users->get($userId) === null) {
 			throw new RuntimeException("no user $userId");
 		}
-		$file = [];
-		foreach (ScopeRules::KEYS as $key) {
-			$raw = $this->userConfig->getValueString($userId, self::APP, $key, '');
-			if ($raw === '') {
-				continue;
-			}
-			$value = json_decode($raw, true);
-			if (!is_array($value) || !array_is_list($value)) {
-				throw new RuntimeException("the stored $key of $userId is no JSON list");
-			}
-			$file[$key] = $value;
+		$raw = $this->userConfig->getValueString($userId, self::APP, 'scopes', '');
+		if ($raw === '') {
+			return [];
 		}
-		return $file;
+		$scopes = json_decode($raw, true);
+		if (!is_array($scopes) || !array_is_list($scopes)) {
+			throw new RuntimeException("the stored scopes of $userId are no JSON list");
+		}
+		return ['scopes' => $scopes];
 	}
 
 	public function on(string $userId): bool {
@@ -76,15 +72,11 @@ class FeedSettings {
 		if ($errors !== []) {
 			return $errors;
 		}
-		if (($content['scopes'] ?? null) === ScopeRules::DEFAULT) {
-			unset($content['scopes']);
-		}
-		foreach (ScopeRules::KEYS as $key) {
-			if (array_key_exists($key, $content)) {
-				$this->userConfig->setValueString($userId, self::APP, $key, json_encode($content[$key], JSON_UNESCAPED_UNICODE));
-			} else {
-				$this->userConfig->deleteUserConfig($userId, self::APP, $key);
-			}
+		$scopes = $content['scopes'] ?? ScopeRules::DEFAULT;
+		if ($scopes === ScopeRules::DEFAULT) {
+			$this->userConfig->deleteUserConfig($userId, self::APP, 'scopes');
+		} else {
+			$this->userConfig->setValueString($userId, self::APP, 'scopes', json_encode($scopes, JSON_UNESCAPED_UNICODE));
 		}
 		$this->userConfig->setValueString($userId, self::APP, self::ON, $on ? '1' : '0');
 		return [];

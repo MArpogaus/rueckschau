@@ -92,7 +92,7 @@ export_files() {
 	"$podman" exec -i -u postgres \
 		-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
 		psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
-		-v uid="$1" -v shares=1 <"$export_sql" >"$2/export/manifest.tsv.tmp" &
+		-v uid="$1" <"$export_sql" >"$2/export/manifest.tsv.tmp" &
 	job=$!
 	local rc=0
 	wait "$job" || rc=$?

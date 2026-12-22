@@ -114,19 +114,6 @@ class FileActions {
 	}
 
 	/**
-	 * Delete candidates of a feed view through Nextcloud, which moves them to
-	 * the trash of the user. A candidate goes only while its keeper exists.
-	 * The result says where each file went (see trash).
-	 *
-	 * @param int[] $ids
-	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
-	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
-	 */
-	public function trashFiles(string $userId, array $ids, array $candidates, string $label): array {
-		return $this->trash($userId, $ids, $this->deleteVerdicts($userId, $candidates), $label);
-	}
-
-	/**
 	 * Add files to an album of the user. Files in the album stay as they are.
 	 *
 	 * @param int[] $ids
@@ -137,7 +124,17 @@ class FileActions {
 		$have = array_map(static fn ($file): int => $file->getFileId(), $mapper->getForAlbumIdAndUserWithFiles($albumId, $userId, []));
 		$added = [];
 		try {
-			$this->addFiles($mapper, $albumId, $userId, array_diff($ids, $have), $added);
+			foreach (array_diff($ids, $have) as $id) {
+				try {
+					$mapper->addFile($albumId, $id, $userId);
+					$added[] = $id;
+				} catch (AlreadyInAlbumException) {
+				} catch (Exception $e) {
+					if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+						throw $e;
+					}
+				}
+			}
 		} finally {
 			if ($added !== []) {
 				$this->journal("album:feed:$userId:$name", $added, []);
@@ -152,7 +149,7 @@ class FileActions {
 	 */
 	public function ownFiles(string $userId, array $ids): array {
 		$home = $this->root->getUserFolder($userId);
-		return array_values(array_filter($ids, fn (int $id): bool => $this->owns($home, $userId, $id)));
+		return array_values(array_filter($ids, fn (int $id): bool => $this->file($home, $userId, $id) !== null));
 	}
 
 	/**
@@ -205,18 +202,19 @@ class FileActions {
 	}
 
 	/**
-	 * Delete each passed file through Nextcloud, so that the trash app and
-	 * the listeners of other apps see the delete. The trash app deletes a
-	 * file for good when its move fails or another app keeps the file out
-	 * of the trash. So the result reads where each file went: refused when
-	 * it stays in the files of the user, trashed when Nextcloud still holds
-	 * it (in the trash), deleted when it is gone.
+	 * Delete each candidate that passes deleteVerdicts through Nextcloud, so
+	 * that the trash app and the listeners of other apps see the delete. The
+	 * trash app deletes a file for good when its move fails or another app
+	 * keeps the file out of the trash. So the result reads where each file
+	 * went: refused when it stays in the files of the user, trashed when
+	 * Nextcloud still holds it (in the trash), deleted when it is gone.
 	 *
 	 * @param int[] $ids
-	 * @param array<int, ?string> $verdicts by file id
-	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>}
+	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
+	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 */
-	private function trash(string $userId, array $ids, array $verdicts, string $label): array {
+	public function trash(string $userId, array $ids, array $candidates, string $label): array {
+		$verdicts = $this->deleteVerdicts($userId, $candidates);
 		$home = $this->root->getUserFolder($userId);
 		$trashed = [];
 		$deleted = [];
@@ -240,24 +238,6 @@ class FileActions {
 			}
 		}
 		return ['trashed' => $trashed, 'deleted' => $deleted, 'refused' => $refused];
-	}
-
-	/**
-	 * @param int[] $ids
-	 * @param int[] $added the ids that the album took, filled as the adds go
-	 */
-	private function addFiles(AlbumMapper $mapper, int $albumId, string $userId, array $ids, array &$added): void {
-		foreach ($ids as $id) {
-			try {
-				$mapper->addFile($albumId, $id, $userId);
-				$added[] = $id;
-			} catch (AlreadyInAlbumException) {
-			} catch (Exception $e) {
-				if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
-					throw $e;
-				}
-			}
-		}
 	}
 
 	/**
@@ -297,10 +277,6 @@ class FileActions {
 			}
 		}
 		return null;
-	}
-
-	private function owns(Folder $home, string $userId, int $id): bool {
-		return $this->file($home, $userId, $id) !== null;
 	}
 
 	private function journal(string $tag, array $added, array $removed): void {

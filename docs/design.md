@@ -108,9 +108,8 @@ Output: TSV with the columns of `test/golden/columns.txt`, `ORDER BY
 fileid`. `preview` is the F1 path relative to the preview root (extension from the
 mimetype), empty when missing. `own` is `t` for a file in the home
 storage of the user and `f` for a shared file. Filters: `home::<uid>`, `files/%`,
-`isvideo = 0`, `orphan = 0`. With `-v shares=1`, the export also takes
-the files below a share with the user (2.5). The run always passes
-`-v shares=1`.
+`isvideo = 0`, `orphan = 0`. The export also takes the files below a
+share with the user (2.5).
 The script writes to a `.tmp` file and moves it; `set -euo pipefail`.
 
 The contract with the engine is `test/golden/columns.txt`, a copy of
@@ -254,7 +253,7 @@ the app enabled for them. The script first deletes `users/<uid>/` of each
 other user in the state. For each listed user, the script copies
 `params.yaml` of the state into `users/<uid>/`. `occ rueckschau:user
 <uid>` prints the user values as JSON, and the script writes them to
-`users/<uid>/scopes.yaml`. The export (2.2) with shares writes
+`users/<uid>/scopes.yaml`. The export (2.2) writes
 `users/<uid>/export/manifest.tsv`. The column `feed_favorite` marks a
 favorite that the user made in the feed: the action "favorite" records
 each photo that was no favorite before (decision `favorite-feed`). With

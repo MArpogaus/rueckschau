@@ -360,9 +360,10 @@ def test_feed_runs_each_user_in_an_own_state(run):
         assert (home / "params.yaml").read_text() == "years: [2024]\n"
         assert (home / "export" / "manifest.tsv").read_text() == "1\tx\n2\tx\n"
     exports = [c for c in run.podman_calls() if c.startswith("exec -i")]
-    assert [re.findall(r"-v (uid=\S+|shares=\S+)", c) for c in exports] == [
-        ["uid=anna", "shares=1"], ["uid=bob", "shares=1"],
-    ]  # fmt: skip
+    assert [re.findall(r"-v (uid=\S+)", c) for c in exports] == [
+        ["uid=anna"],
+        ["uid=bob"],
+    ]
     verbs = [a[a.index("img") + 1 :] for a in _engine_calls(run)]
     assert verbs[1:] == [["feed", "--check"]] * 2
     assert verbs[0][1:3] == ["--all-years", "--deadline"]

@@ -130,7 +130,7 @@ class FeedService {
 				throw new FeedException('trash_view');
 			}
 			$time = $this->files->time($userId);
-			$done = $this->actions->trashFiles($userId, $members, $this->candidates($userId, $id, $members), "feed:$userId:$id");
+			$done = $this->actions->trash($userId, $members, $this->candidates($userId, $id, $members), "feed:$userId:$id");
 			$this->addTrashed($userId, $time, [...$done['trashed'], ...$done['deleted']]);
 			return ['done' => count($done['trashed']), 'deleted' => count($done['deleted']), 'refused' => $refused + $done['refused']];
 		}

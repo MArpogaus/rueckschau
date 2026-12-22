@@ -93,19 +93,27 @@ class FeedService {
 	}
 
 	/**
-	 * @param int[] $ids
+	 * @param int[] $ids delete candidates of the result
+	 * @return array<int, int> keeper file id by file id; an id without a valid keeper is missing
+	 */
+	public function keepers(string $userId, string $id, array $ids): array {
+		return array_intersect_key($this->files->keepers($userId, $id), array_flip($ids));
+	}
+
+	/**
+	 * @param array<int, int> $keepers keeper file id by file id, from keepers
 	 * @return array<int, ?string> by file id: null when the file may go to the trash, else a key of WHY
 	 */
-	public function deleteVerdicts(string $userId, string $id, array $ids): array {
-		$keepers = array_intersect_key($this->files->keepers($userId, $id), array_flip($ids));
+	public function deleteVerdicts(string $userId, array $keepers): array {
 		return $this->apply->keeperVerdicts($userId, $keepers, $this->files->time($userId));
 	}
 
 	/**
 	 * Act on photos of one view of a live result. Ids outside the view count as refused.
+	 * A trash also counts the files that are gone but not in the trash (deleted).
 	 *
 	 * @param int[] $ids
-	 * @return array{done: int, refused: array<int, string>} refused by file id, with a key of WHY
+	 * @return array{done: int, deleted?: int, refused: array<int, string>} refused by file id, with a key of WHY
 	 * @throws FeedException
 	 */
 	public function act(string $userId, string $id, string $view, string $action, array $ids, string $album = ''): array {
@@ -119,14 +127,13 @@ class FeedService {
 			if ($view !== 'delete') {
 				throw new FeedException('trash_view');
 			}
-			$keepers = array_intersect_key($this->files->keepers($userId, $id), array_flip($members));
-			$done = $this->apply->trashFiles($userId, $members, $keepers, $this->files->time($userId), "feed:$userId:$id");
+			$done = $this->apply->trashFiles($userId, $members, $this->keepers($userId, $id, $members), $this->files->time($userId), "feed:$userId:$id");
 			$gone = array_merge(...array_map(
-				static fn (string $v): array => array_map(static fn (int $fileId): string => "$v:$fileId", $done['trashed']),
+				static fn (string $v): array => array_map(static fn (int $fileId): string => "$v:$fileId", [...$done['trashed'], ...$done['deleted']]),
 				FeedFiles::VIEWS,
 			));
 			$this->decisions->add($userId, Decisions::HIDDEN_PHOTO, $gone);
-			return ['done' => count($done['trashed']), 'refused' => $refused + $done['refused']];
+			return ['done' => count($done['trashed']), 'deleted' => count($done['deleted']), 'refused' => $refused + $done['refused']];
 		}
 		if ($action === 'hide') {
 			$this->decisions->add($userId, Decisions::HIDDEN_PHOTO, array_map(static fn (int $fileId): string => "$view:$fileId", $members));

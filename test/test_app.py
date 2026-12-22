@@ -296,10 +296,11 @@ def _seed_photos(
     assert _bridge("photos", year, *(str(tmp_path / n) for n in files)).returncode == 0
 
 
-def _previews(page):
+def _previews(page, alt="Photo "):
+    pattern = rf'src="([^"]*/core/preview\?[^"]*)"[^>]*alt="{alt}'
     return [
         urllib.parse.parse_qs(urllib.parse.urlparse(html.unescape(u)).query)
-        for u in re.findall(r'src="([^"]*/core/preview\?[^"]*)"', page)
+        for u in re.findall(pattern, page)
     ]
 
 
@@ -671,15 +672,20 @@ def _feed_http(feed_user, path, data=None, csrf=False, method=None):
     )
 
 
-def _post(feed_user, path, data=None):
-    """POST with the OCS header, or GET without data; return the redirect."""
-    auth = base64.b64encode(f"{FEED_USER}:{feed_user['password']}".encode()).decode()
+def _post(feed_user, path, data=None, headers=None):
+    """POST with the OCS header, or GET without data; return the redirect.
+
+    feed_user holds the password, and the user name when it is not FEED_USER.
+    """
+    name = feed_user.get("user", FEED_USER)
+    auth = base64.b64encode(f"{name}:{feed_user['password']}".encode()).decode()
     request = urllib.request.Request(
         URL + path,
         data=None
         if data is None
         else urllib.parse.urlencode(data, doseq=True).encode(),
-        headers={"Authorization": f"Basic {auth}", "OCS-APIRequest": "true"},
+        headers={"Authorization": f"Basic {auth}", "OCS-APIRequest": "true"}
+        | (headers or {}),
     )
     with pytest.raises(urllib.error.HTTPError) as caught:
         urllib.request.build_opener(_NoRedirect).open(request, timeout=30)
@@ -882,9 +888,11 @@ def test_view_lists_the_photos_by_rank(feed, feed_user):
     assert _ids(page) == [str(i) for i in (feed["a"], feed["b"], FOREIGN)]
     assert f'/f/{feed["a"]}"' in page
     assert "Your favorites of this result" in page
-    assert _ids(_feed_http(feed_user, VIEW.format("delete"))[1]) == [
-        str(feed[n]) for n in "def"
-    ]
+    page = _feed_http(feed_user, VIEW.format("delete"))[1]
+    assert _ids(page) == [str(feed[n]) for n in "def"]
+    keepers = [q["fileId"][0] for q in _previews(page, "Keeper of photo ")]
+    assert keepers == [str(feed["c"])] * 3
+    assert page.count(f'/f/{feed["c"]}" class="keeper"') == 3
     assert _feed_http(feed_user, VIEW.format("nothing"))[0] == 404
     target, query = _post(feed_user, "/apps/rueckschau/feed/year:1998/picks")
     assert target.endswith("/apps/rueckschau/feed")
@@ -1162,20 +1170,32 @@ def test_view_skips_a_row_with_a_bad_keeper(feed, feed_user, tmp_path):
     assert _ids(_feed_http(feed_user, VIEW.format("best"))[1]) == [str(b)]
 
 
-def test_trash_keeps_a_candidate_whose_keeper_is_gone(feed, feed_user, tmp_path):
-    """A delete candidate stays while the top photo of its burst is gone."""
-    d = feed["d"]
-    path = f"/remote.php/dav/files/{FEED_USER}/zz/k.jpg"
-    assert _feed_http(feed_user, path, b"keeper", method="PUT")[0] == 201
-    keeper = psql(
-        "SELECT fc.fileid FROM oc_filecache fc JOIN oc_storages s "
-        f"ON s.numeric_id = fc.storage WHERE s.id = 'home::{FEED_USER}' "
-        "AND fc.path = 'files/zz/k.jpg';"
+def _own_file(feed_user, name):
+    """Upload zz/<name> to the feed user and return its file id."""
+    path = f"/remote.php/dav/files/{FEED_USER}/zz/{name}"
+    assert _feed_http(feed_user, path, name.encode(), method="PUT")[0] == 201
+    return int(
+        psql(
+            "SELECT fc.fileid FROM oc_filecache fc JOIN oc_storages s "
+            f"ON s.numeric_id = fc.storage WHERE s.id = 'home::{FEED_USER}' "
+            f"AND fc.path = 'files/zz/{name}';"
+        )
     )
+
+
+def _stage_delete(tmp_path, ids, keeper):
+    """Stage the one result year:1999 with the delete view ids and their keeper."""
     result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
               "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
               "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
-    _stage_feed(tmp_path, [result], [("year:1999", "delete", [d], int(keeper))])
+    _stage_feed(tmp_path, [result], [("year:1999", "delete", ids, keeper)])
+
+
+def test_trash_keeps_a_candidate_whose_keeper_is_gone(feed, feed_user, tmp_path):
+    """A delete candidate stays while the top photo of its burst is gone."""
+    d = feed["d"]
+    _stage_delete(tmp_path, [d], _own_file(feed_user, "k.jpg"))
+    path = f"/remote.php/dav/files/{FEED_USER}/zz/k.jpg"
     assert _feed_http(feed_user, path, method="DELETE")[0] == 204
     page = _feed_http(feed_user, VIEW.format("delete"))[1]
     assert "Not for the trash: the keeper is gone" in page
@@ -1185,6 +1205,102 @@ def test_trash_keeps_a_candidate_whose_keeper_is_gone(feed, feed_user, tmp_path)
     assert (query["done"], query["why[keeper_gone]"]) == (["0"], ["1"])
     assert psql(f"SELECT path FROM oc_filecache WHERE fileid = {d};").strip() == (
         "files/zz/d.jpg"
+    )
+
+
+def test_trash_keeps_a_photo_in_an_album(feed, feed_user, tmp_path):
+    """A delete candidate in an album stays, also in an album of the user."""
+    photo = _own_file(feed_user, "al.jpg")
+    _stage_delete(tmp_path, [photo], _own_file(feed_user, "alk.jpg"))
+    query = _post(
+        feed_user,
+        VIEW.format("delete"),
+        {"action": "album", "ids[]": [photo], "album": "Keep 1999"},
+    )[1]
+    assert query["done"] == ["1"]
+    assert (
+        "Not for the trash: in an album"
+        in _feed_http(feed_user, VIEW.format("delete"))[1]
+    )
+    query = _post(
+        feed_user, VIEW.format("delete"), {"action": "trash", "ids[]": [photo]}
+    )[1]
+    assert (query["done"], query["why[album]"]) == (["0"], ["1"])
+    assert psql(f"SELECT path FROM oc_filecache WHERE fileid = {photo};").strip() == (
+        "files/zz/al.jpg"
+    )
+
+
+def test_trash_needs_the_albums(feed, feed_user, tmp_path):
+    """Without Photos, no album check can run, so no candidate goes."""
+    _stage_delete(tmp_path, [feed["e"]], feed["c"])
+    _occ("app:disable", "photos")
+    time.sleep(4)
+    try:
+        status, page = _feed_http(feed_user, VIEW.format("delete"))
+        query = _post(
+            feed_user, VIEW.format("delete"), {"action": "trash", "ids[]": [feed["e"]]}
+        )[1]
+    finally:
+        _occ("app:enable", "photos")
+        time.sleep(4)
+    assert status == 200
+    assert "Not for the trash: the albums cannot be read" in page
+    assert (query["done"], query["why[albums_unreadable]"]) == (["0"], ["1"])
+
+
+def test_a_delete_for_good_is_reported(feed, feed_user, tmp_path, enabled):
+    """A file that the trash does not keep counts as deleted, not as trashed."""
+    photo, trashed = _own_file(feed_user, "gone.jpg"), _own_file(feed_user, "tr.jpg")
+    _stage_delete(tmp_path, [photo, trashed], _own_file(feed_user, "stays.jpg"))
+    query = _post(
+        feed_user, VIEW.format("delete"), {"action": "trash", "ids[]": [trashed]}
+    )[1]
+    assert query["done"] == ["1"]
+    assert "deleted" not in query
+    query = _post(
+        feed_user,
+        VIEW.format("delete"),
+        {"action": "trash", "ids[]": [photo]},
+        {"X-NC-Skip-Trashbin": "true"},
+    )[1]
+    assert (query["done"], query["deleted"]) == (["0"], ["1"])
+    assert f"photo-hidden\tdelete:{photo}\t" in _decisions()
+    assert (
+        psql(f"SELECT count(*) FROM oc_filecache WHERE fileid = {photo};").strip()
+        == "0"
+    )
+    lines = www('cat "$1/journal.tsv"', enabled).stdout.splitlines()
+    assert lines[-1].split("\t")[1:] == [
+        f"deleted:feed:{FEED_USER}:year:1999",
+        str(photo),
+        "",
+    ]
+    page = _feed_http(feed_user, VIEW.format("delete") + "?act=trash&done=0&deleted=1")[
+        1
+    ]
+    assert "1 deleted for good: the trash did not keep them." in page
+
+
+def test_a_failed_delete_leaves_the_file(feed, feed_user, tmp_path):
+    """A file that the delete cannot remove stays and its id is refused."""
+    path = f"/remote.php/dav/files/{FEED_USER}/zz/ro"
+    assert _feed_http(feed_user, path, method="MKCOL")[0] == 201
+    photo = _own_file(feed_user, "ro/x.jpg")
+    _stage_delete(tmp_path, [photo], _own_file(feed_user, "rok.jpg"))
+    data = "$(php /var/www/html/occ config:system:get datadirectory)"
+    folder = f"{data}/{FEED_USER}/files/zz/ro"
+    assert www(f'chmod 555 "{folder}"').returncode == 0
+    try:
+        query = _post(
+            feed_user, VIEW.format("delete"), {"action": "trash", "ids[]": [photo]}
+        )[1]
+    finally:
+        assert www(f'chmod 755 "{folder}"').returncode == 0
+    assert (query["done"], query["why[trash_failed]"]) == (["0"], ["1"])
+    assert "deleted" not in query
+    assert psql(f"SELECT path FROM oc_filecache WHERE fileid = {photo};").strip() == (
+        "files/zz/ro/x.jpg"
     )
 
 
@@ -1212,6 +1328,13 @@ def test_trash_takes_only_checked_delete_candidates(feed, feed_user, enabled):
     assert query["why[not_member]"] == ["1"]
     paths = psql(f"SELECT path FROM oc_filecache WHERE fileid = {d};").strip()
     assert paths.startswith("files_trashbin/files/d.jpg.d")
+    assert (
+        psql(
+            "SELECT count(*) FROM oc_activity "
+            f"WHERE subject = 'deleted_self' AND object_id = {d};"
+        ).strip()
+        == "1"
+    )
     assert _ids(_feed_http(feed_user, VIEW.format("delete"))[1]) == [
         str(feed["e"]),
         str(f),

@@ -13,11 +13,12 @@ $first = $_['first'];
 		<p class="notice">That group is not in the file any more.</p>
 	<?php elseif ($_['trashed'] >= 0): ?>
 		<?php $refused = array_sum($_['refused']); ?>
-		<?php if ($_['trashed'] === 0 && $refused === 0): ?>
+		<?php if ($_['trashed'] === 0 && $refused === 0 && $_['deleted'] === 0): ?>
 			<p class="notice">Nothing selected.</p>
 		<?php else: ?>
 			<?php $list = array_map(static fn (string $why, int $count): string => "$count $why", array_keys($_['refused']), $_['refused']); ?>
 			<p class="notice"><?php p($_['trashed']); ?> moved to the trash, <?php p($refused); ?> refused<?php p($refused > 0 ? ': ' . implode(', ', $list) : ''); ?>.</p>
+			<?php if ($_['deleted'] > 0): ?><p class="notice error"><?php p($_['deleted']); ?> deleted for good: the trash did not keep them.</p><?php endif; ?>
 		<?php endif; ?>
 	<?php endif; ?>
 	<p>Groups left: <?php p($_['groups']); ?>. Photos that can go to the trash: <?php p($_['offered']); ?>. The checks run again when you click.</p>

@@ -18,6 +18,7 @@ import xml.etree.ElementTree as ET
 import pytest
 from conftest import www
 from test_app import URL, USER, _bridge, _http, _occ
+from test_app import _post as _redirect
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUECKSCHAU_DEVSTACK") != "1", reason="needs RUECKSCHAU_DEVSTACK=1"
@@ -201,13 +202,31 @@ def test_member_without_fewer_pixels_than_the_keeper_is_refused(tree, tmp_path, 
     assert _trash() == {}
 
 
-def test_a_failed_trash_move_leaves_the_file(tree, bridge_dir):
-    """A trash that takes no file leaves it in place and the id is refused."""
-    _occ("user:setting", USER, "files_trashbin", "trashbin_size", "1")
+TRASH_SIZE = "files_trashbin", "trashbin_size"
+
+
+@pytest.mark.parametrize(
+    ("limit", "unlimit"),
+    [
+        (("user:setting", USER, *TRASH_SIZE, "1"),
+         ("user:setting", USER, *TRASH_SIZE, "--delete")),
+        (("config:app:set", *TRASH_SIZE, "--value=1"),
+         ("config:app:delete", *TRASH_SIZE)),
+    ],
+    ids=["user", "app"],
+)  # fmt: skip
+def test_a_file_larger_than_the_trash_takes_stays(tree, bridge_dir, limit, unlimit):
+    """A file at the trash size limit stays; a delete would remove it for good.
+
+    The web process caches app values for 3 s, so the test waits after each change.
+    """
+    _occ(*limit)
+    time.sleep(4)
     try:
         _post(tree["keep.jpg"], "trash", [tree["a.jpg"]])
     finally:
-        _occ("user:setting", USER, "files_trashbin", "trashbin_size", "--delete")
+        _occ(*unlimit)
+        time.sleep(4)
     assert _exists("a.jpg")
     assert _trash() == {}
     assert _journal(bridge_dir)[-1] == [
@@ -215,6 +234,29 @@ def test_a_failed_trash_move_leaves_the_file(tree, bridge_dir):
         "",
         str(tree["a.jpg"]),
     ]
+
+
+def test_a_member_deleted_for_good_is_reported(tree, bridge_dir):
+    """A member that the trash does not keep counts as deleted, not as trashed."""
+    admin = {"user": USER, "password": os.environ["RUECKSCHAU_TEST_PASSWORD"]}
+    query = _redirect(
+        admin,
+        f"{PAGE}/{tree['keep.jpg']}",
+        {"action": "trash", "ids[]": [tree["a.jpg"]]},
+        {"X-NC-Skip-Trashbin": "true"},
+    )[1]
+    assert (query["trashed"], query["deleted"]) == (["0"], ["1"])
+    assert not _exists("a.jpg")
+    assert _trash() == {}
+    lines = www('cat "$1/journal.tsv"', bridge_dir).stdout.splitlines()
+    assert lines[-1].split("\t")[1:] == [
+        f"deleted:1999:{tree['keep.jpg']}",
+        str(tree["a.jpg"]),
+        "",
+    ]
+    page = _http(PAGE + "?trashed=0&deleted=1")[1]
+    assert "1 deleted for good: the trash did not keep them." in page
+    assert "Nothing selected" not in page
 
 
 def test_a_member_changed_since_the_run_is_refused(tree, bridge_dir):

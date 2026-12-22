@@ -365,16 +365,30 @@ when the user clicks:
   "changed since the run".
 - The trash app is on for the user. If it is off, the service refuses
   every id and deletes nothing.
+- The file is in no album of Photos, of any user. If the service cannot
+  read the albums (Photos is off), it refuses every id.
+- The file is smaller than the trash size limit: the user value
+  `trashbin_size` of `files_trashbin`, else its app value. The trash
+  refuses a larger file, and the delete then removes it for good.
 
-A file that passes goes through `Trashbin::move2trash()` of the trash
-app. The call reports failure. The service counts the file as trashed
-only when the call returns true and the file is gone from the files of
-the user. Otherwise the file stays and the service refuses the id. The
-user can restore a trashed file. The app never deletes for good. The
-trash retention of the host (`trashbin_retention_obligation`) also
+A file that passes goes through the normal delete of Nextcloud
+(`Node::delete()`). So the trash app and the listeners of other apps,
+such as Photos and Activity, see the delete. Then the service reads
+where the file went:
+
+- The file is still in the files of the user: the service refuses the
+  id with the reason "the trash did not take the file".
+- Nextcloud still holds the file: it is in the trash, and the user can
+  restore it.
+- The file is gone: the trash app deleted it for good. It does that
+  when its move fails, or when another app keeps the file out of the
+  trash. The page names the number of such files.
+
+The trash retention of the host (`trashbin_retention_obligation`) also
 removes trashed files after its time. Each call adds one line to
 `journal.tsv`: time, `trash:<year>:<group>`, the trashed ids and the
-refused ids.
+refused ids. A delete for good adds the line `deleted:<year>:<group>`
+with the ids of the deleted files.
 
 ### 2.6 Feed for each user
 
@@ -472,12 +486,15 @@ Checks: each page reads the files of the session user only. An action
 takes only the ids of the view of a live result. It reads each file
 through the user folder of the session user. The trash takes only files
 that the user owns and that are no favorite. It refuses files in a
-protected folder (2.5) and files changed after the run. Each delete
+protected folder, files in an album, files larger than the trash takes
+(2.5) and files changed after the run. Each delete
 candidate names its keeper, the top own photo of its burst (column
 `keeper` of `photos.tsv`). A candidate goes only while its keeper
 exists and is not newer than the run. The copies review (2.5) uses the
-same check, so the two pages never empty a burst. The journal
-line of the trash has the label `trash:feed:<user>:<result>`. The line of
+same check, so the two pages never empty a burst. The page shows the
+keeper beside each candidate. The journal
+line of the trash has the label `trash:feed:<user>:<result>`; a delete
+for good (2.5) adds the line `deleted:feed:<user>:<result>`. The line of
 an album add has the label `album:feed:<user>:<name>`. The favorites take only
 files that the user can read.
 

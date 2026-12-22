@@ -147,7 +147,10 @@ run0 systemctl enable --now rueckschau-request.path
 The page `Copies` of a year lists groups of strict copies, one group at
 a time. The checked members go to the trash of the user, and the user can
 restore them. The trash app must be on for the user. If it is off, the
-page offers nothing.
+page offers nothing. The page and the delete view of the feed keep a
+photo that is in an album or larger than the trash takes. When the trash
+app deletes a photo for good, for example because its move failed, the
+page says so.
 
 Set the protected folders in the administration settings of the app,
 one folder per line, relative to the files of the user, for example

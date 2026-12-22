@@ -8,7 +8,7 @@ $verb = ['favorite' => 'marked as favorite', 'album' => 'added to the album', 'h
 $about = [
 	'picks' => 'Your favorites of this result, then the best photo of one motive after the other, up to the size of the scope. With more favorites than the size, the picks come from your favorites only.',
 	'best' => 'The top photo of each motive: a motive is a group of photos of one event that look alike.',
-	'delete' => 'Each photo here has a better own shot of the same motive and moment; a better photo that others share does not count. Only your own files go to the trash, never a favorite and never a file in a folder that the admin protects. The checks run again when you click.',
+	'delete' => 'Each photo here has a better own shot of the same motive and moment; a better photo that others share does not count. Beside each photo is the shot that stays. Only your own files go, never a favorite, a photo in an album or a file in a folder that the admin protects. Nextcloud moves them to the trash; the page says when the trash does not keep one. The checks run again when you click.',
 ];
 $delete = $_['view'] === 'delete';
 ?>
@@ -29,6 +29,7 @@ $delete = $_['view'] === 'delete';
 		<?php $refused = array_sum($_['refused']); ?>
 		<?php $list = array_map(static fn (string $why, int $count): string => "$count $why", array_keys($_['refused']), $_['refused']); ?>
 		<p class="notice"><?php p($_['done']); ?> <?php p($verb[$_['act']]); ?><?php if ($_['album'] !== null): ?> <strong><?php p($_['album']); ?></strong><?php endif; ?>, <?php p($refused); ?> refused<?php p($refused > 0 ? ': ' . implode(', ', $list) : ''); ?>.</p>
+		<?php if ($_['deleted'] > 0): ?><p class="notice error"><?php p($_['deleted']); ?> deleted for good: the trash did not keep them.</p><?php endif; ?>
 	<?php endif; ?>
 	<?php if ($_['error'] !== ''): ?>
 		<p class="notice error"><?php p(ucfirst($_['error'])); ?>.</p>
@@ -51,6 +52,7 @@ $delete = $_['view'] === 'delete';
 							</span>
 						</label>
 						<a href="<?php p($photo['open']); ?>" class="open">Open</a>
+						<?php if ($delete && $photo['keeper'] !== null): ?><a href="<?php p($photo['keeper']['open']); ?>" class="keeper"><img src="<?php p($photo['keeper']['thumb']); ?>" width="48" height="48" loading="lazy" alt="Keeper of photo <?php p($photo['fileid']); ?>"> Stays</a><?php endif; ?>
 						<?php if ($delete && $photo['why'] !== null): ?><small>Not for the trash: <?php p($_['reasons'][$photo['why']]); ?></small><?php endif; ?>
 					</li>
 				<?php endforeach; ?>

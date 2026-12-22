@@ -88,7 +88,7 @@ class FeedController extends Controller {
 	#[FrontpageRoute(verb: 'GET', url: '/feed/{result}/{view}', requirements: ['result' => self::RESULT, 'view' => self::VIEW])]
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function view(string $result, string $view, int $page = 1, int $done = -1, string $act = '', array $why = [], string $album = '', string $error = ''): TemplateResponse|RedirectResponse {
+	public function view(string $result, string $view, int $page = 1, int $done = -1, int $deleted = 0, string $act = '', array $why = [], string $album = '', string $error = ''): TemplateResponse|RedirectResponse {
 		$userId = $this->userId();
 		$found = $this->feed->result($userId, $result);
 		if ($found === null) {
@@ -97,7 +97,8 @@ class FeedController extends Controller {
 		$views = $this->feed->views($userId, [$result])[$result];
 		[$page, $pages, $ids] = self::page($views[$view], $page, self::PHOTOS);
 		$favorites = array_flip($this->feed->favorites($userId));
-		$verdicts = $view === 'delete' ? $this->feed->deleteVerdicts($userId, $result, $ids) : [];
+		$keepers = $view === 'delete' ? $this->feed->keepers($userId, $result, $ids) : [];
+		$verdicts = $view === 'delete' ? $this->feed->deleteVerdicts($userId, $keepers) : [];
 		$link = fn (string $v, array $query = []): string => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result, 'view' => $v] + $query);
 		$refused = [];
 		foreach ($why as $key => $count) {
@@ -117,6 +118,10 @@ class FeedController extends Controller {
 				'open' => $this->urls->linkToRoute('files.view.showFile', ['fileid' => $id]),
 				'favorite' => isset($favorites[$id]),
 				'why' => $verdicts[$id] ?? null,
+				'keeper' => isset($keepers[$id]) ? [
+					'thumb' => $this->thumb($keepers[$id]),
+					'open' => $this->urls->linkToRoute('files.view.showFile', ['fileid' => $keepers[$id]]),
+				] : null,
 			], $ids),
 			'reasons' => ApplyService::WHY,
 			'page' => $page,
@@ -127,6 +132,7 @@ class FeedController extends Controller {
 			'decide' => $this->urls->linkToRoute('rueckschau.feed.decide', ['result' => $result]),
 			'back' => $this->urls->linkToRoute('rueckschau.feed.index'),
 			'done' => $done,
+			'deleted' => max(0, $deleted),
 			'act' => $act,
 			'album' => $act === 'album' ? $this->albumOf($userId, $album) : null,
 			'refused' => $refused,
@@ -149,7 +155,7 @@ class FeedController extends Controller {
 		}
 		return $this->to('rueckschau.feed.view', $query + [
 			'act' => $action, 'done' => $done['done'], 'why' => array_count_values($done['refused']),
-		] + ($action === 'album' ? ['album' => $album] : []));
+		] + array_filter(['deleted' => $done['deleted'] ?? 0]) + ($action === 'album' ? ['album' => $album] : []));
 	}
 
 	#[FrontpageRoute(verb: 'POST', url: '/feed/{result}', requirements: ['result' => self::RESULT])]

@@ -33,7 +33,7 @@ class CopiesController extends Controller {
 
 	#[FrontpageRoute(verb: 'GET', url: '/copies/{year}', requirements: ['year' => '[0-9]{4}'])]
 	#[NoCSRFRequired]
-	public function index(string $year, int $trashed = -1, array $why = [], int $stale = 0): TemplateResponse|NotFoundResponse {
+	public function index(string $year, int $trashed = -1, int $deleted = 0, array $why = [], int $stale = 0): TemplateResponse|NotFoundResponse {
 		$groups = $this->bridge->copies($year);
 		if ($groups === null) {
 			return new NotFoundResponse();
@@ -71,6 +71,7 @@ class CopiesController extends Controller {
 			'thumb' => $thumb,
 			'action' => $first === null ? '' : $this->urls->linkToRoute('rueckschau.copies.act', ['year' => $year, 'group' => $first['id']]),
 			'trashed' => $trashed,
+			'deleted' => max(0, $deleted),
 			'refused' => $counts,
 			'reasons' => ApplyService::WHY,
 			'stale' => $stale === 1,
@@ -89,7 +90,7 @@ class CopiesController extends Controller {
 				$this->service->skipGroup($userId, $year, $group);
 			} elseif ($action === 'trash') {
 				$done = $this->service->trashCopies($userId, $year, $group, array_map('intval', array_filter($ids, 'is_scalar')));
-				$query = ['trashed' => count($done['trashed']), 'why' => array_count_values($done['refused'])];
+				$query = ['trashed' => count($done['trashed']), 'why' => array_count_values($done['refused'])] + array_filter(['deleted' => count($done['deleted'])]);
 			} else {
 				return new DataResponse(['message' => 'action must be trash or skip'], Http::STATUS_BAD_REQUEST);
 			}

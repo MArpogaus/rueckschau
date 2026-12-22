@@ -226,6 +226,20 @@
 	text-decoration: underline;
 }
 
+#rueckschau-photos .keeper {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.9em;
+}
+
+#rueckschau-photos .keeper img {
+	width: 48px;
+	height: 48px;
+	object-fit: cover;
+	border-radius: var(--border-radius);
+}
+
 #rueckschau-photos .notice.error {
 	color: var(--color-error-text, var(--color-error));
 }

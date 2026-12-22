@@ -6,7 +6,6 @@ namespace OCA\Rueckschau\Service;
 
 use OCA\Photos\Album\AlbumMapper;
 use OCA\Photos\Exception\AlreadyInAlbumException;
-use OCA\Files_Trashbin\Trashbin;
 use OCP\App\IAppManager;
 use OCP\Config\IUserConfig;
 use OCP\DB\Exception;
@@ -32,10 +31,13 @@ class ApplyService {
 	public const WHY = [
 		'trash_off' => 'the trash is not enabled for the user',
 		'favorites_unreadable' => 'the favorites cannot be read',
+		'albums_unreadable' => 'the albums cannot be read',
 		'keeper' => 'is the keeper',
 		'not_file' => 'not a file that the user owns',
 		'favorite' => 'favorite',
 		'protected' => 'protected folder',
+		'album' => 'in an album',
+		'trash_small' => 'larger than the trash takes',
 		'keeper_gone' => 'the keeper is gone',
 		'changed' => 'changed since the run',
 		'pixels' => 'the member has no fewer pixels than the keeper',
@@ -246,11 +248,12 @@ class ApplyService {
 	}
 
 	/**
-	 * Move the checked members of one group of the year to the trash of the user.
-	 * Never deletes for good: a member stays when the trash move fails.
+	 * Delete the checked members of one group of the year through Nextcloud,
+	 * which moves them to the trash of the user. The result says where each
+	 * file went (see trash).
 	 *
 	 * @param int[] $ids
-	 * @return array{trashed: int[], refused: array<int, string>} refused by file id, with a key of WHY
+	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 */
 	public function trashCopies(string $userId, string $year, int $group, array $ids): array {
 		$found = $this->bridge->copies($year)[$group] ?? null;
@@ -265,7 +268,9 @@ class ApplyService {
 	 * Check each delete candidate of a feed view, and each member of a group
 	 * of copies. A null value means that the file may go to the trash now; a
 	 * key of WHY says why it may not. A file that is newer than $since (the
-	 * time of the engine file) changed after the run.
+	 * time of the engine file) changed after the run. A file in an album of
+	 * any user stays. A file that the trash refuses for its size stays,
+	 * because a delete that the trash refuses deletes the file for good.
 	 *
 	 * @param int[] $ids
 	 * @return array<int, ?string> by file id
@@ -276,15 +281,24 @@ class ApplyService {
 		$home = $this->root->getUserFolder($userId);
 		$favorites = $this->tagManager->load('files', [], false, $userId)?->getFavorites();
 		$folders = $this->protectedFolders();
+		$limit = $this->trashLimit($userId);
+		try {
+			$albums = $this->container->get(AlbumMapper::class);
+		} catch (\Throwable) {
+			$albums = null;
+		}
 		$verdicts = [];
 		foreach (array_unique($ids) as $id) {
 			$node = $this->file($home, $userId, $id);
 			$verdicts[$id] = match (true) {
 				!$trash => 'trash_off',
 				!is_array($favorites) => 'favorites_unreadable',
+				$albums === null => 'albums_unreadable',
 				$node === null => 'not_file',
 				in_array($id, $favorites, true) => 'favorite',
 				$this->isProtected($home->getRelativePath($node->getPath()), $folders) => 'protected',
+				$albums->getForFile($id) !== [] => 'album',
+				$limit >= 0 && $node->getSize() >= $limit => 'trash_small',
 				$node->getMTime() > $since => 'changed',
 				default => null,
 			};
@@ -293,12 +307,26 @@ class ApplyService {
 	}
 
 	/**
-	 * Move delete candidates of a feed view to the trash of the user. Never
-	 * deletes for good. A candidate goes only while its keeper exists.
+	 * The size from which the trash refuses a file of the user, as the trash
+	 * app reads it: the user value, else the app value; -1 means no limit.
+	 */
+	private function trashLimit(string $userId): float {
+		$user = $this->userConfig->getValueString($userId, 'files_trashbin', 'trashbin_size', '-1');
+		if (is_numeric($user) && (float)$user > -1) {
+			return (float)$user;
+		}
+		$app = $this->appConfig->getValueString('files_trashbin', 'trashbin_size', '-1');
+		return is_numeric($app) ? (float)$app : -1.0;
+	}
+
+	/**
+	 * Delete candidates of a feed view through Nextcloud, which moves them to
+	 * the trash of the user. A candidate goes only while its keeper exists.
+	 * The result says where each file went (see trash).
 	 *
 	 * @param int[] $ids
 	 * @param array<int, int> $keepers keeper file id by file id
-	 * @return array{trashed: int[], refused: array<int, string>} refused by file id, with a key of WHY
+	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 */
 	public function trashFiles(string $userId, array $ids, array $keepers, int $since, string $label): array {
 		return $this->trash($userId, $ids, $this->keeperVerdicts($userId, $keepers, $since), $label);
@@ -395,32 +423,41 @@ class ApplyService {
 	}
 
 	/**
+	 * Delete each passed file through Nextcloud, so that the trash app and
+	 * the listeners of other apps see the delete. The trash app deletes a
+	 * file for good when its move fails or another app keeps the file out
+	 * of the trash. So the result reads where each file went: refused when
+	 * it stays in the files of the user, trashed when Nextcloud still holds
+	 * it (in the trash), deleted when it is gone.
+	 *
 	 * @param int[] $ids
 	 * @param array<int, ?string> $verdicts by file id
-	 * @return array{trashed: int[], refused: array<int, string>}
+	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>}
 	 */
 	private function trash(string $userId, array $ids, array $verdicts, string $label): array {
 		$home = $this->root->getUserFolder($userId);
 		$trashed = [];
+		$deleted = [];
 		$refused = [];
 		try {
 			foreach (array_unique($ids) as $id) {
-				if (!array_key_exists($id, $verdicts)) {
-					$refused[$id] = 'not_member';
-				} elseif ($verdicts[$id] !== null) {
-					$refused[$id] = $verdicts[$id];
-				} elseif ($this->moveToTrash($home, $userId, $id)) {
-					$trashed[] = $id;
-				} else {
-					$refused[$id] = 'trash_failed';
-				}
+				$why = array_key_exists($id, $verdicts) ? $verdicts[$id] : 'not_member';
+				$why ??= $this->delete($home, $userId, $id);
+				match ($why) {
+					'trashed' => $trashed[] = $id,
+					'deleted' => $deleted[] = $id,
+					default => $refused[$id] = $why,
+				};
 			}
 		} finally {
 			if ($trashed !== [] || $refused !== []) {
 				$this->journal("trash:$label", $trashed, array_keys($refused));
 			}
+			if ($deleted !== []) {
+				$this->journal("deleted:$label", $deleted, []);
+			}
 		}
-		return ['trashed' => $trashed, 'refused' => $refused];
+		return ['trashed' => $trashed, 'deleted' => $deleted, 'refused' => $refused];
 	}
 
 	/**
@@ -441,19 +478,19 @@ class ApplyService {
 		}
 	}
 
-	private function moveToTrash(Folder $home, string $userId, int $id): bool {
-		$node = $this->file($home, $userId, $id);
-		$path = $node === null ? null : $home->getRelativePath($node->getPath());
-		if ($path === null || !class_exists(Trashbin::class)) {
-			return false;
-		}
+	/**
+	 * @return string trashed, deleted or trash_failed
+	 */
+	private function delete(Folder $home, string $userId, int $id): string {
 		try {
-			$moved = Trashbin::move2trash($path);
+			$this->file($home, $userId, $id)?->delete();
 		} catch (\Throwable $e) {
-			$this->logger->warning('rueckschau: the trash move failed: ' . $e->getMessage());
-			return false;
+			$this->logger->warning('rueckschau: the delete failed: ' . $e->getMessage());
 		}
-		return $moved && $this->file($home, $userId, $id) === null;
+		if ($this->file($home, $userId, $id) !== null) {
+			return 'trash_failed';
+		}
+		return $this->root->getFirstNodeById($id) === null ? 'deleted' : 'trashed';
 	}
 
 	private function file(Folder $home, string $userId, int $id): ?File {

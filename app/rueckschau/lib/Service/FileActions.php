@@ -167,9 +167,9 @@ class FileActions {
 	 * @return string[] path prefixes relative to the files root of the user
 	 */
 	public function protectedFolders(): array {
-		$raw = $this->appConfig->getValueString('rueckschau', 'protected_folders', '[]');
-		$stored = json_decode(\Normalizer::normalize($raw) ?: $raw, true);
-		return is_array($stored) ? array_values(array_filter($stored, 'is_string')) : [];
+		$stored = json_decode($this->appConfig->getValueString('rueckschau', 'protected_folders', '[]'), true);
+		$folders = is_array($stored) ? array_filter($stored, 'is_string') : [];
+		return array_values(array_map(static fn (string $path): string => rtrim(\Normalizer::normalize($path) ?: $path, '/'), $folders));
 	}
 
 	/**

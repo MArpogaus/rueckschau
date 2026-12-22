@@ -1031,20 +1031,31 @@ def test_live_photos_of_one_name_all_go_to_the_trash(feed, feed_user, tmp_path):
     assert all(_path(photo).startswith("files_trashbin/files/l.") for photo in photos)
 
 
-def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path):
-    """The admin form sets the folders; a candidate below one stays.
+def _protect_by_form():
+    form = {"folders": "/zz/pru\u0308f/\n"}
+    assert _http("/apps/rueckschau/protected", form)[0] == 303
 
-    The form gets the name with a decomposed umlaut, as macOS writes it.
+
+def _protect_by_occ():
+    value = json.dumps(["/zz/pru\u0308f/"])
+    _occ("config:app:set", "rueckschau", "protected_folders", f"--value={value}")
+    time.sleep(4)
+
+
+@pytest.mark.parametrize("protect", [_protect_by_form, _protect_by_occ])
+def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path, protect):
+    """A candidate below a protected folder stays.
+
+    The name has a decomposed umlaut, as macOS writes it. `occ` gets it
+    with JSON escapes.
     """
     path = f"/remote.php/dav/files/{FEED_USER}/zz/pr%C3%BCf"
-    assert _feed_http(feed_user, path, method="MKCOL")[0] == 201
-    photo = _own_file(feed_user, "prüf/p.jpg")
-    _stage_delete(tmp_path, [photo], _own_file(feed_user, "protk.jpg"))
+    assert _feed_http(feed_user, path, method="MKCOL")[0] in {201, 405}
+    name = protect.__name__ + ".jpg"
+    photo = _own_file(feed_user, f"prüf/{name}")
+    _stage_delete(tmp_path, [photo], _own_file(feed_user, name))
     try:
-        assert (
-            _http("/apps/rueckschau/protected", {"folders": "/zz/pru\u0308f/\n"})[0]
-            == 303
-        )
+        protect()
         page = _feed_http(feed_user, VIEW.format("delete"))[1]
         query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})
         assert _http("/apps/rueckschau/protected", {"folders": "/a/../b"})[0] == 400
@@ -1053,7 +1064,7 @@ def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path):
         time.sleep(4)
     assert "Not for the trash: protected folder" in page
     assert (query[1]["done"], query[1]["why[protected]"]) == (["0"], ["1"])
-    assert _path(photo) == "files/zz/prüf/p.jpg"
+    assert _path(photo) == f"files/zz/prüf/{name}"
 
 
 TRASH_SIZE = "files_trashbin", "trashbin_size"

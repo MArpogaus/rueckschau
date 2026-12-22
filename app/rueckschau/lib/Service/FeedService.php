@@ -71,12 +71,14 @@ class FeedService {
 	 */
 	public function views(string $userId, array $ids): array {
 		$hidden = $this->decisions->of($userId, Decisions::HIDDEN_PHOTO);
+		$trashed = $this->decisions->of($userId, Decisions::TRASHED_PHOTO);
+		$time = $this->files->time($userId);
 		return array_map(static fn (array $views): array => array_combine(
 			array_keys($views),
 			array_map(
 				static fn (string $view, array $fileIds): array => array_values(array_filter(
 					$fileIds,
-					static fn (int $fileId): bool => !array_key_exists("$view:$fileId", $hidden),
+					static fn (int $fileId): bool => !array_key_exists("$view:$fileId", $hidden) && !array_key_exists("$time:$fileId", $trashed),
 				)),
 				array_keys($views),
 				$views,
@@ -127,12 +129,9 @@ class FeedService {
 			if ($view !== 'delete') {
 				throw new FeedException('trash_view');
 			}
-			$done = $this->actions->trashFiles($userId, $members, $this->keepers($userId, $id, $members), $this->files->time($userId), "feed:$userId:$id");
-			$gone = array_merge(...array_map(
-				static fn (string $v): array => array_map(static fn (int $fileId): string => "$v:$fileId", [...$done['trashed'], ...$done['deleted']]),
-				FeedFiles::VIEWS,
-			));
-			$this->decisions->add($userId, Decisions::HIDDEN_PHOTO, $gone);
+			$time = $this->files->time($userId);
+			$done = $this->actions->trashFiles($userId, $members, $this->keepers($userId, $id, $members), $time, "feed:$userId:$id");
+			$this->addTrashed($userId, $time, [...$done['trashed'], ...$done['deleted']]);
 			return ['done' => count($done['trashed']), 'deleted' => count($done['deleted']), 'refused' => $refused + $done['refused']];
 		}
 		if ($action === 'hide') {
@@ -169,7 +168,23 @@ class FeedService {
 	}
 
 	/**
-	 * @throws FeedException when the period of the result has not ended
+	 * Keep files out of the views until a run writes newer feed files. Then
+	 * the export knows whether a file came back from the trash.
+	 *
+	 * @param int $time the time of the feed files
+	 * @param int[] $ids
+	 */
+	private function addTrashed(string $userId, int $time, array $ids): void {
+		$old = array_filter(
+			array_keys($this->decisions->of($userId, Decisions::TRASHED_PHOTO)),
+			static fn (string $object): bool => !str_starts_with($object, "$time:"),
+		);
+		$this->decisions->remove($userId, Decisions::TRASHED_PHOTO, $old);
+		$this->decisions->add($userId, Decisions::TRASHED_PHOTO, array_map(static fn (int $id): string => "$time:$id", $ids));
+	}
+
+	/**
+	 * @throws FeedException when a later run still adds photos to the result
 	 */
 	public function hide(string $userId, string $id): bool {
 		$result = $this->result($userId, $id);

@@ -814,7 +814,7 @@ def test_a_delete_for_good_is_reported(feed, feed_user, tmp_path, enabled):
         {"X-NC-Skip-Trashbin": "true"},
     )[1]
     assert (query["done"], query["deleted"]) == (["0"], ["1"])
-    assert f"photo-hidden\tdelete:{photo}\t" in _decisions()
+    assert _trashed() == [trashed, photo]
     assert (
         psql(f"SELECT count(*) FROM oc_filecache WHERE fileid = {photo};").strip()
         == "0"
@@ -853,6 +853,13 @@ def test_a_failed_delete_leaves_the_file(feed, feed_user, tmp_path):
     )
 
 
+def _trashed():
+    """Return the ids of the trash records, all of one feed, in their order."""
+    rows = [r.split("\t")[1] for r in _decisions() if r.startswith("photo-trashed\t")]
+    assert len({row.split(":")[0] for row in rows}) <= 1
+    return sorted((int(row.split(":")[1]) for row in rows), reverse=True)
+
+
 def _path(fileid):
     """Return the path of a file in the file cache, empty when it is gone."""
     return psql(f"SELECT path FROM oc_filecache WHERE fileid = {fileid};").strip()
@@ -874,9 +881,14 @@ LABEL = f"trash:feed:{FEED_USER}:year:1999"
 
 
 def test_a_trashed_candidate_restores(feed, feed_user, tmp_path):
-    """The trash needs the CSRF check, and a trashed candidate comes back."""
-    photo = _own_file(feed_user, "rs.jpg")
-    _stage_delete(tmp_path, [photo], _own_file(feed_user, "rsk.jpg"))
+    """The trash needs the CSRF check, and a trashed candidate comes back.
+
+    It comes back to the views with the next feed files, whose first trash
+    drops the records of the old feed.
+    """
+    photo, keeper = _own_file(feed_user, "rs.jpg"), _own_file(feed_user, "rsk.jpg")
+    other = _own_file(feed_user, "rso.jpg")
+    _stage_delete(tmp_path, [photo], keeper)
     data = TRASH | {"ids[]": [photo]}
     assert _feed_http(feed_user, VIEW.format("delete"), data)[0] == 412
     assert _path(photo) == "files/zz/rs.jpg"
@@ -894,6 +906,15 @@ def test_a_trashed_candidate_restores(feed, feed_user, tmp_path):
     )
     assert status == 201
     assert _path(photo) == "files/zz/rs.jpg"
+    assert _ids(_feed_http(feed_user, VIEW.format("delete"))[1]) == []
+    assert _trashed() == [photo]
+    time.sleep(1)
+    _stage_delete(tmp_path, [photo, other], keeper)
+    page = _feed_http(feed_user, VIEW.format("delete"))[1]
+    assert _ids(page) == [str(photo), str(other)]
+    data = TRASH | {"ids[]": [other]}
+    assert _post(feed_user, VIEW.format("delete"), data)[1]["done"] == ["1"]
+    assert _trashed() == [other]
 
 
 def test_trash_keeps_a_photo_in_a_protected_folder(feed, feed_user, tmp_path):
@@ -1046,6 +1067,4 @@ def test_trash_takes_only_checked_delete_candidates(feed, feed_user, enabled):
     for view in ("picks", "best"):
         page = _feed_http(feed_user, f"/apps/rueckschau/feed/{TRIP_ID}/{view}")[1]
         assert str(d) not in _ids(page)
-    assert {f"photo-hidden\t{v}:{d}\t" for v in ("picks", "best", "delete")} <= set(
-        _decisions()
-    )
+    assert _trashed() == [d]

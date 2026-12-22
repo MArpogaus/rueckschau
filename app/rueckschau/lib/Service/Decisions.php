@@ -10,6 +10,7 @@ use OCP\IDBConnection;
 
 class Decisions {
 	public const HIDDEN_PHOTO = 'photo-hidden';
+	public const TRASHED_PHOTO = 'photo-trashed';
 	public const HIDDEN_RESULT = 'result-hidden';
 	public const SAVED_RESULT = 'result-saved';
 	public const FEED_FAVORITE = 'favorite-feed';

@@ -315,7 +315,12 @@ the result back and keeps the album.
 
 Decisions: the table `rueckschau_decisions` holds the hides and the
 saved results, per user. A hidden photo stays hidden in the same view
-of each result. A photo that went to the trash is hidden in each view.
+of each result. A photo that went to the trash is hidden in each view
+until the next run (kind `photo-trashed`, with the time of the feed
+files). The export of that run knows whether the user restored it. The
+next trash deletes the records of older feed files. A photo that goes to
+the trash during a run can show once more until the next night. The
+trash refuses it then.
 A result stays saved or hidden while its id stays. A trip keeps its
 id while its first day keeps its photos (photosieve design 3.3). When an admin
 deletes a user, the app deletes the decisions and the feed files of the
@@ -361,7 +366,8 @@ files that the user can read.
   each action, the CSRF check and the settings form. Deleting the user
   deletes its decisions.
 - Trash on the dev stack (`test/test_app.py`): a trashed candidate is
-  in the trash and restores. A favorite stays, and so does a candidate
+  in the trash and restores, and the next feed files show it again. A
+  favorite stays, and so does a candidate
   in a protected folder or in an album. A file larger than the trash
   takes stays, and so does a candidate or keeper changed since the run. Nothing goes while
   the trash app is off.

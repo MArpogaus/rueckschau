@@ -53,7 +53,8 @@ class FeedFiles {
 
 	/**
 	 * The photos of the view delete of one result. Each has its keeper, the
-	 * top own photo of its burst, and the etags of both files in the run.
+	 * top own photo of its burst or its larger copy, and the etags of both
+	 * files in the run.
 	 *
 	 * @return array<int, array{keeper: int, etag: string, keeper_etag: string}> by file id
 	 */

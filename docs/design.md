@@ -181,7 +181,7 @@ the containers. A log alert rule reports a failed
 ### 2.4 Trash
 
 The view `delete` of the feed (2.5) is the only path to the trash.
-`FileActions::trashFiles` is the write path. It checks each id again
+`FileActions::trash` is the write path. It checks each id again
 when the user clicks:
 
 - The id is a delete candidate of the view.

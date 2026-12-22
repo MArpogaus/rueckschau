@@ -18,7 +18,7 @@ $notice = $_['notice'];
 			<input type="hidden" name="page" value="<?php p($_['page']); ?>">
 			<?php if ($notice['kind'] === 'saved'): ?>
 				<?php if ($notice['album'] !== null): ?>
-					The album <strong><?php p($notice['album']); ?></strong> holds the picks of <?php p($notice['title']); ?>. The run never changes it.
+					The album <strong><?php p($notice['album']); ?></strong> holds the picks of <?php p($notice['title']); ?> that you own. The run never changes it.
 				<?php else: ?>
 					<?php p($notice['title']); ?> is saved.
 				<?php endif; ?>
@@ -47,7 +47,7 @@ $notice = $_['notice'];
 			<?php if (in_array('taste', array_column($_['cards'], 'score'), true)): ?>
 				The order follows your taste: the backtest of your favorites passed.
 			<?php else: ?>
-				The order follows the quality of the photos. It follows your taste after you name at least 2 book years that are not assisted, and the backtest of your favorites passes.
+				The order follows the quality of the photos. It follows your taste after you name at least 3 book years, 2 of them not assisted, and the backtest of your favorites passes.
 			<?php endif; ?>
 			<a href="<?php p($_['settings']); ?>">Scopes and years</a>
 			<?php if ($_['years'] !== ''): ?> · <a href="<?php p($_['years']); ?>">Year runs</a><?php endif; ?>
@@ -59,7 +59,9 @@ $notice = $_['notice'];
 				<a href="<?php p($s['url']); ?>"<?php if ($s['name'] === $_['scope']): ?> aria-current="page"<?php endif; ?>><?php p($s['name']); ?>: <?php p($s['count']); ?></a>
 			<?php endforeach; ?>
 		</p>
-		<?php if ($_['cards'] === []): ?>
+		<?php if ($_['cards'] === [] && $_['scope'] !== ''): ?>
+			<p>No live result in this scope.</p>
+		<?php elseif ($_['cards'] === []): ?>
 			<p>No live result. <?php p($_['kept']['saved']); ?> saved as albums, <?php p($_['kept']['hidden']); ?> hidden. A year whose photos wait for the index shows up after a later night.</p>
 		<?php endif; ?>
 		<ul class="cards">
@@ -71,7 +73,7 @@ $notice = $_['notice'];
 						<?php endif; ?>
 					</a>
 					<h3><a href="<?php p($card['links']['picks']); ?>"><?php p($card['title']); ?></a></h3>
-					<small><?php p($card['start']); ?><?php if ($card['end'] !== $card['start']): ?> to <?php p($card['end']); ?><?php endif; ?>, <?php p($count($card['photos'], 'photo')); ?>, <?php p($count($card['favorites'], 'favorite')); ?>. <?php p($order[$card['score']] ?? ''); ?></small>
+					<small><?php p($card['scope']); ?> · <?php p($card['start']); ?><?php if ($card['end'] !== $card['start']): ?> to <?php p($card['end']); ?><?php endif; ?>, <?php p($count($card['photos'], 'photo')); ?>, <?php p($count($card['favorites'], 'favorite')); ?>. <?php p($order[$card['score']] ?? ''); ?></small>
 					<p class="views">
 						<?php foreach ($card['links'] as $view => $url): ?>
 							<a href="<?php p($url); ?>"><?php p($label[$view]); ?>: <?php p($card['counts'][$view]); ?></a>

@@ -692,9 +692,17 @@ def _feed_albums():
     }
 
 
+def _left(enabled):
+    return www('test -e "$1/users/$2" && echo left || echo gone', enabled, FEED_USER)
+
+
 @pytest.fixture(scope="module")
-def feed_user(enabled):
-    """Make a user with six own files; delete the user and check what goes with it."""
+def feed_user(enabled, tmp_path_factory):
+    """Make a user over the feed of an old account, with six own files.
+
+    The old feed files and decisions go when the account is made. Deleting
+    the user deletes them again.
+    """
     password = secrets.token_urlsafe(24)
     occ = [PODMAN, "exec", "-e", "OC_PASS", "-u", "www-data", APP, "php",
            "/var/www/html/occ"]  # fmt: skip
@@ -702,6 +710,12 @@ def feed_user(enabled):
     subprocess.run(
         [*occ, "user:delete", FEED_USER], env=env, capture_output=True, check=False
     )
+    _stage_feed(tmp_path_factory.mktemp("old"), [], [])
+    _write_sql(
+        "INSERT INTO oc_rueckschau_decisions (user_id, kind, object) "
+        f"VALUES ('{FEED_USER}', 'result-hidden', 'year:1999');"
+    )
+    assert _left(enabled).stdout.strip() == "left"
     subprocess.run(
         [*occ, "user:add", "--password-from-env", FEED_USER],
         env=env,
@@ -709,6 +723,8 @@ def feed_user(enabled):
         text=True,
         check=True,
     )
+    assert _decisions() == []
+    assert _left(enabled).stdout.strip() == "gone"
     user = {"password": password}
     try:
         base = f"/remote.php/dav/files/{FEED_USER}/zz"
@@ -743,10 +759,7 @@ def feed_user(enabled):
             [*occ, "user:delete", FEED_USER], env=env, capture_output=True, check=True
         )
         assert _decisions() == []
-        left = www(
-            'test -e "$1/users/$2" && echo left || echo gone', enabled, FEED_USER
-        )
-        assert left.stdout.strip() == "gone"
+        assert _left(enabled).stdout.strip() == "gone"
 
 
 @pytest.fixture
@@ -776,7 +789,6 @@ def feed(feed_user, tmp_path):
             "start": "1999-01-02",
             "end": "1999-12-30",
             "photos": 6,
-            "cover": a,
             "views": {"picks": 3, "best": 4, "delete": 3},
         },
         result
@@ -789,7 +801,6 @@ def feed(feed_user, tmp_path):
             "end": "1999-05-03",
             "place": "Test<ville>",
             "photos": 2,
-            "cover": d,
             "views": {"picks": 1, "best": 1, "delete": 1},
         },
         result | {"id": "Bad Id", "key": "x", "start": "", "end": "", "photos": 1},
@@ -835,6 +846,7 @@ def test_feed_lists_the_live_results_newest_first(feed, feed_user):
     assert "Bad Id" not in page
     assert "zz-long" not in page
     assert "the quality of the photos" in page
+    assert "year · 1999-01-02 to 1999-12-30, 6 photos, 0 favorites." in page
     assert "6 photos, 0 favorites. Order by quality" in page
     assert "Picks: 3" in page
     page = _feed_http(feed_user, "/apps/rueckschau/feed?scope=trips")[1]
@@ -862,7 +874,7 @@ def test_view_lists_the_photos_by_rank(feed, feed_user):
 
 
 def test_photo_actions_keep_to_the_view(feed, feed_user):
-    """Favorite, album and hide act on the readable ids of the view only."""
+    """Favorite and hide take the readable ids of the view, an album the own ones."""
     a, b, d = feed["a"], feed["b"], feed["d"]
     picks = VIEW.format("picks")
     target, query = _post(
@@ -911,6 +923,18 @@ def test_photo_actions_keep_to_the_view(feed, feed_user):
     assert query["error"] == ["trash_view"]
 
 
+def _cover(feed_user):
+    page = _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    return re.search(r'fileId=(\d+)[^"]*"[^>]*alt="Cover of Year 1999"', page)[1]
+
+
+def test_cover_is_the_first_pick_that_is_not_hidden(feed, feed_user):
+    """The cover of a card skips a hidden first pick."""
+    assert _cover(feed_user) == str(feed["a"])
+    _post(feed_user, VIEW.format("picks"), {"action": "hide", "ids[]": [feed["a"]]})
+    assert _cover(feed_user) == str(feed["b"])
+
+
 def test_feed_posts_need_the_csrf_check(feed, feed_user):
     """A post without the token or the OCS header changes nothing."""
     data = {"action": "hide", "ids[]": [feed["a"]]}
@@ -924,7 +948,7 @@ def test_feed_posts_need_the_csrf_check(feed, feed_user):
 
 
 def test_result_actions_take_the_result_out_of_the_feed(feed, feed_user):
-    """A saved result becomes an album of its readable picks; a hidden one goes."""
+    """A saved result becomes an album of its own picks; a hidden one goes."""
     target, query = _post(
         feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"}
     )
@@ -932,7 +956,10 @@ def test_result_actions_take_the_result_out_of_the_feed(feed, feed_user):
     assert query == {"saved": ["year:1999"]}
     assert _feed_albums() == {"Year 1999": sorted([feed["a"], feed["b"]])}
     page = _feed_http(feed_user, "/apps/rueckschau/feed?saved=year:1999")[1]
-    assert "The album <strong>Year 1999</strong> holds the picks of Year 1999" in page
+    assert (
+        "The album <strong>Year 1999</strong> holds the picks of Year 1999 that you own"
+        in page
+    )
     assert 'value="undo"' in page
     assert ">Year 1999</a>" not in page
     assert _post(feed_user, VIEW.format("picks"))[1] == {"error": ["gone"]}
@@ -950,6 +977,8 @@ def test_result_actions_take_the_result_out_of_the_feed(feed, feed_user):
         "No live result. 1 saved as albums, 1 hidden."
         in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
     )
+    page = _feed_http(feed_user, "/apps/rueckschau/feed?scope=trips")[1]
+    assert "No live result in this scope." in page
     album = psql(
         f"SELECT album_id FROM oc_photos_albums WHERE \"user\" = '{FEED_USER}';"
     ).strip()
@@ -998,7 +1027,7 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     _post(
         feed_user,
         "/apps/rueckschau/settings",
-        {"on": "1", "name[]": ["year", "trips", ""], **rows},
+        {"on": "1", "name[]": ["year", "trips", ""], **rows, "book_years": "1999,"},
     )
     assert json.loads(_occ("rueckschau:user", FEED_USER)) == {
         "scopes": [
@@ -1084,6 +1113,8 @@ def test_shared_photo_stays_out_of_albums_and_the_trash(feed, feed_user, tmp_pat
         assert query["error"] == ["no_photo"]
         query = _post(feed_user, picks, {**album, "ids[]": [shared, a]})[1]
         assert (query["done"], query["why[not_file]"]) == (["1"], ["1"])
+        query = _post(feed_user, picks, {"action": "favorite", "ids[]": [shared]})[1]
+        assert query["done"] == ["1"]
         trash = {"action": "trash", "ids[]": [shared]}
         query = _post(feed_user, VIEW.format("delete"), trash)[1]
         assert (query["done"], query["why[not_file]"]) == (["0"], ["1"])

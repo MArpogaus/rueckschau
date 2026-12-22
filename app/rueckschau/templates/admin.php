@@ -25,7 +25,7 @@ $label = static fn (string $target): string => match ($target) {
 		<?php elseif ($status['state'] === 'ranked'): ?>
 			<p>The engine picked the suggestions; the host now sets the tag and the albums. Runs are offered again when this one ends.</p>
 		<?php elseif ($status['state'] === 'done' && $status['target'] === 'feed'): ?>
-			<p>The nightly run made the feed of each user who turned the feed on. The detail counts the users, gives the minutes of the run and names the users whose run failed. The journal on the host holds the errors: <code>journalctl -u rueckschau@feed</code>.</p>
+			<p>The nightly run made the feed of each user who turned the feed on. The detail counts the users, gives the minutes of the run and names the users whose run failed. It names <code>index</code> when the shared index failed and <code>bad-id</code> for a bad user id. The journal on the host holds the errors: <code>journalctl -u rueckschau@feed</code>.</p>
 		<?php elseif ($status['state'] === 'done' && $status['target'] !== 'evaluate'): ?>
 			<p>The tag <code>rueckschau-<?php p($status['target']); ?></code> and the album <code>Rückschau <?php p($status['target']); ?></code> hold the suggestions of the year. Each album <code>Reise &lt;start&gt; bis &lt;end&gt;</code> holds the suggestions of one trip. Each run resets these albums: copy the photos that you keep into an album of your own. Mark the photos that you like as favorites.</p>
 		<?php elseif ($status['state'] === 'done'): ?>

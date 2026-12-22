@@ -60,7 +60,7 @@ $last = count($_['rows']) - 1;
 		</div>
 		<p><button type="button" data-add hidden>Add a scope</button></p>
 		<h3>Years</h3>
-		<p>A favorite is a photo that you like. A book year is a year with complete favorites: you marked every photo of the year that you like. An assisted year is a book year whose favorites came partly from Rückschau. The backtest tests the order on the book years that are not assisted. With at least 2 such years and a passed backtest, the order follows your taste; else it follows the quality of the photos. Separate the years with commas.</p>
+		<p>A favorite is a photo that you like. A book year is a year with complete favorites: you marked every photo of the year that you like. An assisted year is a book year whose favorites came partly from Rückschau. The backtest tests the order on the book years that are not assisted. With at least 3 book years, 2 of them not assisted, and a passed backtest, the order follows your taste; else it follows the quality of the photos. Separate the years with commas.</p>
 		<p>
 			<label for="rueckschau-book">Book years</label>
 			<input id="rueckschau-book" type="text" name="book_years" value="<?php p($_['book_years']); ?>" placeholder="2021, 2022">

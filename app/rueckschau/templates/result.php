@@ -6,7 +6,7 @@ style('rueckschau', 'photos');
 $label = ['picks' => 'Picks', 'best' => 'Best', 'delete' => 'Delete'];
 $verb = ['favorite' => 'marked as favorite', 'album' => 'added to the album', 'hide' => 'hidden', 'trash' => 'moved to the trash'];
 $about = [
-	'picks' => 'Your favorites of this result, then the best photo of one motive after the other, up to the size of the scope.',
+	'picks' => 'Your favorites of this result, then the best photo of one motive after the other, up to the size of the scope. With more favorites than the size, the picks come from your favorites only.',
 	'best' => 'The top photo of each motive: a motive is a group of photos of one event that look alike.',
 	'delete' => 'Each photo here has a better shot of the same motive and moment. Only your own files go to the trash, never a favorite and never a file in a folder that the admin protects. The checks run again when you click.',
 ];

@@ -53,8 +53,12 @@ class FeedFiles {
 				return $found;
 			}
 			while (($line = fgets($handle)) !== false) {
+				$id = strstr($line, "\t", true);
+				if ($id === false || !isset($found[$id])) {
+					continue;
+				}
 				$cells = explode("\t", rtrim($line, "\n"));
-				if (count($cells) === 5 && isset($found[$cells[0]][$cells[1]]) && ctype_digit($cells[2]) && ctype_digit($cells[3])) {
+				if (count($cells) === count(self::PHOTO_COLUMNS) && isset($found[$cells[0]][$cells[1]]) && ctype_digit($cells[2]) && ctype_digit($cells[3])) {
 					$found[$cells[0]][$cells[1]][(int)$cells[2]] = (int)$cells[3];
 				}
 			}

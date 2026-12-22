@@ -74,7 +74,7 @@ class ScopeRules {
 		foreach (['book_years', 'assisted_years'] as $key) {
 			$text = trim(is_string($form[$key] ?? null) ? $form[$key] : '');
 			if ($text !== '') {
-				$years = preg_split('/[\s,]+/', $text) ?: [];
+				$years = preg_split('/[\s,]+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 				$content[$key] = array_map(static fn (string $y): int|string => preg_match('/^[0-9]{4}$/D', $y) ? (int)$y : $y, $years);
 			}
 		}

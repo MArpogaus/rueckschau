@@ -4,7 +4,7 @@
 	<id>rueckschau</id>
 	<name>Rückschau</name>
 	<summary>A feed of suggestions from your photos: the best of each year, trip, month and place</summary>
-	<description>Each night, the photosieve engine on the host makes the results of each user: each scope groups the photos by year, trip, month or place. The feed shows each result with its picks, the best shot of each motive and the candidates to delete. The user saves a result as an album, marks favorites and moves delete candidates to the trash. The order follows the quality of the photos. It follows the taste of the user after the user names at least 2 book years that are not assisted and the backtest passes.</description>
+	<description>Each night, the photosieve engine on the host makes the results of each user: each scope groups the photos by year, trip, month or place. The feed shows each result with its picks, the best shot of each motive and the candidates to delete. The user saves a result as an album, marks favorites and moves delete candidates to the trash. The order follows the quality of the photos. It follows the taste of the user after the user names at least 3 book years, 2 of them not assisted, and the backtest passes.</description>
 	<version>0.2.0</version>
 	<licence>MIT</licence>
 	<author homepage="https://github.com/MArpogaus">Marcel Arpogaus</author>

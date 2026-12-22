@@ -303,6 +303,7 @@ The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_MEMORY` and `RUECKSCHAU_CPU` from
 `/etc/rueckschau.env`. It passes only the image to the run script; the
 other variables keep their defaults. A lower `RUECKSCHAU_CPU` slows the
-3 engine threads down. For the memory limit, see the peak memory in
-section 6 of the engine's
-[design](https://github.com/MArpogaus/photosieve/blob/dev/docs/design.md).
+3 engine threads down. Section 6 of the engine's
+[design](https://github.com/MArpogaus/photosieve/blob/dev/docs/design.md)
+has the peak memory for `RUECKSCHAU_MEMORY`. Above the limit, a user
+gets no new feed.

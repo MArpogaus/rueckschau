@@ -232,7 +232,7 @@ inside `nextcloud-app` as `www-data`.
 | `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
 | `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
 | `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
-| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a run: the index ends after 3 quarters (it gets at least 60 seconds), and a taste check starts only before the end |
+| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a run, well below the 3 h limit of the unit: the index ends after 3 quarters (it gets at least 60 seconds), and a taste check starts only before the end |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_MEMORY` and `RUECKSCHAU_CPU` from

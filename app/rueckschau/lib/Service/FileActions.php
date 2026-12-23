@@ -27,10 +27,9 @@ class FileActions {
 	public const JOURNAL = 'journal.tsv';
 	public const WHY = [
 		'trash_off' => 'the trash is not enabled for the user',
-		'favorites_unreadable' => 'the favorites cannot be read',
 		'albums_unreadable' => 'the albums cannot be read',
 		'not_file' => 'not a file that the user owns',
-		'favorite' => 'favorite',
+		'favorite' => 'favorite of a user',
 		'protected' => 'protected folder',
 		'album' => 'in an album',
 		'trash_small' => 'larger than the trash takes',
@@ -57,7 +56,7 @@ class FileActions {
 	/**
 	 * Check each delete candidate of a feed view. A null value means that
 	 * the file may go to the trash now; a key of WHY says why it may not. A
-	 * file in an album of any user stays. A file that the trash refuses for
+	 * favorite of any user stays, and so does a file in an album of any user. A file that the trash refuses for
 	 * its size stays, because a delete that the trash refuses deletes the
 	 * file for good. The keeper must exist, and the etags of both files must
 	 * be those of the run.
@@ -72,7 +71,6 @@ class FileActions {
 		$user = $this->users->get($userId);
 		$trash = $user !== null && $this->apps->isEnabledForUser('files_trashbin', $user);
 		$home = $this->root->getUserFolder($userId);
-		$favorites = $this->tagManager->load('files', [], false, $userId)?->getFavorites();
 		$folders = $this->protectedFolders();
 		$limit = $this->trashLimit($userId);
 		try {
@@ -87,10 +85,9 @@ class FileActions {
 			$keeper = $keepers[$candidate['keeper']] ??= $this->file($home, $userId, $candidate['keeper']);
 			$verdicts[$id] = match (true) {
 				!$trash => 'trash_off',
-				!is_array($favorites) => 'favorites_unreadable',
 				$albums === null => 'albums_unreadable',
 				$node === null => 'not_file',
-				in_array($id, $favorites, true) => 'favorite',
+				$this->tagManager->getUsersFavoritingObject('files', $id) !== [] => 'favorite',
 				$this->isProtected($home->getRelativePath($node->getPath()), $folders) => 'protected',
 				$albums->getForFile($id) !== [] => 'album',
 				$limit >= 0 && $node->getSize() >= $limit => 'trash_small',

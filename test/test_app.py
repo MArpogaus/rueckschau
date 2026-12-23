@@ -817,6 +817,30 @@ def test_trash_keeps_a_photo_in_an_album_of_another_user(feed, feed_user, tmp_pa
     assert _path(photo) == "files/zz/other.jpg"
 
 
+def test_trash_keeps_a_favorite_of_another_user(feed, feed_user, tmp_path):
+    """A user who sees the photo through a share can like it; it stays."""
+    photo = _own_file(feed_user, "liked.jpg")
+    _stage_delete(tmp_path, [photo], _own_file(feed_user, "likedk.jpg"))
+    _write_sql(
+        "WITH c AS (INSERT INTO oc_vcategory (uid, type, category) "
+        "VALUES ('zz-other', 'files', '_$!<Favorite>!$_') RETURNING id) "
+        "INSERT INTO oc_vcategory_to_object (objid, categoryid, type) "
+        f"SELECT {photo}, id, 'files' FROM c;"
+    )
+    try:
+        page = _feed_http(feed_user, VIEW.format("delete"))[1]
+        query = _post(feed_user, VIEW.format("delete"), TRASH | {"ids[]": [photo]})[1]
+    finally:
+        _write_sql(
+            "DELETE FROM oc_vcategory_to_object o USING oc_vcategory c "
+            "WHERE c.id = o.categoryid AND c.uid = 'zz-other'; "
+            "DELETE FROM oc_vcategory WHERE uid = 'zz-other';"
+        )
+    assert "Not for the trash: favorite of a user" in page
+    assert (query["done"], query["why[favorite]"]) == (["0"], ["1"])
+    assert _path(photo) == "files/zz/liked.jpg"
+
+
 def test_only_an_admin_with_a_token_sets_the_protected_folders(feed_user):
     """A user of the feed gets 403; a post without the token gets 412."""
     path, data = "/apps/rueckschau/protected", {"folders": "/zz"}

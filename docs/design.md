@@ -77,7 +77,7 @@ user: page Rückschau -> results -> save, hide, favorites, albums, trash
   of each user from `<datadirectory>/appdata_<instanceid>/rueckschau`.
   The app writes no file there that a host script reads.
 - The admin section shows the status of the last run and the protected
-  folders (2.4). A `running` status older than 37 h (the 36 h run limit
+  folders (2.4). A `running` status older than 4 h (the 3 h run limit
   plus 1 h) is stale, for example after a power loss. The page says so.
 - The run script reports `running`, `done` or `failed` through
   `rueckschau-bridge.sh status`. The bridge writes the file as
@@ -154,8 +154,8 @@ The host files (`rueckschau-run.sh`, `rueckschau-bridge.sh`, the units)
 and the app come from a checkout of this repository, as
 `docs/install.md` shows. The units read an environment file (image and
 limits). Root unit `rueckschau-feed.service` as in C2,
-`TimeoutStartSec=36h`, nested `systemd-run -p KillMode=mixed -p
-RuntimeMaxSec=36h -p MemoryMax=… -p OOMPolicy=continue -p CPUQuota=… -p
+`TimeoutStartSec=3h`, nested `systemd-run -p KillMode=mixed -p
+RuntimeMaxSec=3h -p MemoryMax=… -p OOMPolicy=continue -p CPUQuota=… -p
 CPUWeight=20`. When one feed needs too much memory, the kernel stops only
 that engine, and the run goes on with the next user. The timer
 `rueckschau-feed.timer` starts it. `ExecStopPost` stops the inner unit, also after a manual stop (result `success`), and reports `failed`
@@ -405,7 +405,7 @@ take only files that the user can read.
 | NC upgrade changes a table | `export.sql` test per NC major |
 | The export or the engine fails for one user | the other users go on; the status names the user |
 | The index fails or its time ends | each feed runs with the index rows that exist; the status names a failed index |
-| Run killed without its traps (power loss) | `running` until 37 h old, then the page calls it stale; the next night runs |
+| Run killed without its traps (power loss) | `running` until 4 h old, then the page calls it stale; the next night runs |
 | Unit run while a run started by hand runs | `ExecCondition` skips the unit; the other run goes on |
 
 ## 6. Security

@@ -133,7 +133,7 @@ def test_running_status_turns_stale_after_the_run_limit(idle, state, stale):
     """Only a running status older than the run limit counts as stale."""
     assert _bridge("status", state).returncode == 0
     assert "counts as stale" not in _admin_page()
-    old = int(time.time()) - 38 * 3600
+    old = int(time.time()) - 5 * 3600
     status = {"state": state, "time": old, "detail": ""}
     www('cat >"$1/status-feed.json"', idle, stdin=json.dumps(status))
     assert ("counts as stale" in _admin_page()) == stale

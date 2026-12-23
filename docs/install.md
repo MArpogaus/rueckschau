@@ -206,7 +206,7 @@ The administration page shows the state of the last run.
 | `done` | The run ended. The detail counts the users and names each failed user. |
 | `failed` | The journal of `rueckschau-feed.service` holds the error. |
 
-A `running` state older than 37 hours counts as stale: the host
+A `running` state older than 4 hours counts as stale: the host
 stopped the run without a report, for example after a power loss. The
 run unit skips while any `rueckschau-*` unit of the service user runs,
 for example a run that you started by hand.

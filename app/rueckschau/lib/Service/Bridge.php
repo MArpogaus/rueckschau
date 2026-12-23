@@ -8,7 +8,7 @@ use OCP\IConfig;
 
 class Bridge {
 	public const STATES = ['running', 'done', 'failed'];
-	public const STALE = 37 * 3600;
+	public const STALE = 4 * 3600;
 	public const STATUS = 'status-feed.json';
 
 	public function __construct(

@@ -14,7 +14,7 @@ $status = $_['status'];
 			<strong>Feed of the users</strong>: <?php p($status['state']); ?>, <?php p($_['when']); ?><?php if ($status['detail'] !== ''): ?> (<?php p($status['detail']); ?>)<?php endif; ?>.
 		</p>
 		<?php if ($_['stale']): ?>
-			<p>This run reported last more than 37 hours ago and counts as stale: the host stopped it without a report, for example after a power loss.</p>
+			<p>This run reported last more than 4 hours ago and counts as stale: the host stopped it without a report, for example after a power loss.</p>
 		<?php elseif ($status['state'] === 'done'): ?>
 			<p>The nightly run ended. The detail counts the users with a new feed, gives the minutes of the run and names the users whose run failed. It names <code>index</code> when the shared index failed and <code>bad-id</code> for a bad user id. The journal on the host holds the errors: <code>journalctl -u rueckschau-feed</code>.</p>
 		<?php elseif ($status['state'] === 'failed'): ?>

@@ -77,7 +77,7 @@ user: page Rückschau -> results -> save, hide, favorites, albums, trash
   of each user from `<datadirectory>/appdata_<instanceid>/rueckschau`.
   The app writes no file there that a host script reads.
 - The admin section shows the status of the last run and the protected
-  folders (2.4). A `running` status older than 37 h (the 36 h run limit
+  folders (2.4). A `running` status older than 4 h (the 3 h run limit
   plus 1 h) is stale, for example after a power loss. The page says so.
 - The run script reports `running`, `done` or `failed` through
   `rueckschau-bridge.sh status`. The bridge writes the file as
@@ -154,8 +154,8 @@ The host files (`rueckschau-run.sh`, `rueckschau-bridge.sh`, the units)
 and the app come from a checkout of this repository, as
 `docs/install.md` shows. The units read an environment file (image and
 limits). Root unit `rueckschau-feed.service` as in C2,
-`TimeoutStartSec=36h`, nested `systemd-run -p KillMode=mixed -p
-RuntimeMaxSec=36h -p MemoryMax=… -p OOMPolicy=continue -p CPUQuota=… -p
+`TimeoutStartSec=3h`, nested `systemd-run -p KillMode=mixed -p
+RuntimeMaxSec=3h -p MemoryMax=… -p OOMPolicy=continue -p CPUQuota=… -p
 CPUWeight=20`. When one feed needs too much memory, the kernel stops only
 that engine, and the run goes on with the next user. The timer
 `rueckschau-feed.timer` starts it. `ExecStopPost` stops the inner unit, also after a manual stop (result `success`), and reports `failed`
@@ -187,8 +187,8 @@ when the user clicks:
 
 - The id is a delete candidate of the view.
 - The file exists in the files of the user, and the user owns it.
-- The file is not a favorite of the user. If the service cannot read the
-  favorites, it refuses every id.
+- The file is not a favorite of any user, also not of a user who sees it
+  through a share. After a database error, nothing goes.
 - The file is not in a protected folder. The admin setting
   `protected_folders` holds them: an app value, a JSON list of path
   prefixes relative to the files of the user, empty by default. The
@@ -238,10 +238,8 @@ The trash retention of the host (`trashbin_retention_obligation`) also
 removes trashed files after its time. With the default retention,
 Nextcloud also removes the oldest trashed files when the trash needs
 space, at any age. With a quota, the trash can fill half of the free
-space of the user. The view says so. Each call adds one line to
-`journal.tsv`: time, `trash:feed:<user>:<result>`, the trashed ids and
-the refused ids. A delete for good adds the line
-`deleted:feed:<user>:<result>` with the ids of the deleted files.
+space of the user. The view says so. A delete for good adds a warning
+with the file id to the log of Nextcloud.
 
 ### 2.5 Feed for each user
 
@@ -358,9 +356,8 @@ of 2.4. Each delete candidate names its keeper in the column `keeper`
 of `photos.tsv`. The keeper is the top own photo of the burst, or the
 larger copy of a strict copy. A candidate goes only while its keeper
 exists with the content of the run, so no burst loses its last own
-photo. The page shows the keeper beside each candidate. The line of
-an album add has the label `album:feed:<user>:<name>`. The favorites take only
-files that the user can read.
+photo. The page shows the keeper beside each candidate. The favorites
+take only files that the user can read.
 
 ## 3. Usability
 
@@ -408,7 +405,7 @@ files that the user can read.
 | NC upgrade changes a table | `export.sql` test per NC major |
 | The export or the engine fails for one user | the other users go on; the status names the user |
 | The index fails or its time ends | each feed runs with the index rows that exist; the status names a failed index |
-| Run killed without its traps (power loss) | `running` until 37 h old, then the page calls it stale; the next night runs |
+| Run killed without its traps (power loss) | `running` until 4 h old, then the page calls it stale; the next night runs |
 | Unit run while a run started by hand runs | `ExecCondition` skips the unit; the other run goes on |
 
 ## 6. Security

@@ -7,8 +7,9 @@ Test each command on the test VM first.
 
 Nextcloud needs the Memories app, installed and indexed: the
 `oc_memories` tables hold the photos. It also needs the Photos app for
-the albums. The Recognize app is optional and adds the faces. The host
-needs `python3` for the bridge script.
+the albums and the Recognize app for the faces. Without the tables of
+Recognize, the export fails. The host needs `python3` for the bridge
+script.
 
 The engine runs from a container image of the repository
 [photosieve](https://github.com/MArpogaus/photosieve).
@@ -206,7 +207,7 @@ The administration page shows the state of the last run.
 | `done` | The run ended. The detail counts the users and names each failed user. |
 | `failed` | The journal of `rueckschau-feed.service` holds the error. |
 
-A `running` state older than 37 hours counts as stale: the host
+A `running` state older than 4 hours counts as stale: the host
 stopped the run without a report, for example after a power loss. The
 run unit skips while any `rueckschau-*` unit of the service user runs,
 for example a run that you started by hand.
@@ -231,7 +232,7 @@ inside `nextcloud-app` as `www-data`.
 | `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
 | `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
 | `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
-| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a run: the index ends after 3 quarters (it gets at least 60 seconds), and a taste check starts only before the end |
+| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a run, well below the 3 h limit of the unit: the index ends after 3 quarters (it gets at least 60 seconds), and a taste check starts only before the end |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_MEMORY` and `RUECKSCHAU_CPU` from

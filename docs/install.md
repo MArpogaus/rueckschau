@@ -7,8 +7,9 @@ Test each command on the test VM first.
 
 Nextcloud needs the Memories app, installed and indexed: the
 `oc_memories` tables hold the photos. It also needs the Photos app for
-the albums. The Recognize app is optional and adds the faces. The host
-needs `python3` for the bridge script.
+the albums and the Recognize app for the faces. Without the tables of
+Recognize, the export fails. The host needs `python3` for the bridge
+script.
 
 The engine runs from a container image of the repository
 [photosieve](https://github.com/MArpogaus/photosieve).

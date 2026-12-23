@@ -1,7 +1,3 @@
-\if :{?shares}
-\else
-\set shares 0
-\endif
 WITH roots AS (
 	SELECT s.numeric_id AS storage, 'files' AS path
 	FROM oc_storages s
@@ -10,11 +6,11 @@ WITH roots AS (
 	SELECT fc.storage, fc.path
 	FROM oc_share sh
 	JOIN oc_filecache fc ON fc.fileid = sh.file_source
-	LEFT JOIN oc_share own ON own.parent = sh.id
-		AND own.share_type = 2
-		AND own.share_with = :'uid'
-	WHERE :'shares' = '1'
-		AND sh.item_type IN ('file', 'folder')
+		AND left(fc.path, 6) = 'files/'
+	LEFT JOIN oc_share usergroup ON usergroup.parent = sh.id
+		AND usergroup.share_type = 2
+		AND usergroup.share_with = :'uid'
+	WHERE sh.item_type IN ('file', 'folder')
 		AND (sh.expiration IS NULL OR sh.expiration > now())
 		AND (
 			(sh.share_type = 0 AND sh.share_with = :'uid')
@@ -22,8 +18,8 @@ WITH roots AS (
 				SELECT gid FROM oc_group_user WHERE uid = :'uid'
 			))
 		)
-		AND coalesce(own.accepted, sh.accepted) = 1
-		AND coalesce(own.permissions, sh.permissions) & 1 = 1
+		AND coalesce(usergroup.accepted, sh.accepted) = 1
+		AND coalesce(usergroup.permissions, sh.permissions) & 1 = 1
 )
 SELECT
 	m.fileid AS fileid,
@@ -35,7 +31,27 @@ SELECT
 	m.h AS h,
 	m.lat AS lat,
 	m.lon AS lon,
+	fv.favorite AS favorite,
+	coalesce(pv.path, '') AS preview,
+	coalesce(fd.faces, 0) AS faces,
+	coalesce(fd.face_max_area, 0) AS face_max_area,
+	coalesce(pl.name, '') AS place,
 	EXISTS (
+		SELECT 1
+		FROM oc_storages s
+		WHERE s.numeric_id = fc.storage AND s.id = 'home::' || :'uid'
+	) AS own,
+	fv.favorite AND EXISTS (
+		SELECT 1
+		FROM oc_rueckschau_decisions d
+		WHERE d.user_id = :'uid'
+			AND d.kind = 'favorite-feed'
+			AND d.object = m.fileid::text
+	) AS feed_favorite
+FROM oc_memories m
+JOIN oc_filecache fc ON fc.fileid = m.fileid
+CROSS JOIN LATERAL (
+	SELECT EXISTS (
 		SELECT 1
 		FROM oc_vcategory_to_object o
 		JOIN oc_vcategory c ON c.id = o.categoryid
@@ -44,13 +60,8 @@ SELECT
 			AND c.uid = :'uid'
 			AND c.type = 'files'
 			AND c.category = '_$!<Favorite>!$_'
-	) AS favorite,
-	coalesce(pv.path, '') AS preview,
-	coalesce(fd.faces, 0) AS faces,
-	coalesce(fd.face_max_area, 0) AS face_max_area,
-	coalesce(pl.name, '') AS place
-FROM oc_memories m
-JOIN oc_filecache fc ON fc.fileid = m.fileid
+	) AS favorite
+) fv
 LEFT JOIN LATERAL (
 	SELECT concat_ws(
 		'/',

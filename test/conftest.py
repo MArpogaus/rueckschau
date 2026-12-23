@@ -8,9 +8,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST_COLUMNS = tuple((REPO / "test" / "golden" / "columns.txt").read_text().split())
-PHOTO_COLUMNS = tuple(
-    (REPO / "test" / "golden" / "photo_columns.txt").read_text().split()
-)
 
 
 def psql(sql: str, *args: str) -> str:
@@ -41,9 +38,9 @@ def bridge_dir():
     found = www(f'echo "$({occ} datadirectory)/appdata_$({occ} instanceid)/rueckschau"')
     assert found.returncode == 0, found.stderr
     path = found.stdout.strip()
-    saved = www('cat "$1/status.json"', path)
+    kept = www('cat "$1/status-feed.json"', path)
     yield path
-    if saved.returncode == 0:
-        www('cat >"$1/status.json"', path, stdin=saved.stdout)
+    if kept.returncode == 0:
+        www('cat >"$1/status-feed.json"', path, stdin=kept.stdout)
     else:
-        www('rm -f "$1/status.json"', path)
+        www('rm -f "$1/status-feed.json"', path)

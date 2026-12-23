@@ -869,7 +869,7 @@ def test_trash_needs_the_albums(feed, feed_user, tmp_path):
     assert (query["done"], query["why[albums_unreadable]"]) == (["0"], ["1"])
 
 
-def test_a_delete_for_good_is_reported(feed, feed_user, tmp_path, enabled):
+def test_a_delete_for_good_is_reported(feed, feed_user, tmp_path):
     """A file that the trash does not keep counts as deleted, not as trashed."""
     photo, trashed = _own_file(feed_user, "gone.jpg"), _own_file(feed_user, "tr.jpg")
     _stage_delete(tmp_path, [photo, trashed], _own_file(feed_user, "stays.jpg"))
@@ -890,12 +890,6 @@ def test_a_delete_for_good_is_reported(feed, feed_user, tmp_path, enabled):
         psql(f"SELECT count(*) FROM oc_filecache WHERE fileid = {photo};").strip()
         == "0"
     )
-    lines = www('cat "$1/journal.tsv"', enabled).stdout.splitlines()
-    assert lines[-1].split("\t")[1:] == [
-        f"deleted:feed:{FEED_USER}:year:1999",
-        str(photo),
-        "",
-    ]
     page = _feed_http(feed_user, VIEW.format("delete") + "?act=trash&done=0&deleted=1")[
         1
     ]
@@ -936,11 +930,6 @@ def _path(fileid):
     return psql(f"SELECT path FROM oc_filecache WHERE fileid = {fileid};").strip()
 
 
-def _trash_line(enabled):
-    """Return the label, the trashed and the refused ids of the last journal line."""
-    return www('cat "$1/journal.tsv"', enabled).stdout.splitlines()[-1].split("\t")[1:]
-
-
 def _replace(feed_user, name):
     """Write zz/<name> again with the old time that a sync client keeps."""
     status, _ = _http(
@@ -956,7 +945,6 @@ def _replace(feed_user, name):
 
 
 TRASH = {"action": "trash"}
-LABEL = f"trash:feed:{FEED_USER}:year:1999"
 
 
 def test_a_trashed_candidate_restores(feed, feed_user, tmp_path):
@@ -1113,7 +1101,7 @@ TRASH_SIZE = "files_trashbin", "trashbin_size"
     ids=["user", "app"],
 )  # fmt: skip
 def test_a_file_larger_than_the_trash_takes_stays(
-    feed, feed_user, tmp_path, enabled, limit, unlimit
+    feed, feed_user, tmp_path, limit, unlimit
 ):
     """A file at the trash size limit stays; a delete would remove it for good.
 
@@ -1130,10 +1118,9 @@ def test_a_file_larger_than_the_trash_takes_stays(
         time.sleep(4)
     assert (query[1]["done"], query[1]["why[trash_small]"]) == (["0"], ["1"])
     assert _path(photo).startswith("files/zz/big-")
-    assert _trash_line(enabled) == [LABEL, "", str(photo)]
 
 
-def test_a_candidate_changed_since_the_run_stays(feed, feed_user, tmp_path, enabled):
+def test_a_candidate_changed_since_the_run_stays(feed, feed_user, tmp_path):
     """A candidate with other content than in the run is refused; the others go."""
     photo, other = _own_file(feed_user, "ch.jpg"), _own_file(feed_user, "ch2.jpg")
     _stage_delete(tmp_path, [photo, other], _own_file(feed_user, "chk.jpg"))
@@ -1143,7 +1130,7 @@ def test_a_candidate_changed_since_the_run_stays(feed, feed_user, tmp_path, enab
     ]
     assert (query["done"], query["why[changed]"]) == (["1"], ["1"])
     assert _path(photo) == "files/zz/ch.jpg"
-    assert _trash_line(enabled) == [LABEL, str(other), str(photo)]
+    assert _path(other).startswith("files_trashbin/files/ch2.jpg.")
 
 
 def test_a_changed_keeper_keeps_its_candidates(feed, feed_user, tmp_path):
@@ -1160,7 +1147,7 @@ def test_a_changed_keeper_keeps_its_candidates(feed, feed_user, tmp_path):
     assert _path(photo) == "files/zz/ck.jpg"
 
 
-def test_a_repeated_id_goes_once(feed, feed_user, tmp_path, enabled):
+def test_a_repeated_id_goes_once(feed, feed_user, tmp_path):
     """The same id twice in one post counts once."""
     photo = _own_file(feed_user, "rep.jpg")
     _stage_delete(tmp_path, [photo], _own_file(feed_user, "repk.jpg"))
@@ -1168,7 +1155,7 @@ def test_a_repeated_id_goes_once(feed, feed_user, tmp_path, enabled):
         1
     ]
     assert query["done"] == ["1"]
-    assert _trash_line(enabled) == [LABEL, str(photo), ""]
+    assert _path(photo).startswith("files_trashbin/files/rep.jpg.")
 
 
 def test_nothing_goes_without_the_trash_app(feed, feed_user, tmp_path):
@@ -1188,16 +1175,14 @@ def test_nothing_goes_without_the_trash_app(feed, feed_user, tmp_path):
     assert _path(photo) == "files/zz/off.jpg"
 
 
-def test_trash_takes_only_checked_delete_candidates(feed, feed_user, enabled):
+def test_trash_takes_only_checked_delete_candidates(feed, feed_user):
     """Only a delete candidate goes to the trash; a favorite stays."""
     d, f = feed["d"], feed["f"]
-    journal = 'cat "$1/journal.tsv" 2>/dev/null || true'
-    before = www(journal, enabled).stdout
     query = _post(
         feed_user, VIEW.format("delete"), {"action": "trash", "ids[]": [feed["a"]]}
     )[1]
     assert (query["done"], query["why[not_member]"]) == (["0"], ["1"])
-    assert www(journal, enabled).stdout == before
+    assert _path(feed["a"]).startswith("files/")
     _post(feed_user, VIEW.format("best"), {"action": "favorite", "ids[]": [f]})
     page = _feed_http(feed_user, VIEW.format("delete"))[1]
     assert "Not for the trash: favorite" in page

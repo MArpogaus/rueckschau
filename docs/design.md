@@ -238,10 +238,8 @@ The trash retention of the host (`trashbin_retention_obligation`) also
 removes trashed files after its time. With the default retention,
 Nextcloud also removes the oldest trashed files when the trash needs
 space, at any age. With a quota, the trash can fill half of the free
-space of the user. The view says so. Each call adds one line to
-`journal.tsv`: time, `trash:feed:<user>:<result>`, the trashed ids and
-the refused ids. A delete for good adds the line
-`deleted:feed:<user>:<result>` with the ids of the deleted files.
+space of the user. The view says so. A delete for good adds a warning
+with the file id to the log of Nextcloud.
 
 ### 2.5 Feed for each user
 
@@ -358,9 +356,8 @@ of 2.4. Each delete candidate names its keeper in the column `keeper`
 of `photos.tsv`. The keeper is the top own photo of the burst, or the
 larger copy of a strict copy. A candidate goes only while its keeper
 exists with the content of the run, so no burst loses its last own
-photo. The page shows the keeper beside each candidate. The line of
-an album add has the label `album:feed:<user>:<name>`. The favorites take only
-files that the user can read.
+photo. The page shows the keeper beside each candidate. The favorites
+take only files that the user can read.
 
 ## 3. Usability
 

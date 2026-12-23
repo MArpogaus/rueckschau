@@ -130,7 +130,7 @@ class FeedService {
 				throw new FeedException('trash_view');
 			}
 			$time = $this->files->time($userId);
-			$done = $this->actions->trash($userId, $members, $this->candidates($userId, $id, $members), "feed:$userId:$id");
+			$done = $this->actions->trash($userId, $members, $this->candidates($userId, $id, $members));
 			$this->addTrashed($userId, $time, [...$done['trashed'], ...$done['deleted']]);
 			return ['done' => count($done['trashed']), 'deleted' => count($done['deleted']), 'refused' => $refused + $done['refused']];
 		}
@@ -162,7 +162,7 @@ class FeedService {
 			$mapper = $this->albums($userId);
 			$known = $mapper->getByName($name, $userId);
 			$albumId = $known === null ? $mapper->create($userId, $name)->getId() : $known->getId();
-			return ['done' => $this->actions->addToAlbum($userId, $albumId, $name, $own), 'refused' => $refused];
+			return ['done' => $this->actions->addToAlbum($userId, $albumId, $own), 'refused' => $refused];
 		}
 		throw new FeedException('action');
 	}
@@ -231,7 +231,7 @@ class FeedService {
 		}
 		$albumId = $mapper->create($userId, $name)->getId();
 		$this->decisions->add($userId, Decisions::SAVED_RESULT, [$id], $albumId);
-		return ['album' => $name, 'added' => $this->actions->addToAlbum($userId, $albumId, $name, $picks)];
+		return ['album' => $name, 'added' => $this->actions->addToAlbum($userId, $albumId, $picks)];
 	}
 
 	/**

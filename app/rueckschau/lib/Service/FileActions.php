@@ -11,11 +11,9 @@ use OCP\App\IAppManager;
 use OCP\Config\IUserConfig;
 use OCP\DB\Exception;
 use OCP\IAppConfig;
-use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
-use OCP\Files\NotFoundException;
 use OCP\ITagManager;
 use OCP\IUserManager;
 use OCP\Lock\ILockingProvider;
@@ -24,7 +22,6 @@ use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 
 class FileActions {
-	public const JOURNAL = 'journal.tsv';
 	public const WHY = [
 		'trash_off' => 'the trash is not enabled for the user',
 		'albums_unreadable' => 'the albums cannot be read',
@@ -41,7 +38,6 @@ class FileActions {
 
 	public function __construct(
 		private IRootFolder $root,
-		private IAppDataFactory $appData,
 		private IUserConfig $userConfig,
 		private IUserManager $users,
 		private IAppManager $apps,
@@ -118,28 +114,22 @@ class FileActions {
 	 * @param int[] $ids
 	 * @return int the number of added files
 	 */
-	public function addToAlbum(string $userId, int $albumId, string $name, array $ids): int {
+	public function addToAlbum(string $userId, int $albumId, array $ids): int {
 		$mapper = $this->container->get(AlbumMapper::class);
 		$have = array_map(static fn ($file): int => $file->getFileId(), $mapper->getForAlbumIdAndUserWithFiles($albumId, $userId, []));
-		$added = [];
-		try {
-			foreach (array_diff($ids, $have) as $id) {
-				try {
-					$mapper->addFile($albumId, $id, $userId);
-					$added[] = $id;
-				} catch (AlreadyInAlbumException) {
-				} catch (Exception $e) {
-					if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
-						throw $e;
-					}
+		$added = 0;
+		foreach (array_diff($ids, $have) as $id) {
+			try {
+				$mapper->addFile($albumId, $id, $userId);
+				$added++;
+			} catch (AlreadyInAlbumException) {
+			} catch (Exception $e) {
+				if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+					throw $e;
 				}
 			}
-		} finally {
-			if ($added !== []) {
-				$this->journal("album:feed:$userId:$name", $added, []);
-			}
 		}
-		return count($added);
+		return $added;
 	}
 
 	/**
@@ -207,7 +197,7 @@ class FileActions {
 	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 * @throws FeedException when another call of the user runs
 	 */
-	public function trash(string $userId, array $ids, array $candidates, string $label): array {
+	public function trash(string $userId, array $ids, array $candidates): array {
 		$lock = 'rueckschau/' . md5($userId);
 		try {
 			$this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
@@ -230,12 +220,6 @@ class FileActions {
 				};
 			}
 		} finally {
-			if ($trashed !== [] || $refused !== []) {
-				$this->journal("trash:$label", $trashed, array_keys($refused));
-			}
-			if ($deleted !== []) {
-				$this->journal("deleted:$label", $deleted, []);
-			}
 			$this->locks->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
 		}
 		return ['trashed' => $trashed, 'deleted' => $deleted, 'refused' => $refused];
@@ -257,7 +241,11 @@ class FileActions {
 		if ($this->file($home, $userId, $id) !== null) {
 			return 'trash_failed';
 		}
-		return $this->root->getFirstNodeById($id) === null ? 'deleted' : 'trashed';
+		if ($this->root->getFirstNodeById($id) !== null) {
+			return 'trashed';
+		}
+		$this->logger->warning("rueckschau: the trash did not keep the file $id");
+		return 'deleted';
 	}
 
 	/**
@@ -282,20 +270,5 @@ class FileActions {
 			}
 		}
 		return null;
-	}
-
-	private function journal(string $tag, array $added, array $removed): void {
-		$line = implode("\t", [gmdate('c'), $tag, implode(',', $added), implode(',', $removed)]) . "\n";
-		try {
-			$folder = $this->appData->get('rueckschau')->getFolder('/');
-			try {
-				$file = $folder->getFile(self::JOURNAL);
-				$file->putContent($file->getContent() . $line);
-			} catch (NotFoundException) {
-				$folder->newFile(self::JOURNAL, $line);
-			}
-		} catch (\Throwable $e) {
-			$this->logger->error('rueckschau: the journal line was not written (' . trim($line) . '): ' . $e->getMessage());
-		}
 	}
 }

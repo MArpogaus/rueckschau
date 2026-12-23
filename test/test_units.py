@@ -72,19 +72,21 @@ def _reads(calls):
     return [c for c in calls if c.startswith("systemd-run")]
 
 
-def test_valid_request_starts_the_run(systemd):
-    """A year starts exactly that instance, without blocking."""
-    proc, calls = systemd(REQUEST, "2024\n")
+@pytest.mark.parametrize("target", ["2024", "evaluate", "feed"])
+def test_valid_request_starts_the_run(systemd, target):
+    """A year, evaluate or feed starts exactly that instance, without blocking."""
+    proc, calls = systemd(REQUEST, f"{target}\n")
     assert proc.returncode == 0
-    start = "systemctl start --no-block rueckschau@2024.service"
+    start = f"systemctl start --no-block rueckschau@{target}.service"
     assert _starts(calls) == [start]
 
 
 @pytest.mark.parametrize(
-    "request_text", ["2024; reboot", "../x", "20245", "", "2024\nevaluate"]
+    "request_text",
+    ["2024; reboot", "../x", "20245", "", "2024\nevaluate", "feeds", "feed x"],
 )
 def test_bad_request_starts_nothing(systemd, request_text):
-    """Anything but a year or evaluate starts no unit."""
+    """Anything but a year, evaluate or feed starts no unit."""
     proc, calls = systemd(REQUEST, request_text)
     assert proc.returncode == 2
     assert _starts(calls) == []
@@ -182,3 +184,10 @@ def test_failure_stops_its_own_inner_units_and_reports(systemd):
     assert calls[1].endswith(
         "/home/nc/bin/rueckschau-bridge.sh status 2024 failed the unit failed"
     )
+
+
+def test_feed_timer_starts_the_feed_unit():
+    """The nightly timer starts the run unit with the target feed."""
+    text = (REPO / "host" / "rueckschau-feed.timer").read_text()
+    assert "\nUnit=rueckschau@feed.service\n" in text
+    assert "\nOnCalendar=*-*-* 03:30:00\n" in text

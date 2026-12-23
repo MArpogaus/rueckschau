@@ -12,7 +12,7 @@ VARIANT = re.compile(r"[a-z0-9_-]+")
 def test_export_sql_aliases_equal_the_manifest_column_list():
     """The top-level aliases of sql/export.sql are the manifest columns, in order."""
     sql = (REPO / "sql" / "export.sql").read_text()
-    head = sql.split("\nFROM oc_memories m\n")[0]
+    head = sql.split("\nFROM oc_memories m\n")[0].split("\nSELECT\n")[-1]
     aliases = re.findall(r"^\t(?!\t).*\bAS (\w+),?$", head, re.MULTILINE)
     assert tuple(aliases) == MANIFEST_COLUMNS
 

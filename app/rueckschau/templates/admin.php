@@ -21,7 +21,7 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 		<?php elseif ($status['state'] === 'ranked'): ?>
 			<p>The engine picked the suggestions; the host now sets the tag and the albums. Runs are offered again when this one ends.</p>
 		<?php elseif ($status['state'] === 'done' && $status['target'] !== 'evaluate'): ?>
-			<p>The tag <code>rueckschau-<?php p($status['target']); ?></code> and the album <code>Rückschau <?php p($status['target']); ?></code> hold the suggestions. Review them in Memories, Tags or Albums, and mark the photos for the book as favorites.</p>
+			<p>The tag <code>rueckschau-<?php p($status['target']); ?></code> and the album <code>Rückschau <?php p($status['target']); ?></code> hold the suggestions of the year. Each album <code>Reise &lt;start&gt; bis &lt;end&gt;</code> holds the suggestions of one trip. Each run resets these albums: copy the photos that you keep into an album of your own. Mark the photos that you like as favorites.</p>
 		<?php elseif ($status['state'] === 'done'): ?>
 			<p>The tables below hold the result. The yearly run follows a pass of variant <code>moment</code>.</p>
 		<?php elseif ($status['state'] === 'failed'): ?>
@@ -47,7 +47,7 @@ $label = static fn (string $target): string => $target === 'evaluate' ? 'Backtes
 			<input type="hidden" name="target" value="evaluate">
 			<button type="submit">Run the backtest</button>
 		</form>
-		<p>The year must be listed in <code>years</code> in params.yaml. A run embeds only the years that it needs. The first run of a year embeds it in full, 40 to 80 minutes per year. Later runs embed only new or changed photos.</p>
+		<p>The year must be listed in <code>years</code> in params.yaml. A run first indexes the new or changed photos of all years in <code>years</code>. The first index of a year takes 40 to 80 minutes.</p>
 	<?php endif; ?>
 	<h3>Protected folders</h3>
 	<p>The copies review never offers a photo in these folders or below them. One folder per line, relative to the files of the user, for example <code>/Documents</code>.</p>

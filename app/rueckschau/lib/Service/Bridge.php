@@ -16,7 +16,7 @@ class Bridge {
 	public const PHOTOS_MAX = 4 * 1024 * 1024;
 	public const COPY_COLUMNS = ['group', 'fileid', 'keeper', 'cos', 'w', 'h'];
 	public const COPIES_MAX = 4 * 1024 * 1024;
-	public const SUMMARY_MAX = 1024 * 1024;
+	public const TEXT_MAX = 1024 * 1024;
 
 	public function __construct(
 		private IConfig $config,
@@ -93,12 +93,26 @@ class Bridge {
 	 *   null when the year has no valid file
 	 */
 	public function photos(string $year): ?array {
+		return $this->photoTable('photos', $year);
+	}
+
+	/**
+	 * @return list<array{fileid: int, event: string, trip: string, moment: string, motive: string, scene: string, score: float, slot: string, reason: string}>|null
+	 *   the rows of the trips collection; null when the year has no valid file
+	 */
+	public function tripPhotos(string $year): ?array {
+		return $this->photoTable('tripphotos', $year);
+	}
+
+	/**
+	 * @return list<array{fileid: int, event: string, trip: string, moment: string, motive: string, scene: string, score: float, slot: string, reason: string}>|null
+	 */
+	private function photoTable(string $prefix, string $year): ?array {
 		if (!preg_match('/^[0-9]{4}$/D', $year)) {
 			return null;
 		}
-		$path = $this->dir() . '/photos-' . $year . '.tsv';
-		$size = @filesize($path);
-		if ($size === false || $size > self::PHOTOS_MAX) {
+		$path = $this->dir() . '/' . $prefix . '-' . $year . '.tsv';
+		if (!self::fits($path, self::PHOTOS_MAX)) {
 			return null;
 		}
 		$lines = @file($path, FILE_IGNORE_NEW_LINES);
@@ -132,8 +146,7 @@ class Bridge {
 			return null;
 		}
 		$path = $this->dir() . '/copies-' . $year . '.tsv';
-		$size = @filesize($path);
-		if ($size === false || $size > self::COPIES_MAX) {
+		if (!self::fits($path, self::COPIES_MAX)) {
 			return null;
 		}
 		$lines = @file($path, FILE_IGNORE_NEW_LINES);
@@ -167,8 +180,7 @@ class Bridge {
 			return null;
 		}
 		$path = $this->dir() . '/summary-' . $year . '.json';
-		$size = @filesize($path);
-		if ($size === false || $size > self::SUMMARY_MAX) {
+		if (!self::fits($path, self::TEXT_MAX)) {
 			return null;
 		}
 		$summary = json_decode((string)@file_get_contents($path), true);
@@ -186,9 +198,16 @@ class Bridge {
 		return $trips;
 	}
 
+	private static function fits(string $path, int $max): bool {
+		return is_file($path) && (int)@filesize($path) <= $max;
+	}
+
 	private function texts(string $prefix): array {
 		$texts = [];
 		foreach (glob($this->dir() . '/' . $prefix . '*.txt') ?: [] as $path) {
+			if (!self::fits($path, self::TEXT_MAX)) {
+				continue;
+			}
 			$texts[substr(basename($path, '.txt'), strlen($prefix))] = [
 				'text' => (string)file_get_contents($path),
 				'time' => (int)filemtime($path),

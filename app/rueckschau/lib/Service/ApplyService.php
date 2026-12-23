@@ -27,6 +27,7 @@ use RuntimeException;
 
 class ApplyService {
 	public const JOURNAL = 'journal.tsv';
+	private const MAX_TRIPS = 366;
 	public const WHY = [
 		'trash_off' => 'the trash is not enabled for the user',
 		'favorites_unreadable' => 'the favorites cannot be read',
@@ -96,52 +97,50 @@ class ApplyService {
 	}
 
 	/**
-	 * Make the albums of the user hold the picks of the year: one album for the
-	 * year and one per trip. Only albums with a stored id change. Refuses
-	 * unless the picks of the photos file are exactly $ids and each trip index
-	 * of a pick exists in the summary.
+	 * Make the albums of the user hold the picks of the year: one album with
+	 * the picks of the year collection and one per trip with the picks of the
+	 * trips collection. Only albums with a stored id change. Refuses unless
+	 * the picks of photos-<year>.tsv are exactly $yearIds, the picks of
+	 * tripphotos-<year>.tsv are exactly $tripIds with each id once,
+	 * summary-<year>.json has at most one trip per day of a year and each
+	 * trip index of tripphotos-<year>.tsv exists in summary-<year>.json.
 	 *
-	 * @param int[] $ids
+	 * @param int[] $yearIds
+	 * @param int[] $tripIds
 	 * @return array{albums: int, added: int, removed: int, skipped: int}
 	 */
-	public function setAlbums(string $userId, string $year, array $ids): array {
+	public function setAlbums(string $userId, string $year, array $yearIds, array $tripIds): array {
 		$user = $this->users->get($userId);
 		if ($user === null || !$this->apps->isEnabledForUser('photos', $user)) {
 			throw new RuntimeException($user === null ? 'user not found' : 'the Photos app must be enabled for the user');
 		}
 		$rows = $this->bridge->photos($year);
+		$tripRows = $this->bridge->tripPhotos($year);
 		$trips = $this->bridge->summary($year);
-		if ($rows === null || $trips === null) {
-			throw new RuntimeException("no valid photos and summary files for $year");
+		if ($rows === null || $tripRows === null || $trips === null) {
+			throw new RuntimeException("no valid photos-$year.tsv, tripphotos-$year.tsv and summary-$year.json in the app data; run the year again");
 		}
-		$picks = [];
-		foreach ($rows as $row) {
-			if ($row['slot'] === 'empty') {
-				continue;
-			}
-			if (!preg_match('/^-?[0-9]+$/D', $row['trip']) || (int)$row['trip'] >= count($trips)) {
-				throw new RuntimeException("a pick of the photos file has a trip that the summary does not have");
-			}
-			$picks[] = $row['fileid'];
+		if (count($trips) > self::MAX_TRIPS) {
+			throw new RuntimeException('the summary has more trips than a year has days');
 		}
-		$picks = array_unique($picks);
-		$given = array_unique($ids);
-		sort($picks);
-		sort($given);
-		if ($picks !== $given) {
-			throw new RuntimeException('the picks of the photos file are not the given file ids');
+		$picks = self::picks($rows);
+		if (!self::same($picks, $yearIds)) {
+			throw new RuntimeException("the picks of photos-$year.tsv are not the year ids");
 		}
-		$wanted = ["Rückschau $year" => []];
+		$tripPicks = self::picks($tripRows);
+		if (count($tripPicks) !== count(array_unique($tripPicks)) || !self::same($tripPicks, $tripIds)) {
+			throw new RuntimeException("the picks of tripphotos-$year.tsv are not the trip ids, each once");
+		}
+		$wanted = ["Rückschau $year" => $picks];
 		$bad = [];
-		foreach ($rows as $row) {
+		foreach ($tripRows as $row) {
 			if ($row['slot'] === 'empty') {
 				continue;
 			}
-			$wanted["Rückschau $year"][] = $row['fileid'];
-			if ((int)$row['trip'] < 0) {
-				continue;
+			if (!preg_match('/^[0-9]+$/D', $row['trip']) || (int)$row['trip'] >= count($trips)) {
+				throw new RuntimeException("a pick of tripphotos-$year.tsv has a trip that summary-$year.json does not have");
 			}
-			$name = $this->tripName($trips[(int)$row['trip']]);
+			$name = $this->tripName($trips[(int)$row['trip']], $year);
 			if ($name === null) {
 				$bad[$row['trip']] = true;
 				continue;
@@ -329,8 +328,23 @@ class ApplyService {
 		return null;
 	}
 
-	private function tripName(array $trip): ?string {
-		$date = '/^\d{4}-\d{2}-\d{2}$/D';
+	/**
+	 * @return int[] the file ids of the rows with a slot other than empty
+	 */
+	private static function picks(array $rows): array {
+		return array_column(array_filter($rows, static fn (array $row): bool => $row['slot'] !== 'empty'), 'fileid');
+	}
+
+	private static function same(array $a, array $b): bool {
+		$a = array_values(array_unique($a));
+		$b = array_values(array_unique($b));
+		sort($a);
+		sort($b);
+		return $a === $b;
+	}
+
+	private function tripName(array $trip, string $year): ?string {
+		$date = '/^' . $year . '-\d{2}-\d{2}$/D';
 		if (!preg_match($date, $trip['start']) || !preg_match($date, $trip['end'])) {
 			return null;
 		}

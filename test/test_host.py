@@ -188,17 +188,19 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
     header = "\t".join(PHOTO_COLUMNS)
 
     def seed(picks):
+        (manifest / "select" / "1999-year.txt").write_text("\n".join(picks) + "\n")
+        (manifest / "select" / "1999-trips.txt").write_text("")
         rows = "".join(f"{i}\t1\t-1\t0\t\t\t1\tkept\tx\n" for i in picks)
         www('cat >"$1/photos-1999.tsv"', bridge_dir, stdin=f"{header}\n{rows}")
 
     www('cat >"$1/summary-1999.json"', bridge_dir, stdin='{"trips": []}')
+    www('cat >"$1/tripphotos-1999.tsv"', bridge_dir, stdin=f"{header}\n")
     try:
         for wanted, expect, albums in [
             (ids[:3], "3 added, 0 removed, 3", "albums 1, 3 added, 0 removed, 0 sk"),
             (ids[:3], "0 added, 0 removed, 3", "albums 1, 0 added, 0 removed, 0 sk"),
             (ids[1:4], "1 added, 1 removed, 3", "albums 1, 1 added, 1 removed, 0 sk"),
         ]:  # fmt: skip
-            (manifest / "select" / "1999.txt").write_text("\n".join(wanted) + "\n")
             seed(wanted)
             proc = subprocess.run(
                 apply, env=env, capture_output=True, text=True, check=False
@@ -215,9 +217,6 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
         gone = "999999999"
         with (manifest / "export" / "manifest.tsv").open("a") as out:
             out.write(f"{gone}\tx\n")
-        (manifest / "select" / "1999.txt").write_text(
-            "\n".join([*ids[1:4], gone]) + "\n"
-        )
         seed([*ids[1:4], gone])
         proc = subprocess.run(
             apply, env=env, capture_output=True, text=True, check=False
@@ -226,7 +225,6 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
         assert "0 added, 0 removed, 1 not changed, 4 suggestions" in proc.stdout
         assert "albums 1, 0 added, 0 removed, 1 skipped" in proc.stdout
         assert _members() == sorted(ids[1:4])
-        (manifest / "select" / "1999.txt").write_text("999999998\n")
         seed(["999999998"])
         proc = subprocess.run(
             apply, env=env, capture_output=True, text=True, check=False
@@ -234,7 +232,11 @@ def test_apply_changes_only_its_tag(manifest, bridge_dir):
         assert proc.returncode == 2
         assert "not in the manifest" in proc.stderr
     finally:
-        www('rm -f "$1"/photos-1999.tsv "$1"/summary-1999.json', bridge_dir)
+        www(
+            'rm -f "$1"/photos-1999.tsv "$1"/summary-1999.json '
+            '"$1"/tripphotos-1999.tsv',
+            bridge_dir,
+        )
         _sql(
             "DELETE FROM oc_photos_albums_files WHERE album_id IN (SELECT album_id "
             "FROM oc_photos_albums WHERE name = 'Rückschau 1999');"

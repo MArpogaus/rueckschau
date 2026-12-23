@@ -62,14 +62,15 @@ Step 1: backtest (the user starts it once on the host)
 Step 2: yearly run, after the backtest passes
   run0 systemctl start --no-block rueckschau@2026.service   (root unit, C2)
    └─ systemd-run --machine=nextcloud@ --user (limits) rueckschau-run.sh <year>
+       0 check  : podman run --network=none … contract -> 1, else stop
        1 export : rueckschau-export.sql | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
-       2 engine : podman run --network=none … python -m photosieve.run <year>  -> select/<year>.txt
+       2 engine : podman run --network=none … index, collection year and trips -> select/<year>-*
    └─ rueckschau-apply.sh <year>: occ rueckschau:apply (one call)   -> tag rueckschau-<year>
                                   occ rueckschau:albums (one call)  -> albums of the picks
-  user: Memories -> Tags -> rueckschau-2026 -> favorite the picks
+  user: Photos -> albums Rückschau 2026 and Reise … -> copy the photos to keep to own albums
 ```
 
-Step 1 runs the same chain with the target `evaluate` and no apply.
+Step 1 runs the same chain with `index` and `evaluate`, and no apply.
 
 ```
 App (0.1.0): Administration settings -> Rückschau -> Suggest photos
@@ -77,7 +78,7 @@ App (0.1.0): Administration settings -> Rückschau -> Suggest photos
    └─ rueckschau-request.path (root) -> .service:
        rueckschau-bridge.sh request (www-data in nextcloud-app), regex, no active run
        -> systemctl start --no-block rueckschau@<target>.service
-  run and apply scripts -> rueckschau-bridge.sh status|report|trips|photos -> status.json, report-<variant>.txt, ...
+  run and apply scripts -> rueckschau-bridge.sh status|report|trips|photos|copies -> status.json, report-<variant>.txt, ...
 ```
 
 ### 2.1 The app and its bridge
@@ -85,26 +86,34 @@ App (0.1.0): Administration settings -> Rückschau -> Suggest photos
 A Nextcloud app is feasible, but it is not the more maintainable route
 for this job. The app is the engine plus a PHP app. It buys a settings
 page and a status view. It costs a second language and a `max-version`
-bump per NC major. The engine came first; the app builds on it as 0.1.0.
+bump per NC major.
 
 - The app (`app/rueckschau`) is an admin settings section with plain
   HTML forms and no JavaScript build. It reads `status.json` and
   `report-<variant>.txt` from `<datadirectory>/appdata_<instanceid>/rueckschau`
   and writes `request`. A request holds the target only: a year or
-  `evaluate`; no K and no uid. The route needs an admin and the CSRF
+  `evaluate`; no size and no uid. The route needs an admin and the CSRF
   token (AppFramework defaults). "Withdraw the request" removes a
   waiting request.
 - The year page is a navigation entry for admins. It has 2 routes: `/`
-  shows the newest year whose file is valid, `/year/{year}` shows one year.
-  The routes have no `NoAdminRequired`, so a user outside the admin
-  group gets 403. A year run copies `select/<year>.photos.tsv` and
-  `select/<year>.json` through `rueckschau-bridge.sh photos`. They become
-  `photos-<year>.tsv` and `summary-<year>.json`, as one pair. The bridge
-  checks the year and the sizes (4 MiB and 1 MiB at most). It checks the
-  header line against the engine columns and the `trips` list of the
-  JSON. It checks both files before it replaces them: if one file is bad, the old pair stays.
-  A failed copy does not fail the run. The app checks the size and
-  the header again and skips malformed lines.
+  shows the newest year whose file is valid, `/year/{year}` shows one
+  year. The routes have no `NoAdminRequired`, so a user outside the
+  admin group gets 403. A year run copies
+  `select/<year>-year.photos.tsv`, `select/<year>-year.json` and
+  `select/<year>-trips.photos.tsv` through
+  `rueckschau-bridge.sh photos`. They become `photos-<year>.tsv`,
+  `summary-<year>.json` and `tripphotos-<year>.tsv`, as one set. The
+  bridge checks the year and the sizes. A photos table has at most
+  4 MiB: a row has about 100 bytes, so the cap holds about 40,000 photos
+  of a year. The summary has at most 1 MiB. It holds at most 366 trips
+  and the ids of the photos without a preview: about 0.5 MiB for 40,000
+  photos. The bridge checks the header lines against the engine columns
+  and the `trips` list of the JSON. It checks all 3 files before it
+  replaces them: if one file is bad, the old files stay. The verbs
+  `trips` and `report` copy text files of at most 1 MiB. A trips table
+  has at most 366 rows, and a report has a few KB. A failed copy does
+  not fail the run. The app checks again that each file is a regular
+  file within its cap. It checks the header and skips malformed lines.
   The page shows the years that have a file, the photo count per slot
   and the photos in motive groups. It orders the groups by their best
   score, and the photos in a group by score. Each photo shows a 256 px
@@ -169,45 +178,66 @@ host tests on the dev stack (`test/test_host.py`) check them.
 ### 2.3 Write-back (`rueckschau-apply.sh <year>`)
 
 1. Year matches `^[0-9]{4}$`.
-2. `select/<year>.txt`: every line matches `^[0-9]+$`, at most 500
-   lines, every id in `export/manifest.tsv`; else stop.
+2. `select/<year>-year.txt` and `select/<year>-trips.txt`: each file is
+   a regular file. It has at most as many lines and bytes as the
+   manifest, because a pick is one manifest id, each once. Every line
+   matches `^[0-9]+$` and every id is in `export/manifest.tsv`; else
+   stop. The year file has at most 500 lines, the largest `size` of the
+   engine. The trips file has no line cap of its own, because the
+   collection `trips` picks its size per trip.
 3. One call: `occ rueckschau:apply <user> rueckschau-<year>` with the
-   ids on stdin. The tag name must match `^rueckschau-[0-9]{4}$`; the
-   command takes at most 500 digit-only lines, else it exits 2.
+   ids of `select/<year>-year.txt` on stdin. The tag name must match
+   `^rueckschau-[0-9]{4}$`; the command takes at most 500 digit-only
+   lines, else it exits 2.
 4. `ApplyService` makes the restricted tag (visible, not assignable by
    users) hold exactly these ids. It creates the tag when it is missing.
    A new id that is not a file of the user at this time counts as "not
-   changed". Empty input exits 2. The tag id stays; re-runs touch only changed files. No
-   other tag and no favorite change.
+   changed". Empty input exits 2. The tag id stays; re-runs touch only
+   changed files. No other tag and no favorite change.
 5. The service adds one line per run to `journal.tsv` in the app data
    (time, tag, added ids, removed ids), also when a run stops part way.
    Use it to undo a run by hand.
 6. Then the script calls `occ rueckschau:albums <user> <year>` once, with
-   the same `select/<year>.txt` on stdin (see "Albums"). A failure of
-   this step leaves the tag as it is, but the status is `failed`. The
-   status is `done` only when both steps succeed.
+   the year ids, an empty line and the trip ids on stdin (see "Albums").
+   A failure of this step leaves the tag as it is, but the status is
+   `failed`. The status is `done` only when both steps succeed.
 
 #### Albums
 
-After the tag, the app makes albums in the Photos app: `Rückschau
-<year>` holds the picks of the year, the rows of `photos-<year>.tsv`
-with a slot other than `empty`. One album `Reise <start> bis <end>`
-(with ` (<place>)` when the trip has a place) holds the picks of each
-trip that has picks. The `trips` list of `summary-<year>.json` gives
-start, end and place of the trip numbers in the photos table. The app
-skips a trip whose start or end is not a date `YYYY-MM-DD` and counts it
-as "skipped". It replaces control characters and `/` in the place by a
-space, collapses spaces and cuts the place to 64 characters. A trip
-over New Year becomes two albums, one for each year, because each year
-run has its own trip list.
+The albums are a start for albums of the year and of its trips. Each run
+resets them to the picks: the app removes the photos that the user added
+and adds again the picks that the user removed. So the user copies the
+photos to keep into an album of their own. After the tag, the app makes
+albums in the Photos app: `Rückschau <year>` holds the picks of the
+collection `year`, the rows of `photos-<year>.tsv` with a slot other
+than `empty`. Each trip in the collection `trips` gets one album
+`Reise <start> bis <end>`, with ` (<place>)` when the trip has a place.
+It holds the picks of the trip, the rows of `tripphotos-<year>.tsv`.
+These picks need not be picks of the year. The `trips` list of
+`summary-<year>.json` gives start, end and place of the trip numbers.
+Both collections rank the same year, so they have the same trip list.
+The app skips a trip whose start or end is not a date `YYYY-MM-DD` of
+the year and counts it as "skipped". It replaces control characters and
+`/` in the place by a space, collapses spaces and cuts the place to 64
+characters. A trip over New Year becomes two albums, one for each year,
+because each year run has its own trip list. The administration page
+shows `trips-<year>.txt`, a copy of `select/<year>-trips.trips.txt`. Its
+column `suggested` counts the picks of each trip album.
 
-The command reads the file ids on stdin with the rules of
-`rueckschau:apply`. It stops with exit 2 and changes nothing unless two
-things hold. The picks of `photos-<year>.tsv` must be exactly these ids.
-The trip number of each pick, when it is not -1, must exist in the
-summary. So a table and a summary that do not belong together, or a half
-copied pair, make the albums step fail, and the status is `failed`. The
-app counts a pick that the user does not own as "skipped".
+The command reads two blocks of file ids on stdin with the rules of
+`rueckschau:apply`. The first block holds the year ids (at most 500). An
+empty line follows, then the trip ids. The trip block has no line cap,
+because the collection `trips` picks its size per trip. The command
+stops with exit 2 and changes nothing unless these things hold. The
+picks of `photos-<year>.tsv` must be exactly the year ids. The picks of
+`tripphotos-<year>.tsv` must be exactly the trip ids, each id once. The
+summary must have at most 366 trips, because a trip lasts at least one
+day. So a changed engine cannot put other photos into the albums or make
+an album for each line of a large file. The trip number of each pick of
+`tripphotos-<year>.tsv` must exist in the summary. So tables and a
+summary that do not belong together, or a half copied set, make the
+albums step fail, and the status is `failed`. The app counts a pick that
+the user does not own as "skipped".
 
 The app uses the album classes of the Photos app in the same process.
 It stops with a message when the user has not enabled the Photos app.
@@ -238,6 +268,29 @@ instanceid`. `data/photosieve` is one nested Btrfs subvolume (like
 `custom_apps`), owned by the service user, mode 0700. So manifest,
 features and results stay out of snapshots and backups.
 
+Before the export, the script runs the image with the target `contract`,
+without mounts, as a named container like the engine calls. The image
+prints the number of its contract: the targets, the names of the files
+that the script uses and the largest `size`. The script keeps only the
+first 16 bytes of the answer, in `contract.txt` of the state. A contract
+number has far fewer digits. The script drops the trailing newlines of
+the answer. Any character other than a digit gives no number. The script
+holds the number that it needs, a copy of `test/golden/contract.txt`. If
+the numbers differ, the script exits 2 before the export. Thus an older
+or a newer image cannot write files that the script does not expect.
+
+Then the script starts the engine with these flags. The first call runs
+`index`. A year run then runs `collection year <year>` and
+`collection trips <year>`; step 1 runs `evaluate`. The script reads the
+verdict of an `evaluate` report only when the bridge takes the report; a
+refused report counts as fail. A failed call stops the run. After each
+call the script checks the state. It stops when a file is no regular
+file and no directory, for example a symlink or a FIFO. So no script
+reads a link or waits on a FIFO of the engine. The engine writes the
+files `select/<year>-year.*` and `select/<year>-trips.*`. The year comes
+from the run, so the files of another year cannot replace the picks of
+the year.
+
 The host files (`rueckschau-run.sh`, `rueckschau-apply.sh`,
 `rueckschau-bridge.sh`, the units) and the app come from a checkout of
 this repository, as `docs/install.md` shows. The units read an
@@ -249,13 +302,14 @@ environment file (image, uid, limits). Root unit
 `success`), and reports `failed` to the app on failure. The run
 script holds a `flock` on the state directory, so a manual step 1 run
 and a unit run cannot overlap. The script gives each container a name
-(`rueckschau-<target>-<pid>`) and starts it in the
+(`rueckschau-<target>-<engine target>-<pid>`) and starts it in the
 background. When the unit stops, the script gets TERM and runs
 `podman stop -t 30` on the container. While the stop fails, for example
 before the container exists, it tries again every second. It exits with 143
-only when the container is gone. The stop takes up to 30 s, because the
-engine does not handle TERM and podman kills it after 30 s. The next run
-continues from the last checkpoint, at most 10 minutes old. The lock stays
+only when the container is gone. The target `index` finishes its batch,
+commits and exits 0, and the next run goes on from there. The stop of
+`collection` or `evaluate` takes up to 30 s, because they do not handle
+TERM and podman kills them after 30 s. The lock stays
 held until the container is gone, also during start-up.
 
 Role changes in the deployment (step 2): the subvolume, the copy of the
@@ -268,10 +322,12 @@ reports a failed `rueckschau@` unit.
 
 ### 2.5 Copies review
 
-The run script copies `select/<year>.copies.tsv` of the engine through
+The run script copies `select/<year>-year.copies.tsv` of the engine through
 the bridge verb `copies <year> <file>`. The verb checks the header
-against `test/golden/copies_columns.txt` and accepts at most 4 MiB. It
-replaces `copies-<year>.tsv` in one step. The run script logs a failure
+against `test/golden/copies_columns.txt` and accepts at most 4 MiB. A
+photo is in at most one row, and a row has about 50 bytes. So the cap
+holds the copies of about 80,000 photos. The verb replaces
+`copies-<year>.tsv` in one step. The run script logs a failure
 and the run goes on. The engine lists only members that reach
 `copies.cos` to the keeper.
 
@@ -317,18 +373,19 @@ refused ids.
 - Step 1: the agent hands over exact commands. They are `root-gate on
   --timer 1h`, one-time setup, start, stop
   (`run0 systemctl --machine=nextcloud@ --user stop rueckschau-run`),
-  status, log and result. The last log line says "done" and
-  the counts. Step 1 has no alert; the user checks the log.
+  status, log and result. The run script logs "done evaluate" and the
+  folder of the results. Step 1 has no alert; the user checks the log.
 - Step 2: set the variables and run the playbook once. Each year, add
-  the new year to `years`. After the book, add it to `book_years` and
-  `assisted_years`, because its favorites came from the suggestions. Start
-  with "Suggest photos" in the app, or with
-  `run0 systemctl start --no-block rueckschau@2026.service`.
-  The app shows the state and the backtest tables.
-  A failure alerts through ntfy. Review in Memories → Tags →
-  `rueckschau-2026`; favorites stay in the tag. A re-run changes the tag
-  only after new photos, a new K or a new variant. Remove the tag after
-  the book with `occ tag:delete <id>`.
+  the new year to `years`. When its favorites are complete, add it to
+  `book_years` and `assisted_years`, because some favorites came from
+  the suggestions. A favorite is a photo that the user likes. Start with
+  "Suggest photos" in the app, or with
+  `run0 systemctl start --no-block rueckschau@2026.service`. The app
+  shows the state and the backtest tables. A failure alerts through
+  ntfy. Review in Memories → Tags → `rueckschau-2026`, or in the albums
+  of the Photos app; favorites stay in the tag. A re-run changes the tag
+  only after new photos, a new size or a new variant. Remove the tag
+  when you do not need it with `occ tag:delete <id>`.
 
 ## 4. Tests
 

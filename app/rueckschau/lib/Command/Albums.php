@@ -20,7 +20,7 @@ class Albums extends Command {
 
 	protected function configure(): void {
 		$this->setName('rueckschau:albums')
-			->setDescription('Make the albums of the picks of a year (ids on stdin): the year and one per trip')
+			->setDescription('Make the album of a year and one per trip (stdin: the year ids, an empty line, the trip ids)')
 			->addArgument('user', InputArgument::REQUIRED, 'User id of the owner of the files')
 			->addArgument('year', InputArgument::REQUIRED, 'Year, 4 digits');
 	}
@@ -32,8 +32,13 @@ class Albums extends Command {
 			return 2;
 		}
 		try {
-			$ids = Apply::ids((string)file_get_contents('php://stdin'));
-			$done = $this->service->setAlbums((string)$input->getArgument('user'), $year, $ids);
+			$parts = explode("\n\n", (string)file_get_contents('php://stdin'), 2);
+			if (count($parts) !== 2) {
+				throw new RuntimeException('stdin must hold the year ids, an empty line and the trip ids');
+			}
+			$yearIds = Apply::ids($parts[0], Apply::MAX_IDS);
+			$tripIds = $parts[1] === '' ? [] : Apply::ids($parts[1], PHP_INT_MAX);
+			$done = $this->service->setAlbums((string)$input->getArgument('user'), $year, $yearIds, $tripIds);
 		} catch (RuntimeException $e) {
 			$output->writeln('<error>' . $e->getMessage() . '</error>');
 			return 2;

@@ -3,7 +3,7 @@
 	xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>rueckschau</id>
 	<name>Rückschau</name>
-	<summary>Photo book suggestions learned from the favorites of earlier books</summary>
+	<summary>Suggestions for albums of the year and its trips, learned from the favorites</summary>
 	<description>Shows the state of the photosieve engine on the host, asks the host to start a run and lists the photos of a year with their slot and reason. It keeps a tag and albums of the picks.</description>
 	<version>0.1.0</version>
 	<licence>MIT</licence>

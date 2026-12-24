@@ -3,10 +3,10 @@ const all = (selector) => [...root().querySelectorAll(selector)]
 const boxes = (state = '') => all(`.grid input:not(:disabled)${state}`)
 const dav = (path) => window.OC.linkToRemote('dav') + '/files/' + window.OC.getCurrentUser().uid + window.OC.encodePath(path)
 
-const fileInfo = (link) => {
+const fileInfo = (link, index) => {
 	const { fileid, path, mime, etag } = link.dataset
 	const caption = link.parentElement.querySelector('.goes, .stays')?.textContent.trim()
-	const position = `#${all('a[data-path]').indexOf(link)}`
+	const position = `#${index}`
 	return {
 		fileid: Number(fileid),
 		filename: path + position,
@@ -98,13 +98,14 @@ const watch = () => {
 const view = (link) => {
 	let shown = 0
 	const next = () => {
-		const links = all('a[data-path]').slice(shown)
-		shown += links.length
-		return links.map(fileInfo)
+		const files = all('a[data-path]').map(fileInfo).slice(shown)
+		shown += files.length
+		return files
 	}
+	const list = next()
 	window.OCA.Viewer.open({
-		fileInfo: fileInfo(link),
-		list: next(),
+		fileInfo: list[all('a[data-path]').indexOf(link)],
+		list,
 		enableSidebar: false,
 		canLoop: false,
 		loadMore: async () => {

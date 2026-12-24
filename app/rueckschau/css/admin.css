@@ -32,6 +32,10 @@
 	grid-column: 1 / -1;
 }
 
+#rueckschau a {
+	text-decoration: underline;
+}
+
 #rueckschau details {
 	max-width: 70ch;
 }

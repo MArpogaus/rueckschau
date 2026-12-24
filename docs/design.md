@@ -206,7 +206,7 @@ when the user clicks:
   `etag` and `keeper_etag` of `photos.tsv` hold them. Nextcloud gives a
   file a new etag with each new content, also when a sync client keeps
   the old time. The service refuses a changed file with the reason
-  "changed since the run".
+  "changed since last night".
 - The trash app is on for the user. If it is off, the service refuses
   every id and deletes nothing.
 - The file is in no album of Photos, of any user. If the service cannot
@@ -251,7 +251,7 @@ The feed shows the results of the engine target `feed` (photosieve
 
 Settings: the section "Rückschau" of the personal settings holds a
 switch and a form with one row per scope. A row has a name, a grouping (year, trip or home), a
-minimum of photos and a share in percent. "Add a scope" adds an
+minimum of photos and a share in percent. "Add a row" adds an
 empty row, and "Remove" takes a row away. A row with an empty name
 does not count, so the form also works without JavaScript. The app
 checks each value with the rules of the engine (`ScopeRules`) and shows
@@ -284,7 +284,7 @@ value of the host user does not apply to other users. Then the engine runs:
    least 60 seconds. The last quarter is for the feeds. The newest year
    of all users goes first. A first index can take several nights. Until
    then a photo without an index row drops out of its year, and the
-   results of the year show "so far".
+   results of the year show "Still growing".
 2. For each user, with `/state` on `users/<uid>`: `feed`. The user with
    the oldest taste check goes first (the time of `feed/taste.json`), so
    the check reaches each user in turn. While the budget has time left,
@@ -314,33 +314,47 @@ user.
 
 Pages: "Rückschau" is a navigation entry for all users. The feed
 `/feed` lists the live results of the user as cards, newest first by
-the end date, 24 on a page. A filter keeps the results of one scope. A
-card shows the cover (the first photo of the view `best`), the title, the dates and the counts of the views.
-The page `/feed/{result}/{view}` shows one view as a grid of previews,
-60 on a page, in the order of the engine. The previews have 1024 pixels: the
-smaller ones of Nextcloud look blurred on a dense screen. A click opens the
-photo in the Viewer app, with the photos of the page as the list. The page
-gives the Viewer no permission to edit or delete, since the trash checks of
-2.4 must run. Without the Viewer or JavaScript, the click opens the Files
-app. The view `delete` shows each candidate beside its keeper, and the list
-of the Viewer has them in turn. The Viewer fails on two neighbours with one
-id and source. A keeper can stand on both sides of a candidate, so each source
-ends with its position. A star marks a favorite. A
-checkbox marks the whole page. The user can mark photos and then add them to the favorites, add them to an
-album by name or hide them. An album takes only the files that the
-user owns, as an album of the Photos app does. On the view `delete`, the user can move
-marked photos to the trash. Each refused photo counts with its reason.
-An open result (key `open` of the engine) shows "so far" next to its
-title. Its period has not ended, or the index lacks photos of its year.
-It has no buttons "Hide" and "Save the picks as album", and the app
-refuses both, since a later night still adds photos. The actions on its
-photos work. Else a result has the buttons
-"Hide" and "Save the picks as album". A saved result
-becomes a new album of the Photos app with the picks that the user
-owns and did not hide. Its name is the title of the result, with a number when another
-album has the name. The run never changes it. A saved or hidden result
-leaves the feed. The notice after it has the button "Undo". Undo brings
-the result back and keeps the album.
+the end date. A filter keeps the results of one scope. A card shows the
+cover (the best photo of the view `best`), the title, the dates and the
+number of photos.
+
+The page `/feed/{result}/{view}` shows one view by date, oldest day
+first, with a heading for each day. The column `taken` of `photos.tsv`
+gives the local time of each photo. The page holds 120 photos and a link
+to the next ones. The link names the last photo of the page (`after`),
+so the next page skips no photo when others leave the view. A script loads the
+next photos before the user reaches the end.
+
+The previews have 1024 pixels: the smaller ones of Nextcloud look
+blurred on a dense screen. A click opens the photo in the Viewer app,
+which also loads the next photos at its end. The page gives the Viewer
+no permission to edit or delete, since the trash checks of 2.4 must
+run. Without the Viewer or JavaScript, the click opens the Files app.
+The Viewer fails on two neighbours with one id and source. A keeper can
+stand on both sides of a candidate, so each source ends with its
+position.
+
+The view `delete` has the name "Weak shots" and shows each candidate
+beside its keeper. A candidate that must stay shows the reason and
+has a locked checkbox. The user can select photos and then add them to the
+favorites, add them to an album by name or hide them. On the view
+`delete`, the user can also move them to the trash. An album takes only
+the files that the user owns, as an album of the Photos app does. A
+script sends the ids as JSON in parts of 50, since PHP drops form fields
+above its limit. Hidden and trashed photos leave the page. Each refused
+photo counts with its reason. Without JavaScript, the same form posts
+the selected photos of the page.
+
+An open result (key `open` of the engine) shows "Still growing". Its
+period has not ended, or the index lacks photos of its year. The user
+cannot save or hide it, and the app refuses both, since a later night
+still adds photos. The actions on its photos work. A saved result
+becomes a new album of the Photos app with the picks that the user owns
+and did not hide. The album name is the title of the result, with a
+number when another album has the name. The run never changes it. A saved
+or hidden result leaves the feed. The notice after it has the button
+"Undo", and a link to the album when the user has the Memories app. Undo
+brings the result back and keeps the album.
 
 Decisions: the table `rueckschau_decisions` holds the hides and the
 saved results, per user. A hidden photo stays hidden in the same view
@@ -384,6 +398,21 @@ take only files that the user can read.
 - Stop a run with `run0 systemctl stop rueckschau-feed.service`. The
   next night starts a new run, and the index goes on from its last
   batch.
+
+Style of the pages:
+
+- The photos have the most space. A page has at most one primary button,
+  and red marks only the move to the trash.
+- The view `delete` opens with no selection, and the button names the
+  number of photos.
+- Rules in long texts stay closed until the user opens them. The words
+  are those of the user: "Weak shots", "scene", "Still growing".
+- Colors come only from the variables of Nextcloud, so each theme works.
+  A color never carries a meaning alone: an icon or a word is with it.
+- Spaces are 4, 8, 16 or 24 pixels. A control is 36 pixels high, and 44
+  on a touch screen.
+- Each page works at a width of 360 pixels, with the keyboard and
+  without JavaScript. Motion stops when the user asks for less motion.
 
 ## 4. Tests
 

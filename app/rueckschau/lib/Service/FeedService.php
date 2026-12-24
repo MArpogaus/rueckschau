@@ -67,7 +67,7 @@ class FeedService {
 
 	/**
 	 * @param string[] $ids
-	 * @return array<string, array<string, list<int>>> by result id, then view: the file ids that the user did not hide, in rank order
+	 * @return array<string, array<string, array<int, string>>> by result id, then view: the local time of each photo that the user did not hide, by file id in rank order
 	 */
 	public function views(string $userId, array $ids): array {
 		$hidden = $this->decisions->of($userId, Decisions::HIDDEN_PHOTO);
@@ -76,10 +76,11 @@ class FeedService {
 		return array_map(static fn (array $views): array => array_combine(
 			array_keys($views),
 			array_map(
-				static fn (string $view, array $fileIds): array => array_values(array_filter(
-					$fileIds,
+				static fn (string $view, array $files): array => array_filter(
+					$files,
 					static fn (int $fileId): bool => !array_key_exists("$view:$fileId", $hidden) && !array_key_exists("$time:$fileId", $trashed),
-				)),
+					ARRAY_FILTER_USE_KEY,
+				),
 				array_keys($views),
 				$views,
 			),
@@ -125,7 +126,7 @@ class FeedService {
 			throw new FeedException('gone');
 		}
 		$ids = array_values(array_unique($ids));
-		$members = array_values(array_intersect($ids, $this->views($userId, [$id])[$id][$view] ?? []));
+		$members = array_values(array_intersect($ids, array_keys($this->views($userId, [$id])[$id][$view] ?? [])));
 		$refused = array_fill_keys(array_diff($ids, $members), 'not_member');
 		if ($action === 'trash') {
 			if ($view !== 'delete') {
@@ -222,12 +223,12 @@ class FeedService {
 			return null;
 		}
 		self::closed($result);
-		$picks = $this->actions->ownFiles($userId, $this->views($userId, [$id])[$id]['picks']);
+		$picks = $this->actions->ownFiles($userId, array_keys($this->views($userId, [$id])[$id]['picks']));
 		if ($picks === []) {
 			throw new FeedException('no_photo');
 		}
 		$mapper = $this->albums($userId);
-		$base = self::albumName(FeedFiles::title($result));
+		$base = self::albumName(self::albumTitle($result));
 		$name = $base;
 		for ($n = 2; $mapper->getByName($name, $userId) !== null; $n++) {
 			$name = mb_substr($base, 0, self::ALBUM_MAX - 6) . " ($n)";
@@ -235,6 +236,18 @@ class FeedService {
 		$albumId = $mapper->create($userId, $name)->getId();
 		$this->decisions->add($userId, Decisions::SAVED_RESULT, [$id], $albumId);
 		return ['album' => $name, 'added' => $this->actions->addToAlbum($userId, $albumId, $picks)];
+	}
+
+	/**
+	 * @param array<string, mixed> $result
+	 */
+	private static function albumTitle(array $result): string {
+		$title = FeedFiles::title($result);
+		return match ($result['by']) {
+			'year' => "Year $title",
+			'trip' => $title . ', ' . FeedFiles::dates($result),
+			default => $title,
+		};
 	}
 
 	/**
@@ -278,6 +291,14 @@ class FeedService {
 			throw new FeedException('album_name');
 		}
 		return $name;
+	}
+
+	/**
+	 * @return bool whether the user has the Memories app, which shows albums
+	 */
+	public function memories(string $userId): bool {
+		$user = $this->users->get($userId);
+		return $user !== null && $this->apps->isEnabledForUser('memories', $user);
 	}
 
 	private static function cleanAlbum(string $text): string {

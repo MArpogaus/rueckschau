@@ -43,3 +43,9 @@ def test_feed_page_reads_only_the_golden_result_keys():
     read |= set(re.findall(r"\$text\('(\w+)'\)", body))
     assert {"id", "photos", "place", "open"} <= read
     assert read <= set(_golden("feed_keys.txt"))
+
+
+def test_the_styles_use_only_the_colors_of_nextcloud():
+    """A fixed color breaks a theme, so the styles hold only variables."""
+    for path in (REPO / "app/rueckschau/css").glob("*.css"):
+        assert not re.findall(r"#[0-9a-f]{3,8}\s*[;,)]|rgb|hsl", path.read_text())

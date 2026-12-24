@@ -12,11 +12,11 @@ class FeedException extends RuntimeException {
 		'no_photo' => 'there is no photo to add: an album takes only photos that you own',
 		'photos_off' => 'the Photos app must be enabled for the user',
 		'favorites' => 'the favorites cannot be read',
-		'trash_view' => 'only the delete view moves photos to the trash',
+		'trash_view' => 'only the view Weak shots moves photos to the trash',
 		'trash_runs' => 'your last move to the trash was still running, so this click did nothing',
 		'action' => 'the action is unknown',
-		'gone' => 'the result is no longer in the feed',
-		'open' => 'a later night still adds photos to the result',
+		'gone' => 'this collection is no longer in Rückschau',
+		'open' => 'this collection still grows, so you can save or hide it later',
 	];
 
 	public function __construct(

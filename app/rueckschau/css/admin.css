@@ -1,11 +1,3 @@
-#rueckschau .scopes input[type='text'] {
-	width: 12em;
-}
-
-#rueckschau .scopes input[type='number'] {
-	width: 7em;
-}
-
 #rueckschau .error {
 	color: var(--color-error-text, var(--color-error));
 }
@@ -16,12 +8,46 @@
 	background: var(--color-background-hover);
 }
 
-#rueckschau .scopes th {
-	padding-right: 12px;
-	text-align: start;
+#rueckschau fieldset {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 11em)) auto;
+	align-items: end;
+	gap: 8px;
+	max-width: 900px;
+	padding: 8px 0;
 }
 
-#rueckschau .scroll {
-	max-width: 100%;
-	overflow-x: auto;
+#rueckschau fieldset :is(input, select) {
+	display: block;
+	width: 100%;
+	margin: 4px 0 0;
+}
+
+#rueckschau fieldset button {
+	margin: 0;
+	justify-self: start;
+}
+
+#rueckschau fieldset .error {
+	grid-column: 1 / -1;
+}
+
+#rueckschau details {
+	max-width: 70ch;
+}
+
+#rueckschau summary {
+	padding: 8px 0;
+	cursor: pointer;
+}
+
+#rueckschau details p {
+	margin-bottom: 8px;
+}
+
+@media (max-width: 767px) {
+	#rueckschau fieldset {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		border-bottom: 1px solid var(--color-border);
+	}
 }

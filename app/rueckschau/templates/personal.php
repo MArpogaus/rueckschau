@@ -5,54 +5,61 @@ declare(strict_types=1);
 style('rueckschau', 'admin');
 script('rueckschau', 'personal');
 $errors = $_['errors'];
-$last = count($_['rows']) - 1;
 ?>
 <div id="rueckschau" class="section">
 	<h2>Rückschau</h2>
 	<?php if ($_['saved']): ?>
-		<p class="notice">Saved.<?php if ($_['on']): ?> The next nightly run uses these scopes.<?php endif; ?></p>
+		<p class="notice" role="status">Saved.<?php if ($_['on']): ?> The next night uses these settings.<?php endif; ?></p>
 	<?php elseif ($errors !== []): ?>
-		<p class="notice error">Nothing is saved. Fix the marked entries.</p>
+		<p class="notice error" role="alert">Nothing is saved. Fix the marked entries.</p>
 	<?php endif; ?>
 	<form method="post" action="<?php p($_['action']); ?>">
 		<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 		<p>
 			<input id="rueckschau-on" class="checkbox" type="checkbox" name="on" value="1"<?php if ($_['on']): ?> checked<?php endif; ?>>
-			<label for="rueckschau-on">Make my <a href="<?php p($_['feed']); ?>">Rückschau feed</a> each night</label>
+			<label for="rueckschau-on">Find my best photos each night</label>
 		</p>
-		<h3>Scopes</h3>
-		<p>A scope groups your photos by year, trip or home. A home is a place where you take photos in at least 6 of 12 months; you can have more than one. The days away from each home are trips, and all other days belong to a home. Each group with at least the minimum of photos becomes a result. The share says how many of its motives become picks, one photo each. A result has at least 10 picks, as far as it has motives, and at most 500. For a trip, the best photo of each day goes before a second one of the same day. A row with an empty name is left out. The name is part of each result: a new name brings back the results that you saved or hid under the old name. Rückschau stores the rows only when they differ from the defaults, so an update can bring you new defaults.</p>
+		<p><a href="<?php p($_['feed']); ?>">Open Rückschau</a></p>
+		<h3>What to make</h3>
+		<p>Each row makes one collection per year, trip or home.</p>
+		<details>
+			<summary>How this works</summary>
+			<p>A home is a place where you take photos in at least 6 of 12 months. You can have more than one. The days away from each home are trips. All other days belong to a home.</p>
+			<p>A scene is a group of similar photos. A collection picks one photo from each of its best scenes: at least 10 picks when it has 10 scenes, and at most 500. For a trip, the best photo of each day goes before a second one of the same day.</p>
+			<p>A row with an empty name is left out. When you rename a row, the collections that you saved or hid under the old name come back.</p>
+		</details>
 		<?php if (isset($errors['scopes'])): ?><p class="error"><?php p($errors['scopes']); ?></p><?php endif; ?>
-		<div class="scroll">
-		<table class="scopes">
-			<thead>
-				<tr><th>Name</th><th>Grouping</th><th>Minimum of photos</th><th>Share in %</th><th></th></tr>
-			</thead>
-			<tbody>
-				<?php foreach ($_['rows'] as $row => $scope): ?>
-					<tr<?php if ($row === $last): ?> data-blank<?php endif; ?>>
-						<td><input type="text" name="name[]" value="<?php p($scope['name']); ?>" pattern="[a-z0-9_\-]+" maxlength="<?php p($_['max_name']); ?>" title="Only a-z, 0-9, _ and -, at most <?php p($_['max_name']); ?> characters" aria-label="Name"></td>
-						<td>
-							<select name="by[]" aria-label="Grouping">
-								<?php foreach ($_['bys'] as $by): ?>
-									<option value="<?php p($by); ?>"<?php if ($scope['by'] === $by): ?> selected<?php endif; ?>><?php p($by); ?></option>
-								<?php endforeach; ?>
-							</select>
-						</td>
-						<td><input type="number" name="min_photos[]" value="<?php p($scope['min_photos']); ?>" min="1" aria-label="Minimum of photos"></td>
-						<td><input type="number" name="share[]" value="<?php p($scope['share']); ?>" min="1" max="100" aria-label="Share in percent"></td>
-						<td><button type="button" data-remove hidden>Remove</button></td>
-					</tr>
-					<?php if (isset($errors["scopes.$row"])): ?>
-						<tr class="error"><td colspan="5"><?php p($errors["scopes.$row"]); ?></td></tr>
-					<?php endif; ?>
-				<?php endforeach; ?>
-			</tbody>
-		</table>
-		</div>
-		<p><button type="button" data-add hidden>Add a scope</button></p>
-		<h3>Order</h3>
-		<p>The picks follow the quality of the photos until your favorites show your taste. A book year is a year with at least 50 favorites that you made outside the feed. With 3 book years or more, a check runs when your book years change, and once a week. For each book year, it learns from the other book years and tests the order on this year. When your taste finds clearly more of your favorites than the quality, the picks follow your taste. In a burst of shots, the quality picks the shot to keep, until the check shows on at least 100 bursts that your taste finds your favorite shot more often. The check leaves out each favorite that you made in the feed, because the feed suggested it. After a passed check, your taste learns from all your favorites.</p>
-		<button type="submit" class="primary">Save</button>
+		<?php foreach ($_['rows'] as $row => $scope): ?>
+			<fieldset>
+				<label>Name
+					<input type="text" name="name[]" value="<?php p($scope['name']); ?>" pattern="[a-z0-9_\-]+" maxlength="<?php p($_['max_name']); ?>" title="Only a-z, 0-9, _ and -, at most <?php p($_['max_name']); ?> characters">
+				</label>
+				<label>Per
+					<select name="by[]">
+						<?php foreach ($_['bys'] as $by): ?>
+							<option value="<?php p($by); ?>"<?php if ($scope['by'] === $by): ?> selected<?php endif; ?>><?php p($by); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<label>Fewest photos
+					<input type="number" name="min_photos[]" value="<?php p($scope['min_photos']); ?>" min="1">
+				</label>
+				<label>Picks (% of scenes)
+					<input type="number" name="share[]" value="<?php p($scope['share']); ?>" min="1" max="100">
+				</label>
+				<button type="button" data-remove hidden>Remove</button>
+				<?php if (isset($errors["scopes.$row"])): ?><p class="error"><?php p($errors["scopes.$row"]); ?></p><?php endif; ?>
+			</fieldset>
+		<?php endforeach; ?>
+		<p><button type="button" data-add hidden>Add a row</button></p>
+		<h3>Your taste</h3>
+		<p>Picks follow photo quality until your favorites show your taste.</p>
+		<details>
+			<summary>When does it use my taste?</summary>
+			<p>Rückschau needs 3 years with at least 50 favorites each. Favorites that you mark in Rückschau do not count for this test, because Rückschau suggested them.</p>
+			<p>It then learns from all but one of these years and tests the order on the year left out. When your taste finds clearly more of your favorites than quality does, the picks follow your taste.</p>
+			<p>In a burst of shots, quality picks the shot to keep. Your taste takes over after a test on at least 100 bursts shows that it finds your favorite shot more often.</p>
+		</details>
+		<p><button type="submit" class="primary">Save</button></p>
 	</form>
 </div>

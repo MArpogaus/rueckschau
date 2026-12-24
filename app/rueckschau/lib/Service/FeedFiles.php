@@ -6,7 +6,8 @@ namespace OCA\Rueckschau\Service;
 
 class FeedFiles {
 	public const VIEWS = ['picks', 'best', 'delete'];
-	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper', 'etag', 'keeper_etag'];
+	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper', 'etag', 'keeper_etag', 'taken'];
+	public const TAKEN = '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D';
 	public const RESULT_ID = '/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D';
 
 	public function __construct(
@@ -33,19 +34,19 @@ class FeedFiles {
 	 * Read the views of some results in one pass over photos.tsv.
 	 *
 	 * @param string[] $ids
-	 * @return array<string, array<string, list<int>>> by result id, then view: the file ids in rank order
+	 * @return array<string, array<string, array<int, string>>> by result id, then view: the local time of each photo by file id, in rank order
 	 */
 	public function views(string $userId, array $ids): array {
 		$found = array_fill_keys($ids, array_fill_keys(self::VIEWS, []));
 		$this->scan($userId, $ids, static function (array $cells) use (&$found): void {
 			if (isset($found[$cells[0]][$cells[1]])) {
-				$found[$cells[0]][$cells[1]][(int)$cells[2]] = (int)$cells[3];
+				$found[$cells[0]][$cells[1]][(int)$cells[2]] = [(int)$cells[3], $cells[8]];
 			}
 		});
 		foreach ($found as &$views) {
 			foreach ($views as &$files) {
 				ksort($files);
-				$files = array_values($files);
+				$files = array_column($files, 1, 0);
 			}
 		}
 		return $found;
@@ -95,7 +96,7 @@ class FeedFiles {
 					continue;
 				}
 				$cells = explode("\t", rtrim($line, "\n"));
-				if (count($cells) === count(self::PHOTO_COLUMNS) && ctype_digit($cells[2]) && ctype_digit($cells[3]) && ctype_digit($cells[5])) {
+				if (count($cells) === count(self::PHOTO_COLUMNS) && ctype_digit($cells[2]) && ctype_digit($cells[3]) && ctype_digit($cells[5]) && preg_match(self::TAKEN, $cells[8])) {
 					$take($cells);
 				}
 			}
@@ -117,11 +118,31 @@ class FeedFiles {
 	public static function title(array $result): string {
 		$place = mb_substr($result['place'], 0, 30);
 		return match ($result['by']) {
-			'year' => 'Year ' . $result['key'],
-			'trip' => ($place !== '' ? $place . ',' : 'Trip') . ' ' . $result['start'] . ' to ' . $result['end'],
+			'year' => (string)$result['year'],
+			'trip' => $place !== '' ? $place : 'Trip',
 			'home' => ($place !== '' ? $place : 'Home') . ' ' . $result['year'],
 			default => $result['id'],
 		};
+	}
+
+	/**
+	 * The first and the last day of a result, for example 7 to 25 November 2026.
+	 *
+	 * @param array<string, mixed> $result
+	 */
+	public static function dates(array $result): string {
+		$start = date_create($result['start']);
+		$end = date_create($result['end']);
+		if ($start === false || $end === false) {
+			return '';
+		}
+		$from = match (true) {
+			$start == $end => null,
+			$start->format('Y') !== $end->format('Y') => 'j F Y',
+			$start->format('m') !== $end->format('m') => 'j F',
+			default => 'j',
+		};
+		return ($from === null ? '' : $start->format($from) . ' to ') . $end->format('j F Y');
 	}
 
 	/**

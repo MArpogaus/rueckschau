@@ -4,88 +4,129 @@ declare(strict_types=1);
 
 style('rueckschau', 'photos');
 script('rueckschau', 'feed');
-$label = ['picks' => 'Picks', 'best' => 'Best', 'delete' => 'Delete'];
-$verb = ['favorite' => 'marked as favorite', 'album' => 'added to the album', 'hide' => 'hidden', 'trash' => 'moved to the trash'];
-$about = [
-	'picks' => 'The best motives of this result in time order, with one photo each. Your favorites come first in the choice. For a trip, the best photo of each day comes next.',
-	'best' => 'The top photo of each motive, the best first: a motive is a group of photos of one event that look alike.',
-	'delete' => 'Each photo here has a better own shot of the same motive and moment, or a larger copy of the same photo; a better photo that others share does not count. The left photo goes, the right one stays. Click a photo to compare both in full screen. Only your own files go, never a favorite of any user, a photo in an album or a file in a folder that the admin protects. Nextcloud moves them to the trash, and you can restore them there. When the trash needs space, Nextcloud deletes the oldest files in the trash for good, sometimes soon after the click. The checks run again when you click.',
+$icon = include __DIR__ . '/icon.php';
+$label = ['picks' => 'Picks', 'best' => 'Best', 'delete' => 'Weak shots'];
+$hint = [
+	'picks' => 'Your best scenes, one photo each.',
+	'best' => 'The top photo of every scene.',
+	'delete' => 'The left photo goes, the right one stays.',
 ];
-$delete = $_['view'] === 'delete';
-$shot = static function (array $photo, string $alt, string $caption): void { ?>
+$verb = ['favorite' => 'marked as favorite', 'album' => 'added to the album', 'hide' => 'hidden', 'trash' => 'moved to the trash'];
+$weak = $_['view'] === 'delete';
+$shot = static function (array $photo, string $alt): void { ?>
 	<a href="<?php p($photo['open']); ?>" class="shot"<?php if ($photo['file'] !== null): ?> data-fileid="<?php p($photo['fileid']); ?>" data-path="<?php p($photo['file']['path']); ?>" data-mime="<?php p($photo['file']['mime']); ?>" data-etag="<?php p($photo['file']['etag']); ?>"<?php endif; ?>>
 		<img src="<?php p($photo['thumb']); ?>" width="256" height="256" loading="lazy" alt="<?php p($alt); ?>">
-		<?php if ($caption !== ''): ?><span class="caption"><?php p($caption); ?></span><?php endif; ?>
 	</a>
 <?php };
+$stayed = array_sum($_['refused']);
 ?>
 <div id="app-content">
 <div id="rueckschau-photos">
-	<h2><a href="<?php p($_['back']); ?>">Rückschau</a>: <?php p($_['title']); ?><?php if ($_['open']): ?> <span class="so-far">so far</span><?php endif; ?></h2>
-	<?php if ($_['open']): ?>
-		<p>A later night still adds photos: the period has not ended, or the index lacks photos of the year. Save and hide come when the result is complete.</p>
-	<?php else: ?>
-		<form method="post" action="<?php p($_['decide']); ?>" class="actions">
-			<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
-			<button type="submit" name="action" value="save">Save the picks as album</button>
-			<button type="submit" name="action" value="hide">Hide the result</button>
-		</form>
-	<?php endif; ?>
-	<p class="slots">
-		<?php foreach ($_['views'] as $v): ?>
-			<a href="<?php p($v['url']); ?>"<?php if ($v['name'] === $_['view']): ?> aria-current="page"<?php endif; ?>><?php p($label[$v['name']]); ?>: <?php p($v['count']); ?></a>
-		<?php endforeach; ?>
-	</p>
-	<?php if ($_['done'] >= 0 && isset($verb[$_['act']])): ?>
-		<?php $refused = array_sum($_['refused']); ?>
-		<?php $list = array_map(static fn (string $why, int $count): string => "$count $why", array_keys($_['refused']), $_['refused']); ?>
-		<p class="notice"><?php p($_['done']); ?> <?php p($verb[$_['act']]); ?><?php if ($_['album'] !== null): ?> <strong><?php p($_['album']); ?></strong><?php endif; ?><?php if ($_['known'] > 0): ?>, <?php p($_['known']); ?> already in it<?php endif; ?>, <?php p($refused); ?> refused<?php p($refused > 0 ? ': ' . implode(', ', $list) : ''); ?>.</p>
-		<?php if ($_['deleted'] > 0): ?><p class="notice error"><?php p($_['deleted']); ?> deleted for good: the trash did not keep them.</p><?php endif; ?>
-	<?php endif; ?>
-	<?php if ($_['error'] !== ''): ?>
-		<p class="notice error"><?php p(ucfirst($_['error'])); ?>.</p>
-	<?php endif; ?>
-	<p><?php p($about[$_['view']]); ?></p>
-	<?php if ($_['photos'] === []): ?>
-		<p>No photo in this view.</p>
-	<?php else: ?>
-		<form method="post" action="<?php p($_['action']); ?>">
-			<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
-			<input type="hidden" name="page" value="<?php p($_['page']); ?>">
-			<label class="head all" hidden><input type="checkbox" data-all> <span>Select all on this page</span></label>
-			<ul class="photos<?php if ($delete): ?> pairs<?php endif; ?>">
-				<?php foreach ($_['photos'] as $photo): ?>
-					<li>
-						<div class="shots">
-							<?php $shot($photo, 'Photo ' . $photo['fileid'], $delete ? 'Goes' : ''); ?>
-							<?php if ($photo['keeper'] !== null): ?><?php $shot($photo['keeper'], 'Keeper of photo ' . $photo['fileid'], 'Stays'); ?><?php endif; ?>
-						</div>
-						<label class="head">
-							<input type="checkbox" name="ids[]" value="<?php p($photo['fileid']); ?>" aria-label="Select photo <?php p($photo['fileid']); ?>">
-							<span>Select</span>
-							<?php if ($photo['favorite']): ?><span class="star" title="Favorite">★</span><?php endif; ?>
-						</label>
-						<?php if ($delete && $photo['why'] !== null): ?><small>Not for the trash: <?php p($_['reasons'][$photo['why']]); ?></small><?php endif; ?>
-					</li>
-				<?php endforeach; ?>
-			</ul>
-			<p class="actions">
-				<span class="album">
-					<input type="text" name="album" maxlength="64" aria-label="Album name" placeholder="Album name" required>
-					<button type="submit" name="action" value="album">Add to album</button>
-				</span>
-				<button type="submit" name="action" value="favorite" formnovalidate>Favorite</button>
-				<button type="submit" name="action" value="hide" formnovalidate>Hide the photos</button>
-				<?php if ($delete): ?><button type="submit" name="action" value="trash" formnovalidate>Move to trash</button><?php endif; ?>
-			</p>
-		</form>
-		<?php if ($_['pages'] > 1): ?>
-			<p class="pages">
-				<?php if ($_['previous'] !== ''): ?><a href="<?php p($_['previous']); ?>">Previous</a><?php endif; ?>
-				<span>Page <?php p($_['page']); ?> of <?php p($_['pages']); ?></span>
-				<?php if ($_['next'] !== ''): ?><a href="<?php p($_['next']); ?>">Next</a><?php endif; ?>
-			</p>
+	<header class="top">
+		<a href="<?php p($_['back']); ?>" class="button quiet" aria-label="Back to Rückschau"><?php $icon('back'); ?></a>
+		<div>
+			<h1><?php p($_['title']); ?></h1>
+			<small><?php p($_['dates']); ?> · <?php p(number_format($_['count'])); ?> <?php p($_['count'] === 1 ? 'photo' : 'photos'); ?></small>
+			<?php if ($_['open']): ?><span class="badge" title="New photos can still come. You can save or hide it when it is complete.">Still growing</span><?php endif; ?>
+		</div>
+		<?php if (!$_['open']): ?>
+			<form method="post" action="<?php p($_['decide']); ?>">
+				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+				<button type="submit" name="action" value="hide" class="quiet">Hide</button>
+				<button type="submit" name="action" value="save"<?php if (!$weak): ?> class="primary"<?php endif; ?>>Save picks as album</button>
+			</form>
 		<?php endif; ?>
+	</header>
+	<div class="notices">
+		<?php if ($_['done'] >= 0 && isset($verb[$_['act']])): ?>
+			<div class="notice" role="status">
+				<span>
+					<?php p($_['done']); ?> <?php p($verb[$_['act']]); ?><?php if ($_['album'] !== null): ?> “<?php p($_['album']); ?>”<?php endif; ?>.
+					<?php if ($_['known'] > 0): ?><?php p($_['known']); ?> already in it.<?php endif; ?>
+					<?php if ($stayed > 0): ?><?php p($stayed); ?> left out: <?php p(implode(', ', array_keys($_['refused']))); ?>.<?php endif; ?>
+				</span>
+				<?php if ($_['act'] === 'trash' && $_['done'] > 0): ?><a href="<?php p($_['trash']); ?>" class="button quiet">Open trash</a><?php endif; ?>
+				<?php if ($_['memories'] !== ''): ?><a href="<?php p($_['memories']); ?>" class="button quiet">Open in Memories</a><?php endif; ?>
+			</div>
+			<?php if ($_['deleted'] > 0): ?><p class="notice error" role="alert"><?php p($_['deleted']); ?> gone for good: the trash could not keep them.</p><?php endif; ?>
+		<?php endif; ?>
+		<?php if ($_['error'] !== ''): ?>
+			<p class="notice error" role="alert"><?php p(ucfirst($_['error'])); ?>.</p>
+		<?php endif; ?>
+	</div>
+	<div class="toolbar">
+		<nav class="tabs" aria-label="View">
+			<?php foreach ($_['views'] as $v): ?>
+				<a href="<?php p($v['url']); ?>"<?php if ($v['name'] === $_['view']): ?> aria-current="page"<?php endif; ?>><?php p($label[$v['name']]); ?> <span class="count"><?php p(number_format($v['count'])); ?></span></a>
+			<?php endforeach; ?>
+		</nav>
+		<?php if ($_['days'] !== []): ?>
+			<button type="button" class="quiet" data-all hidden>Select all</button>
+			<div class="bar" role="group" aria-label="Selected photos">
+				<button type="button" class="quiet" data-none aria-label="Clear the selection" hidden><?php $icon('close'); ?></button>
+				<span data-count aria-live="polite">Selected</span>
+				<details class="menu">
+					<summary>Add to album</summary>
+					<div>
+						<input type="text" name="album" form="photos" maxlength="64" aria-label="Album name" placeholder="Album name">
+						<button type="submit" name="action" value="album" form="photos">Add</button>
+					</div>
+				</details>
+				<button type="submit" name="action" value="hide" form="photos" class="quiet">Hide</button>
+				<button type="submit" name="action" value="favorite" form="photos"<?php if (!$weak): ?> class="primary"<?php endif; ?>>Favorite</button>
+				<?php if ($weak): ?><button type="submit" name="action" value="trash" form="photos" class="error">Move<span data-number></span> to trash</button><?php endif; ?>
+			</div>
+		<?php endif; ?>
+	</div>
+	<div class="hint">
+		<p><?php p($hint[$_['view']]); ?></p>
+		<?php if ($weak): ?>
+			<details>
+				<summary>What happens to these photos?</summary>
+				<p>Each photo here has a better shot of the same moment, or a larger copy. Nothing moves until you select it. You can restore photos from the trash of Nextcloud.</p>
+				<p>Only your own files go. A favorite of any user, a photo in an album, and a file in a protected folder always stay. Nextcloud checks this again when you click.</p>
+				<p>When the trash needs space, Nextcloud deletes its oldest files for good, sometimes soon after the click.</p>
+			</details>
+		<?php endif; ?>
+	</div>
+	<?php if ($_['days'] === []): ?>
+		<div class="state"><?php $icon('photos'); ?><p>No photo here.</p></div>
+	<?php else: ?>
+		<form method="post" action="<?php p($_['action']); ?>" id="photos">
+			<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+			<input type="hidden" name="after" value="<?php p($_['after']); ?>">
+			<?php foreach ($_['days'] as $day => $photos): ?>
+				<section data-day="<?php p($day); ?>">
+					<h2><?php p(date_create($day)->format('D, j M')); ?></h2>
+					<ul class="grid<?php if ($weak): ?> pairs<?php endif; ?>">
+						<?php foreach ($photos as $photo): ?>
+							<li<?php if ($photo['favorite']): ?> class="favorite"<?php endif; ?>>
+								<label class="pick">
+									<input type="checkbox" name="ids[]" value="<?php p($photo['fileid']); ?>" aria-label="Select photo from <?php p($photo['taken']); ?>"<?php if ($photo['why'] !== null): ?> disabled<?php endif; ?>>
+									<span class="circle"><?php $icon($photo['why'] === null ? 'check' : 'lock'); ?></span>
+								</label>
+								<figure>
+									<?php $shot($photo, 'Photo from ' . $photo['taken']); ?>
+									<span class="star" title="Favorite"><?php $icon('star'); ?></span>
+									<?php if ($photo['why'] !== null): ?>
+										<figcaption>Kept: <?php p($_['reasons'][$photo['why']]); ?></figcaption>
+									<?php elseif ($weak): ?>
+										<figcaption class="goes"><?php $icon('trash'); ?>Goes</figcaption>
+									<?php endif; ?>
+								</figure>
+								<?php if ($photo['keeper'] !== null): ?>
+									<figure>
+										<?php $shot($photo['keeper'], 'Better photo for ' . $photo['taken']); ?>
+										<figcaption class="stays"><?php $icon('check'); ?>Stays</figcaption>
+									</figure>
+								<?php endif; ?>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+				</section>
+			<?php endforeach; ?>
+		</form>
+		<?php if ($_['more'] !== ''): ?><p class="more"><a href="<?php p($_['more']); ?>" class="button">Show more photos</a></p><?php endif; ?>
 	<?php endif; ?>
 </div>
 </div>

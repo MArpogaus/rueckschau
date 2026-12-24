@@ -24,16 +24,16 @@ use Psr\Log\LoggerInterface;
 
 class FileActions {
 	public const WHY = [
-		'trash_off' => 'the trash is not enabled for the user',
+		'trash_off' => 'your trash is off',
 		'albums_unreadable' => 'the albums cannot be read',
-		'not_file' => 'not a file that the user owns',
-		'favorite' => 'favorite of a user',
-		'protected' => 'protected folder',
+		'not_file' => 'not your own file',
+		'favorite' => 'favorite',
+		'protected' => 'in a protected folder',
 		'album' => 'in an album',
 		'trash_small' => 'larger than the trash takes',
-		'keeper_gone' => 'the keeper is gone',
-		'changed' => 'changed since the run',
-		'not_member' => 'not in the view',
+		'keeper_gone' => 'the better photo is gone',
+		'changed' => 'changed since last night',
+		'not_member' => 'no longer in this view',
 		'trash_failed' => 'the trash did not take the file',
 	];
 

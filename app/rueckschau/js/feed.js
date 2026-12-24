@@ -208,7 +208,7 @@ document.addEventListener('submit', (event) => {
 })
 
 window.addEventListener('pageshow', (event) => {
-	event.persisted && root() && window.location.reload()
+	event.persisted && root()?.querySelector('form[data-sent]') && window.location.reload()
 })
 
 document.addEventListener('click', (event) => {

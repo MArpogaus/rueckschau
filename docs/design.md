@@ -330,9 +330,9 @@ blurred on a dense screen. A click opens the photo in the Viewer app,
 which also loads the next photos at its end. The page gives the Viewer
 no permission to edit or delete, since the trash checks of 2.4 must
 run. Without the Viewer, the click opens the Files app.
-The Viewer fails on two neighbours with one id and source. A keeper can
-stand on both sides of a candidate, so each source ends with its
-position.
+A keeper can stand beside more than one candidate. The Viewer tells the
+photos of its list apart by name and source, so both end with the
+position of the photo.
 
 The view `delete` has the name "Weak shots" and shows each candidate
 beside its keeper. A candidate that must stay shows the reason and

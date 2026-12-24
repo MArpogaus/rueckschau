@@ -6,10 +6,11 @@ const dav = (path) => window.OC.linkToRemote('dav') + '/files/' + window.OC.getC
 const fileInfo = (link) => {
 	const { fileid, path, mime, etag } = link.dataset
 	const caption = link.parentElement.querySelector('.goes, .stays')?.textContent.trim()
+	const position = `#${all('a[data-path]').indexOf(link)}`
 	return {
 		fileid: Number(fileid),
-		filename: path,
-		source: `${dav(path)}#${all('a[data-path]').indexOf(link)}`,
+		filename: path + position,
+		source: dav(path) + position,
 		basename: [caption, path.split('/').pop()].filter(Boolean).join(': '),
 		mime,
 		etag,

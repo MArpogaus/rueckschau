@@ -27,6 +27,7 @@ class Admin implements ISettings {
 			'when' => $status === null ? '' : $this->dates->formatDateTime($status['time']),
 			'stale' => $status !== null && $this->bridge->stale($status),
 			'protected' => implode("\n", $this->actions->protectedFolders()),
+			'unknown' => $this->actions->unknownFolders(),
 			'protect' => $this->urls->linkToRoute('rueckschau.settings.protect'),
 		], '');
 	}

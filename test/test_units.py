@@ -31,16 +31,19 @@ def systemd(tmp_path):
     """Return a function that runs a command with logging stand-ins in PATH.
 
     ``user_active`` is what ``list-units`` prints for the service user's
-    manager; ``list_rc`` is its exit code.
+    manager; ``list_rc`` is its exit code. ``inner_rc`` is the exit code of
+    ``is-active`` for the inner unit: 0 while it runs, else 3.
     """
     log = tmp_path / "calls.log"
 
-    def _run(command, user_active="", result="success", list_rc=0):
+    def _run(command, user_active="", result="success", list_rc=0, inner_rc=0):
         listed = f'[[ $* == *--user*list-units* ]] && printf "%s" {user_active!r}'
         _stub(tmp_path / "systemd-run", f'echo "systemd-run $*" >>{log}\n')
+        inner = f"[[ $* == *is-active* ]] && exit {inner_rc}"
         _stub(
             tmp_path / "systemctl",
-            f'echo "systemctl $*" >>{log}\n{listed} && exit {list_rc}\nexit 0\n',
+            f'echo "systemctl $*" >>{log}\n{listed} && exit {list_rc}\n'
+            f"{inner}\nexit 0\n",
         )
         env = {**os.environ, **ENV, "SERVICE_RESULT": result,
                "PATH": f"{tmp_path}:{os.environ['PATH']}"}  # fmt: skip
@@ -92,6 +95,11 @@ def test_stop_names_the_inner_unit_that_the_run_starts():
     assert "stop rueckschau-run.service;" in STOP[2]
 
 
+ACTIVE = (
+    "systemctl --machine=nextcloud@ --user is-active --quiet rueckschau-run.service"
+)
+
+
 def test_skip_stops_nothing(systemd):
     """A skipped run stops nothing and writes no status."""
     proc, calls = systemd(STOP, result="exec-condition")
@@ -107,8 +115,16 @@ def test_success_or_manual_stop_stops_the_inner_units(systemd):
     proc, calls = systemd(STOP, result="success")
     assert proc.returncode == 0
     assert calls == [
-        "systemctl --machine=nextcloud@ --user stop rueckschau-run.service"
+        ACTIVE,
+        "systemctl --machine=nextcloud@ --user stop rueckschau-run.service",
     ]
+
+
+def test_a_run_that_ended_is_not_stopped(systemd):
+    """The inner unit of a normal end is gone; a stop would log an error."""
+    proc, calls = systemd(STOP, result="success", inner_rc=3)
+    assert proc.returncode == 0
+    assert calls == [ACTIVE]
 
 
 def test_failure_stops_its_own_inner_units_and_reports(systemd):
@@ -116,9 +132,9 @@ def test_failure_stops_its_own_inner_units_and_reports(systemd):
     proc, calls = systemd(STOP, result="timeout")
     assert proc.returncode == 0
     stop = "systemctl --machine=nextcloud@ --user stop rueckschau-run.service"
-    assert calls[0] == stop
-    assert calls[1].startswith("systemd-run --machine=nextcloud@ --user ")
-    assert calls[1].endswith(
+    assert calls[:2] == [ACTIVE, stop]
+    assert calls[2].startswith("systemd-run --machine=nextcloud@ --user ")
+    assert calls[2].endswith(
         "/home/nc/bin/rueckschau-bridge.sh status failed the unit failed"
     )
 

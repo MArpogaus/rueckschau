@@ -85,8 +85,8 @@ user: page Rückschau -> results -> save, hide, favorites, albums, trash
   opens a file of the web user. The status detail passes a character
   allowlist; the page escapes all output.
 - `ExecStopPost` of the run unit reports `failed`, also after a
-  SIGKILL. It stops the inner unit `rueckschau-run` for every result
-  except a skip. A manual stop of the run unit ends with result
+  SIGKILL. It stops the inner unit `rueckschau-run`, when it still runs,
+  for every result except a skip. A manual stop of the run unit ends with result
   `success`. `ExecCondition` skips the run unit while any
   `rueckschau-*` unit of the service user is active, active also means
   activating or deactivating. A run started by hand is such a unit.
@@ -107,7 +107,9 @@ mistakes, not against hostile SQL; the installed file is the anchor.
 Output: TSV with the columns of `test/golden/columns.txt`, `ORDER BY
 fileid`. `preview` is the F1 path relative to the preview root (extension from the
 mimetype), empty when missing. `own` is `t` for a file in the home
-storage of the user and `f` for a shared file. Filters: `home::<uid>`, `files/%`,
+storage of the user and `f` for a shared file. `place` is the local name of
+the town, because the engine makes the id of a home from it. `country` is
+in the language of the user, else in English. Filters: `home::<uid>`, `files/%`,
 `isvideo = 0`, `orphan = 0`. The export also takes the files below a
 share with the user (2.5).
 The script writes to a `.tmp` file and moves it; `set -euo pipefail`.
@@ -137,7 +139,7 @@ features and results stay out of snapshots and backups.
 Before the export, the script runs the image with the target `contract`,
 without mounts, as a named container like the engine calls. The image
 prints the number of its contract: the targets, the names of the files
-that the script uses and the largest `size`. It also covers the columns
+that the script uses and the keys of a scope. It also covers the columns
 of the manifest and of the output files. The script keeps only the
 first 16 bytes of the answer, in `contract.txt` of the state. A contract
 number has far fewer digits. The script drops the trailing newlines of
@@ -196,7 +198,8 @@ when the user clicks:
   decomposed umlaut as Nextcloud stores it (Unicode NFC). The entry `/`
   protects all files. So does an entry that is empty or no text, and an
   entry with `.` or `..` as a folder. A value that is no JSON list also
-  protects all files. The admin page then shows `/`.
+  protects all files. The admin page then shows `/`. It also names each folder
+  that no user has, since a typing error protects nothing.
 - The keeper file of the candidate exists. The engine gives each
   candidate a keeper with at least as many pixels.
 - The candidate and its keeper have the etags of the export. The columns
@@ -247,8 +250,8 @@ The feed shows the results of the engine target `feed` (photosieve
 `docs/design.md` 3.3) to each user who turns the feed on.
 
 Settings: the section "Rückschau" of the personal settings holds a
-switch and a form with one row per scope. A row has a name, a grouping (year, trip, month or place), a
-minimum of photos, a size and a spread. "Add a scope" adds an
+switch and a form with one row per scope. A row has a name, a grouping (year, trip or home), a
+minimum of photos and a share in percent. "Add a scope" adds an
 empty row, and "Remove" takes a row away. A row with an empty name
 does not count, so the form also works without JavaScript. The app
 checks each value with the rules of the engine (`ScopeRules`) and shows
@@ -272,7 +275,7 @@ favorite that the user made in the feed: the action "favorite" records
 each photo that was no favorite before (decision `favorite-feed`). With
 the user file, the engine
 ignores the `window` and the `trips` block of `params.yaml`. Thus a
-home of the host user does not apply to other users. Then the engine runs:
+value of the host user does not apply to other users. Then the engine runs:
 
 1. Once: `index --all-years` on `union/`, whose manifest joins the
    manifests of all users, each file once. The budget of a run is one
@@ -312,10 +315,18 @@ user.
 Pages: "Rückschau" is a navigation entry for all users. The feed
 `/feed` lists the live results of the user as cards, newest first by
 the end date, 24 on a page. A filter keeps the results of one scope. A
-card shows the cover, the title, the dates and the counts of the views.
+card shows the cover (the first photo of the view `best`), the title, the dates and the counts of the views.
 The page `/feed/{result}/{view}` shows one view as a grid of previews,
-60 on a page, in the order of the engine. A star marks a favorite. The
-user can mark photos and then add them to the favorites, add them to an
+60 on a page, in the order of the engine. The previews have 1024 pixels: the
+smaller ones of Nextcloud look blurred on a dense screen. A click opens the
+photo in the Viewer app, with the photos of the page as the list. The page
+gives the Viewer no permission to edit or delete, since the trash checks of
+2.4 must run. Without the Viewer or JavaScript, the click opens the Files
+app. The view `delete` shows each candidate beside its keeper, and the list
+of the Viewer has them in turn. The Viewer fails on two neighbours with one
+id and source. A keeper can stand on both sides of a candidate, so each source
+ends with its position. A star marks a favorite. A
+checkbox marks the whole page. The user can mark photos and then add them to the favorites, add them to an
 album by name or hide them. An album takes only the files that the
 user owns, as an album of the Photos app does. On the view `delete`, the user can move
 marked photos to the trash. Each refused photo counts with its reason.
@@ -356,7 +367,7 @@ of 2.4. Each delete candidate names its keeper in the column `keeper`
 of `photos.tsv`. The keeper is the top own photo of the burst, or the
 larger copy of a strict copy. A candidate goes only while its keeper
 exists with the content of the run, so no burst loses its last own
-photo. The page shows the keeper beside each candidate. The favorites
+photo. The favorites
 take only files that the user can read.
 
 ## 3. Usability

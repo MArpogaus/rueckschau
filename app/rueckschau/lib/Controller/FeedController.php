@@ -10,12 +10,14 @@ use OCA\Rueckschau\Service\FeedException;
 use OCA\Rueckschau\Service\FeedFiles;
 use OCA\Rueckschau\Service\FeedService;
 use OCA\Rueckschau\Service\FeedSettings;
+use OCA\Viewer\Event\LoadViewer;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
@@ -33,6 +35,7 @@ class FeedController extends Controller {
 		private FeedSettings $settings,
 		private IURLGenerator $urls,
 		private IUserSession $session,
+		private IEventDispatcher $events,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -66,7 +69,7 @@ class FeedController extends Controller {
 			'all' => $this->urls->linkToRoute('rueckschau.feed.index'),
 			'cards' => array_map(fn (array $result): array => $result + [
 				'title' => FeedFiles::title($result),
-				'thumb' => isset($views[$result['id']]['picks'][0]) ? $this->thumb($views[$result['id']]['picks'][0]) : '',
+				'thumb' => isset($views[$result['id']]['best'][0]) ? $this->thumb($views[$result['id']]['best'][0]) : '',
 				'counts' => array_map('count', $views[$result['id']]),
 				'links' => array_combine(FeedFiles::VIEWS, array_map(
 					fn (string $view): string => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result['id'], 'view' => $view]),
@@ -85,7 +88,7 @@ class FeedController extends Controller {
 	#[FrontpageRoute(verb: 'GET', url: '/feed/{result}/{view}', requirements: ['result' => self::RESULT, 'view' => self::VIEW])]
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function view(string $result, string $view, int $page = 1, int $done = -1, int $deleted = 0, string $act = '', array $why = [], string $album = '', string $error = ''): TemplateResponse|RedirectResponse {
+	public function view(string $result, string $view, int $page = 1, int $done = -1, int $deleted = 0, int $known = 0, string $act = '', array $why = [], string $album = '', string $error = ''): TemplateResponse|RedirectResponse {
 		$userId = $this->userId();
 		$found = $this->feed->result($userId, $result);
 		if ($found === null) {
@@ -96,6 +99,10 @@ class FeedController extends Controller {
 		$favorites = array_flip($this->feed->favorites($userId));
 		$candidates = $view === 'delete' ? $this->feed->candidates($userId, $result, $ids) : [];
 		$verdicts = $this->feed->deleteVerdicts($userId, $candidates);
+		$details = $this->feed->details($userId, [...$ids, ...array_column($candidates, 'keeper')]);
+		if (class_exists(LoadViewer::class)) {
+			$this->events->dispatchTyped(new LoadViewer());
+		}
 		$link = fn (string $v, array $query = []): string => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result, 'view' => $v] + $query);
 		$refused = [];
 		foreach ($why as $key => $count) {
@@ -111,15 +118,10 @@ class FeedController extends Controller {
 				'name' => $v, 'count' => count($views[$v]), 'url' => $link($v),
 			], FeedFiles::VIEWS),
 			'photos' => array_map(fn (int $id): array => [
-				'fileid' => $id,
-				'thumb' => $this->thumb($id),
-				'open' => $this->urls->linkToRoute('files.view.showFile', ['fileid' => $id]),
+				...$this->photo($id, $details),
 				'favorite' => isset($favorites[$id]),
 				'why' => $verdicts[$id] ?? null,
-				'keeper' => isset($candidates[$id]) ? [
-					'thumb' => $this->thumb($candidates[$id]['keeper']),
-					'open' => $this->urls->linkToRoute('files.view.showFile', ['fileid' => $candidates[$id]['keeper']]),
-				] : null,
+				'keeper' => isset($candidates[$id]) ? $this->photo($candidates[$id]['keeper'], $details) : null,
 			], $ids),
 			'reasons' => FileActions::WHY,
 			'page' => $page,
@@ -131,6 +133,7 @@ class FeedController extends Controller {
 			'back' => $this->urls->linkToRoute('rueckschau.feed.index'),
 			'done' => $done,
 			'deleted' => max(0, $deleted),
+			'known' => max(0, $known),
 			'act' => $act,
 			'album' => $act === 'album' ? $this->albumOf($userId, $album) : null,
 			'refused' => $refused,
@@ -153,7 +156,7 @@ class FeedController extends Controller {
 		}
 		return $this->to('rueckschau.feed.view', $query + [
 			'act' => $action, 'done' => $done['done'], 'why' => array_count_values($done['refused']),
-		] + array_filter(['deleted' => $done['deleted'] ?? 0]) + ($action === 'album' ? ['album' => $album] : []));
+		] + array_filter(['deleted' => $done['deleted'] ?? 0, 'known' => $done['known'] ?? 0]) + ($action === 'album' ? ['album' => $album] : []));
 	}
 
 	#[FrontpageRoute(verb: 'POST', url: '/feed/{result}', requirements: ['result' => self::RESULT])]
@@ -229,8 +232,21 @@ class FeedController extends Controller {
 		return new RedirectResponse($this->urls->linkToRoute($route, $query));
 	}
 
+	/**
+	 * @param array<int, array{path: string, mime: string, etag: string}> $details
+	 * @return array<string, mixed>
+	 */
+	private function photo(int $fileId, array $details): array {
+		return [
+			'fileid' => $fileId,
+			'thumb' => $this->thumb($fileId),
+			'open' => $this->urls->linkToRoute('files.view.showFile', ['fileid' => $fileId]),
+			'file' => $details[$fileId] ?? null,
+		];
+	}
+
 	private function thumb(int $fileId): string {
-		return $this->urls->linkToRoute('core.Preview.getPreviewByFileId', ['fileId' => $fileId, 'x' => 256, 'y' => 256, 'a' => 1]);
+		return $this->urls->linkToRoute('core.Preview.getPreviewByFileId', ['fileId' => $fileId, 'x' => 1024, 'y' => 1024, 'a' => 1]);
 	}
 
 	private function userId(): string {

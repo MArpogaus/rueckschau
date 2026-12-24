@@ -21,12 +21,12 @@ $last = count($_['rows']) - 1;
 			<label for="rueckschau-on">Make my <a href="<?php p($_['feed']); ?>">Rückschau feed</a> each night</label>
 		</p>
 		<h3>Scopes</h3>
-		<p>A scope groups your photos by year, trip, month or place. Each group with at least the minimum of photos becomes a result. The size is the number of its picks. The spread <code>days</code> spreads the picks over the days; <code>top</code> takes the best. A row with an empty name is left out. The name is part of each result: a new name brings back the results that you saved or hid under the old name. Rückschau stores the rows only when they differ from the defaults, so an update can bring you new defaults.</p>
+		<p>A scope groups your photos by year, trip or home. A home is a place where you take photos in at least 6 of 12 months; you can have more than one. The days away from each home are trips, and all other days belong to a home. Each group with at least the minimum of photos becomes a result. The share says how many of its motives become picks, one photo each. A result has at least 10 picks, as far as it has motives, and at most 500. For a trip, the best photo of each day goes before a second one of the same day. A row with an empty name is left out. The name is part of each result: a new name brings back the results that you saved or hid under the old name. Rückschau stores the rows only when they differ from the defaults, so an update can bring you new defaults.</p>
 		<?php if (isset($errors['scopes'])): ?><p class="error"><?php p($errors['scopes']); ?></p><?php endif; ?>
 		<div class="scroll">
 		<table class="scopes">
 			<thead>
-				<tr><th>Name</th><th>Grouping</th><th>Minimum of photos</th><th>Size</th><th>Spread</th><th></th></tr>
+				<tr><th>Name</th><th>Grouping</th><th>Minimum of photos</th><th>Share in %</th><th></th></tr>
 			</thead>
 			<tbody>
 				<?php foreach ($_['rows'] as $row => $scope): ?>
@@ -40,18 +40,11 @@ $last = count($_['rows']) - 1;
 							</select>
 						</td>
 						<td><input type="number" name="min_photos[]" value="<?php p($scope['min_photos']); ?>" min="1" aria-label="Minimum of photos"></td>
-						<td><input type="number" name="size[]" value="<?php p($scope['size']); ?>" min="1" max="<?php p($_['max_size']); ?>" aria-label="Size"></td>
-						<td>
-							<select name="spread[]" aria-label="Spread">
-								<?php foreach ($_['spreads'] as $spread): ?>
-									<option value="<?php p($spread); ?>"<?php if ($scope['spread'] === $spread): ?> selected<?php endif; ?>><?php p($spread); ?></option>
-								<?php endforeach; ?>
-							</select>
-						</td>
+						<td><input type="number" name="share[]" value="<?php p($scope['share']); ?>" min="1" max="100" aria-label="Share in percent"></td>
 						<td><button type="button" data-remove hidden>Remove</button></td>
 					</tr>
 					<?php if (isset($errors["scopes.$row"])): ?>
-						<tr class="error"><td colspan="6"><?php p($errors["scopes.$row"]); ?></td></tr>
+						<tr class="error"><td colspan="5"><?php p($errors["scopes.$row"]); ?></td></tr>
 					<?php endif; ?>
 				<?php endforeach; ?>
 			</tbody>

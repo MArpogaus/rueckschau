@@ -15,6 +15,7 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\ITagManager;
+use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
@@ -169,6 +170,28 @@ class FileActions {
 	public function setProtectedFolders(string $lines): void {
 		$folders = array_filter(preg_split('/\R/u', $lines) ?: ['/'], static fn (string $line): bool => trim($line) !== '');
 		$this->appConfig->setValueString('rueckschau', 'protected_folders', json_encode(array_values($folders), JSON_UNESCAPED_UNICODE));
+	}
+
+	/**
+	 * @return string[] the protected folders that no user has, for example after a typing error
+	 */
+	public function unknownFolders(): array {
+		$unknown = $this->protectedFolders();
+		$this->users->callForSeenUsers(function (IUser $user) use (&$unknown): bool {
+			$home = $this->root->getUserFolder($user->getUID());
+			$unknown = array_filter($unknown, static fn (string $path): bool => !self::hasFolder($home, $path));
+			return $unknown !== [];
+		});
+		return array_values($unknown);
+	}
+
+	private static function hasFolder(Folder $folder, string $path): bool {
+		$found = [$folder];
+		foreach (array_filter(explode('/', mb_strtolower($path)), static fn (string $part): bool => $part !== '') as $name) {
+			$children = array_merge(...array_map(static fn (Folder $parent): array => $parent->getDirectoryListing(), $found));
+			$found = array_filter($children, static fn ($node): bool => $node instanceof Folder && mb_strtolower($node->getName()) === $name);
+		}
+		return $found !== [];
 	}
 
 	private function isProtected(?string $path, array $folders): bool {

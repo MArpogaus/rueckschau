@@ -37,9 +37,8 @@ scope cases. `test/golden/feed_columns.txt` and
 `test/golden/feed_keys.txt` are copies of the engine's feed columns and
 result keys. Copy each again when the engine changes it. `test/golden/contract.txt` is a copy of the engine's
 `test/golden/contract.txt`. The engine raises the contract when it changes
-a target, the name of a file, a column or the largest `size`. Copy it again and
-change the run script to match. A new largest `size` also changes
-`ScopeRules::MAX_SIZE` of the app and the tests.
+a target, the name of a file, a column or a key of a scope. Copy it again and
+change the run script to match.
 
 ## Code conventions
 

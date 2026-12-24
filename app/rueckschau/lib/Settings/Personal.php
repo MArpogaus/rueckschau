@@ -42,9 +42,7 @@ class Personal implements ISettings {
 			'errors' => $draft['errors'],
 			'saved' => $draft['saved'] ?? false,
 			'bys' => ScopeRules::BYS,
-			'spreads' => ScopeRules::SPREADS,
 			'max_name' => ScopeRules::MAX_NAME,
-			'max_size' => ScopeRules::MAX_SIZE,
 			'action' => $this->urls->linkToRoute('rueckschau.settings.save'),
 			'feed' => $this->urls->linkToRoute('rueckschau.feed.index'),
 		], '');

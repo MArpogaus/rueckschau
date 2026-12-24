@@ -3,14 +3,21 @@
 declare(strict_types=1);
 
 style('rueckschau', 'photos');
+script('rueckschau', 'feed');
 $label = ['picks' => 'Picks', 'best' => 'Best', 'delete' => 'Delete'];
 $verb = ['favorite' => 'marked as favorite', 'album' => 'added to the album', 'hide' => 'hidden', 'trash' => 'moved to the trash'];
 $about = [
-	'picks' => 'Your favorites of this result, then the best photo of one motive after the other, up to the size of the scope. With more favorites than the size, the picks come from your favorites only.',
-	'best' => 'The top photo of each motive: a motive is a group of photos of one event that look alike.',
-	'delete' => 'Each photo here has a better own shot of the same motive and moment, or a larger copy of the same photo; a better photo that others share does not count. Beside each photo is the shot that stays. Only your own files go, never a favorite of any user, a photo in an album or a file in a folder that the admin protects. Nextcloud moves them to the trash, and you can restore them there. When the trash needs space, Nextcloud deletes the oldest files in the trash for good, sometimes soon after the click. The checks run again when you click.',
+	'picks' => 'The best motives of this result in time order, with one photo each. Your favorites come first in the choice. For a trip, the best photo of each day comes next.',
+	'best' => 'The top photo of each motive, the best first: a motive is a group of photos of one event that look alike.',
+	'delete' => 'Each photo here has a better own shot of the same motive and moment, or a larger copy of the same photo; a better photo that others share does not count. The left photo goes, the right one stays. Click a photo to compare both in full screen. Only your own files go, never a favorite of any user, a photo in an album or a file in a folder that the admin protects. Nextcloud moves them to the trash, and you can restore them there. When the trash needs space, Nextcloud deletes the oldest files in the trash for good, sometimes soon after the click. The checks run again when you click.',
 ];
 $delete = $_['view'] === 'delete';
+$shot = static function (array $photo, string $alt, string $caption): void { ?>
+	<a href="<?php p($photo['open']); ?>" class="shot"<?php if ($photo['file'] !== null): ?> data-fileid="<?php p($photo['fileid']); ?>" data-path="<?php p($photo['file']['path']); ?>" data-mime="<?php p($photo['file']['mime']); ?>" data-etag="<?php p($photo['file']['etag']); ?>"<?php endif; ?>>
+		<img src="<?php p($photo['thumb']); ?>" width="256" height="256" loading="lazy" alt="<?php p($alt); ?>">
+		<?php if ($caption !== ''): ?><span class="caption"><?php p($caption); ?></span><?php endif; ?>
+	</a>
+<?php };
 ?>
 <div id="app-content">
 <div id="rueckschau-photos">
@@ -32,7 +39,7 @@ $delete = $_['view'] === 'delete';
 	<?php if ($_['done'] >= 0 && isset($verb[$_['act']])): ?>
 		<?php $refused = array_sum($_['refused']); ?>
 		<?php $list = array_map(static fn (string $why, int $count): string => "$count $why", array_keys($_['refused']), $_['refused']); ?>
-		<p class="notice"><?php p($_['done']); ?> <?php p($verb[$_['act']]); ?><?php if ($_['album'] !== null): ?> <strong><?php p($_['album']); ?></strong><?php endif; ?>, <?php p($refused); ?> refused<?php p($refused > 0 ? ': ' . implode(', ', $list) : ''); ?>.</p>
+		<p class="notice"><?php p($_['done']); ?> <?php p($verb[$_['act']]); ?><?php if ($_['album'] !== null): ?> <strong><?php p($_['album']); ?></strong><?php endif; ?><?php if ($_['known'] > 0): ?>, <?php p($_['known']); ?> already in it<?php endif; ?>, <?php p($refused); ?> refused<?php p($refused > 0 ? ': ' . implode(', ', $list) : ''); ?>.</p>
 		<?php if ($_['deleted'] > 0): ?><p class="notice error"><?php p($_['deleted']); ?> deleted for good: the trash did not keep them.</p><?php endif; ?>
 	<?php endif; ?>
 	<?php if ($_['error'] !== ''): ?>
@@ -45,18 +52,19 @@ $delete = $_['view'] === 'delete';
 		<form method="post" action="<?php p($_['action']); ?>">
 			<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 			<input type="hidden" name="page" value="<?php p($_['page']); ?>">
-			<ul class="photos">
+			<label class="head all" hidden><input type="checkbox" data-all> <span>Select all on this page</span></label>
+			<ul class="photos<?php if ($delete): ?> pairs<?php endif; ?>">
 				<?php foreach ($_['photos'] as $photo): ?>
 					<li>
-						<label>
-							<img src="<?php p($photo['thumb']); ?>" width="256" height="256" loading="lazy" alt="Photo <?php p($photo['fileid']); ?>">
-							<span class="head">
-								<input type="checkbox" name="ids[]" value="<?php p($photo['fileid']); ?>">
-								<?php if ($photo['favorite']): ?><span class="star" title="Favorite">★</span><?php endif; ?>
-							</span>
+						<div class="shots">
+							<?php $shot($photo, 'Photo ' . $photo['fileid'], $delete ? 'Goes' : ''); ?>
+							<?php if ($photo['keeper'] !== null): ?><?php $shot($photo['keeper'], 'Keeper of photo ' . $photo['fileid'], 'Stays'); ?><?php endif; ?>
+						</div>
+						<label class="head">
+							<input type="checkbox" name="ids[]" value="<?php p($photo['fileid']); ?>" aria-label="Select photo <?php p($photo['fileid']); ?>">
+							<span>Select</span>
+							<?php if ($photo['favorite']): ?><span class="star" title="Favorite">★</span><?php endif; ?>
 						</label>
-						<a href="<?php p($photo['open']); ?>" class="open">Open</a>
-						<?php if ($delete && $photo['keeper'] !== null): ?><a href="<?php p($photo['keeper']['open']); ?>" class="keeper"><img src="<?php p($photo['keeper']['thumb']); ?>" width="48" height="48" loading="lazy" alt="Keeper of photo <?php p($photo['fileid']); ?>"> Stays</a><?php endif; ?>
 						<?php if ($delete && $photo['why'] !== null): ?><small>Not for the trash: <?php p($_['reasons'][$photo['why']]); ?></small><?php endif; ?>
 					</li>
 				<?php endforeach; ?>

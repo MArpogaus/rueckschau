@@ -115,12 +115,11 @@ class FeedFiles {
 	 * @param array<string, mixed> $result
 	 */
 	public static function title(array $result): string {
-		$place = $result['place'] !== '' ? ' (' . $result['place'] . ')' : '';
+		$place = mb_substr($result['place'], 0, 30);
 		return match ($result['by']) {
 			'year' => 'Year ' . $result['key'],
-			'trip' => 'Trip ' . $result['start'] . ' to ' . $result['end'] . $place,
-			'month' => 'Month ' . $result['key'],
-			'place' => ($result['place'] !== '' ? $result['place'] : 'Place') . ' ' . $result['year'],
+			'trip' => ($place !== '' ? $place . ',' : 'Trip') . ' ' . $result['start'] . ' to ' . $result['end'],
+			'home' => ($place !== '' ? $place : 'Home') . ' ' . $result['year'],
 			default => $result['id'],
 		};
 	}

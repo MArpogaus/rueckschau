@@ -5,17 +5,14 @@ declare(strict_types=1);
 namespace OCA\Rueckschau\Service;
 
 class ScopeRules {
-	public const FIELDS = ['name', 'by', 'min_photos', 'size', 'spread'];
-	public const BYS = ['year', 'trip', 'month', 'place'];
-	public const SPREADS = ['top', 'days'];
+	public const FIELDS = ['name', 'by', 'min_photos', 'share'];
+	public const BYS = ['year', 'trip', 'home'];
 	public const MAX_SCOPES = 50;
 	public const MAX_NAME = 32;
-	public const MAX_SIZE = 500;
 	public const DEFAULT = [
-		['name' => 'year', 'by' => 'year', 'min_photos' => 1, 'size' => 200, 'spread' => 'top'],
-		['name' => 'trips', 'by' => 'trip', 'min_photos' => 20, 'size' => 40, 'spread' => 'days'],
-		['name' => 'months', 'by' => 'month', 'min_photos' => 100, 'size' => 20, 'spread' => 'days'],
-		['name' => 'places', 'by' => 'place', 'min_photos' => 50, 'size' => 20, 'spread' => 'top'],
+		['name' => 'year', 'by' => 'year', 'min_photos' => 1, 'share' => 10],
+		['name' => 'trips', 'by' => 'trip', 'min_photos' => 20, 'share' => 25],
+		['name' => 'homes', 'by' => 'home', 'min_photos' => 50, 'share' => 25],
 	];
 
 	/**
@@ -38,7 +35,7 @@ class ScopeRules {
 	 * an empty name is left out. A number field keeps its text when it is
 	 * not a number, so that the check names it.
 	 *
-	 * @param array<string, mixed> $form name, by, min_photos, size and spread as lists
+	 * @param array<string, mixed> $form name, by, min_photos and share as lists
 	 * @return array<string, mixed>
 	 */
 	public static function fromForm(array $form): array {
@@ -54,7 +51,7 @@ class ScopeRules {
 			foreach (array_slice(self::FIELDS, 1) as $field) {
 				$value = $columns[$field][$row] ?? '';
 				$value = trim(is_string($value) ? $value : '');
-				$scope[$field] = in_array($field, ['min_photos', 'size'], true) && preg_match('/^[0-9]{1,9}$/D', $value) ? (int)$value : $value;
+				$scope[$field] = in_array($field, ['min_photos', 'share'], true) && preg_match('/^[0-9]{1,9}$/D', $value) ? (int)$value : $value;
 			}
 			$scopes[] = $scope;
 		}
@@ -95,10 +92,9 @@ class ScopeRules {
 			$keys !== $want => 'a scope needs exactly the keys ' . implode(', ', self::FIELDS),
 			!is_string($scope['name']) || !preg_match('/^[a-z0-9_-]+$/D', $scope['name']) => 'the name takes only a-z, 0-9, _ and -',
 			strlen($scope['name']) > self::MAX_NAME => 'the name has at most ' . self::MAX_NAME . ' characters',
-			!in_array($scope['by'], self::BYS, true) => 'the grouping must be year, trip, month or place',
+			!in_array($scope['by'], self::BYS, true) => 'the grouping must be year, trip or home',
 			!is_int($scope['min_photos']) || $scope['min_photos'] < 1 => 'the minimum of photos must be 1 or more',
-			!is_int($scope['size']) || $scope['size'] < 1 || $scope['size'] > self::MAX_SIZE => 'the size must be in 1..' . self::MAX_SIZE,
-			!in_array($scope['spread'], self::SPREADS, true) => 'the spread must be top or days',
+			!is_int($scope['share']) || $scope['share'] < 1 || $scope['share'] > 100 => 'the share must be in 1..100',
 			default => null,
 		};
 	}

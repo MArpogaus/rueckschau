@@ -20,6 +20,26 @@ WITH roots AS (
 		)
 		AND coalesce(usergroup.accepted, sh.accepted) = 1
 		AND coalesce(usergroup.permissions, sh.permissions) & 1 = 1
+),
+language AS (
+	SELECT split_part(max(configvalue), '_', 1) AS code
+	FROM oc_preferences
+	WHERE userid = :'uid' AND appid = 'core' AND configkey = 'lang'
+),
+country AS MATERIALIZED (
+	SELECT
+		pp.osm_id,
+		translate(coalesce(
+			nullif(names.list ->> language.code, ''),
+			nullif(names.list ->> 'en', ''),
+			pp.name
+		), E'\t\n\r', '   ') AS name
+	FROM oc_memories_planet pp
+	CROSS JOIN language
+	CROSS JOIN LATERAL (
+		SELECT CASE WHEN pp.other_names IS JSON OBJECT THEN pp.other_names::jsonb END AS list
+	) names
+	WHERE pp.admin_level = 2
 )
 SELECT
 	m.fileid AS fileid,
@@ -47,7 +67,8 @@ SELECT
 		WHERE d.user_id = :'uid'
 			AND d.kind = 'favorite-feed'
 			AND d.object = m.fileid::text
-	) AS feed_favorite
+	) AS feed_favorite,
+	coalesce(co.name, '') AS country
 FROM oc_memories m
 JOIN oc_filecache fc ON fc.fileid = m.fileid
 CROSS JOIN LATERAL (
@@ -105,6 +126,14 @@ LEFT JOIN LATERAL (
 	ORDER BY pp.admin_level DESC, pp.osm_id
 	LIMIT 1
 ) pl ON TRUE
+LEFT JOIN LATERAL (
+	SELECT country.name
+	FROM oc_memories_places mp
+	JOIN country ON country.osm_id = mp.osm_id
+	WHERE mp.fileid = m.fileid
+	ORDER BY country.osm_id
+	LIMIT 1
+) co ON TRUE
 WHERE EXISTS (
 		SELECT 1
 		FROM roots r

@@ -97,7 +97,7 @@ run0 cat "$SRC/sql/inventory.sql" |
 - `no_exif_date` counts photos without an EXIF capture date, for example
   photos saved from messengers. Memories dates them by the file time,
   which can be years off.
-- `with_gps` counts photos with a position; trip detection needs them.
+- `with_gps` counts photos with a position; the homes and trips need them.
   `with_place` counts photos with a Memories place.
 - `no_1024` counts photos without a 1024 preview. The engine skips them,
   and a favorite without a preview loses its label. `no_1024_gb` is the
@@ -115,6 +115,10 @@ tar -C "$SRC/app" -c rueckschau |
 ncu podman exec -u www-data nextcloud-app php occ upgrade
 ncu podman exec -u www-data nextcloud-app php occ app:enable rueckschau
 ```
+
+A page shows up to 120 previews at once. A proxy with a request limit must
+let them through. For BunkerWeb, allow `100r/s` for `/core/preview` and set
+`LIMIT_CONN_MAX_HTTP2: 300` for the site. A lower limit shows empty tiles.
 
 ## Units
 
@@ -196,6 +200,13 @@ ncu podman exec -u www-data nextcloud-app php occ config:system:get trashbin_ret
 No output means that the default `auto` is in force: Nextcloud removes
 files when the trash needs space, at any age. Set two numbers, for
 example `30, 365`, if you want to review the trash later.
+
+## Update
+
+Check out the new release tag in `$SRC` and set `IMAGE` to its engine digest.
+Write the digest to `RUECKSCHAU_IMAGE` in `/etc/rueckschau.env`. Then repeat the
+sections "Host scripts", "App" and "Units". While the scripts and the image have
+different contracts, a run stops before the export and the old feed stays.
 
 ## States
 

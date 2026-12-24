@@ -377,7 +377,7 @@ def test_feed_lists_the_live_results_newest_first(feed, feed_user):
     """The cards come newest first with escaped titles; a bad result id drops out."""
     status, page = _feed_http(feed_user, "/apps/rueckschau/feed")
     assert status == 200
-    trip = "Trip 1999-05-01 to 1999-05-03 (Test&lt;ville&gt;)"
+    trip = "Test&lt;ville&gt;, 1999-05-01 to 1999-05-03"
     assert page.index("Year 1999") < page.index(trip)
     assert "Bad Id" not in page
     assert "zz-long" not in page
@@ -400,12 +400,15 @@ def test_view_lists_the_photos_by_rank(feed, feed_user):
     page = _feed_http(feed_user, VIEW.format("picks"))[1]
     assert _ids(page) == [str(i) for i in (feed["a"], feed["b"], FOREIGN)]
     assert f'/f/{feed["a"]}"' in page
-    assert "Your favorites of this result" in page
+    assert re.findall(r'data-path="([^"]*)"', page) == ["/zz/a.jpg", "/zz/b.jpg"]
+    assert "in time order" in page
+    assert {q["x"][0] for q in _previews(page)} == {"1024"}
     page = _feed_http(feed_user, VIEW.format("delete"))[1]
     assert _ids(page) == [str(feed[n]) for n in "def"]
     keepers = [q["fileId"][0] for q in _previews(page, "Keeper of photo ")]
     assert keepers == [str(feed["c"])] * 3
-    assert page.count(f'/f/{feed["c"]}" class="keeper"') == 3
+    shown = re.findall(r'data-path="/zz/(\w)\.jpg"', page)
+    assert shown == list("dcecfc")
     assert _feed_http(feed_user, VIEW.format("nothing"))[0] == 404
     target, query = _post(feed_user, "/apps/rueckschau/feed/year:1998/picks")
     assert target.endswith("/apps/rueckschau/feed")
@@ -456,9 +459,13 @@ def test_photo_actions_keep_to_the_view(feed, feed_user):
         "added to the album <strong>zz feed album</strong>"
         in (_feed_http(feed_user, f"{picks}?{notice}")[1])
     )
-    assert _post(
+    query = _post(
         feed_user, picks, {"action": "album", "album": "zz feed album", "ids[]": [a]}
-    )[1]["done"] == ["0"]
+    )[1]
+    assert (query["done"], query["known"]) == (["0"], ["1"])
+    notice = urllib.parse.urlencode(query, doseq=True)
+    page = _feed_http(feed_user, f"{picks}?{notice}")[1]
+    assert "zz feed album</strong>, 1 already in it, 0 refused" in page
     for album, ids, why in (
         (" ", [a], "album_name"),
         ("zz none", [FOREIGN], "no_photo"),
@@ -489,10 +496,10 @@ def _cover(feed_user):
     return re.search(r'fileId=(\d+)[^"]*"[^>]*alt="Cover of Year 1999"', page)[1]
 
 
-def test_cover_is_the_first_pick_that_is_not_hidden(feed, feed_user):
-    """The cover of a card skips a hidden first pick."""
+def test_cover_is_the_best_photo_that_is_not_hidden(feed, feed_user):
+    """The cover of a card is the first of the view best and skips a hidden one."""
     assert _cover(feed_user) == str(feed["a"])
-    _post(feed_user, VIEW.format("picks"), {"action": "hide", "ids[]": [feed["a"]]})
+    _post(feed_user, VIEW.format("best"), {"action": "hide", "ids[]": [feed["a"]]})
     assert _cover(feed_user) == str(feed["b"])
 
 
@@ -550,7 +557,10 @@ def test_result_actions_take_the_result_out_of_the_feed(feed, feed_user):
 
     query = _post(feed_user, f"/apps/rueckschau/feed/{TRIP_ID}", {"action": "undo"})[1]
     assert query == {"undone": ["hidden"]}
-    assert "Trip 1999-05-01" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    assert (
+        "Test&lt;ville&gt;, 1999-05-01"
+        in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    )
     query = _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "undo"})[1]
     assert query == {"undone": ["saved"]}
     assert (
@@ -573,8 +583,7 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     rows = {
         "by[]": ["year", "trip"],
         "min_photos[]": ["1", "20"],
-        "size[]": ["30", "40"],
-        "spread[]": ["top", "days"],
+        "share[]": ["30", "40"],
     }
     target, _ = _post(
         feed_user,
@@ -596,15 +605,13 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
                 "name": "year",
                 "by": "year",
                 "min_photos": 1,
-                "size": 30,
-                "spread": "top",
+                "share": 30,
             },
             {
                 "name": "trips",
                 "by": "trip",
                 "min_photos": 20,
-                "size": 40,
-                "spread": "days",
+                "share": 40,
             },
         ],
     }
@@ -620,11 +627,10 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     assert FEED_USER in _occ("rueckschau:users").split()
 
     defaults = {
-        "name[]": ["year", "trips", "months", "places"],
-        "by[]": ["year", "trip", "month", "place"],
-        "min_photos[]": ["1", "20", "100", "50"],
-        "size[]": ["200", "40", "20", "20"],
-        "spread[]": ["top", "days", "days", "top"],
+        "name[]": ["year", "trips", "homes"],
+        "by[]": ["year", "trip", "home"],
+        "min_photos[]": ["1", "20", "50"],
+        "share[]": ["10", "25", "25"],
     }
     _post(feed_user, "/apps/rueckschau/settings", {"on": "1", **defaults})
     assert json.loads(_occ("rueckschau:user", FEED_USER)) == {}
@@ -632,8 +638,7 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
         "name[]": ["year"],
         "by[]": ["year"],
         "min_photos[]": ["1000000"],
-        "size[]": ["30"],
-        "spread[]": ["top"],
+        "share[]": ["30"],
     }
     _post(feed_user, "/apps/rueckschau/settings", {"on": "1", **big})
     stored = json.loads(_occ("rueckschau:user", FEED_USER))["scopes"]
@@ -849,6 +854,20 @@ def test_only_an_admin_with_a_token_sets_the_protected_folders(feed_user):
     assert not _occ(
         "config:app:get", "--default-value=", "rueckschau", "protected_folders"
     ).strip()
+
+
+def test_the_admin_page_names_a_folder_that_no_user_has(feed_user):
+    """A typing error protects nothing, so the page names it; the case is free."""
+    try:
+        for folders, named in (("/ZZ\n/zz/none\n/Zzz", "/zz/none, /Zzz"), ("/zz", "")):
+            assert _http("/apps/rueckschau/protected", {"folders": folders})[0] == 303
+            time.sleep(4)
+            page = _admin_page()
+            assert (f"protect nothing: {named}." in page) == (named != "")
+            assert ("protect nothing" in page) == (named != "")
+    finally:
+        _occ("config:app:delete", "rueckschau", "protected_folders")
+        time.sleep(4)
 
 
 def test_trash_needs_the_albums(feed, feed_user, tmp_path):

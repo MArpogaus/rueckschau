@@ -58,31 +58,31 @@ def test_the_default_is_the_template_of_the_engine(runner):
 
 
 def _form(rows, **extra):
-    fields = ("name", "by", "min_photos", "size", "spread")
+    fields = ("name", "by", "min_photos", "share")
     return {f: [str(row[i]) for row in rows] for i, f in enumerate(fields)} | extra
 
 
 def test_form_rows_become_scopes(runner):
     """Rows with a name become scopes; numbers become numbers; other fields go."""
     form = _form(
-        [("trips", "trip", " 20 ", "40", "days"), ("", "year", "", "", "top")],
+        [("trips", "trip", " 20 ", "40"), ("", "year", "", "")],
         other="1",
     )
     [content] = _call(runner, "form", [form])
-    trips = {"name": "trips", "by": "trip", "min_photos": 20, "size": 40}
-    assert content == {"scopes": [trips | {"spread": "days"}]}
+    trips = {"name": "trips", "by": "trip", "min_photos": 20, "share": 40}
+    assert content == {"scopes": [trips]}
     assert _call(runner, "check", [content]) == [[]]
 
 
 @pytest.mark.parametrize(
     ("rows", "where"),
     [
-        ([("Trips", "trip", 20, 40, "days")], "scopes.0"),
-        ([("a", "trip", 20, 40, "days"), ("a", "year", 1, 9, "top")], "scopes.1"),
-        ([("a", "trip", "2e1", 40, "days")], "scopes.0"),
-        ([("", "trip", 20, 40, "days")], "scopes"),
-        ([("a" * 33, "trip", 20, 40, "days")], "scopes.0"),
-        ([("a", "trip", 0, 40, "days")], "scopes.0"),
+        ([("Trips", "trip", 20, 40)], "scopes.0"),
+        ([("a", "trip", 20, 40), ("a", "year", 1, 9)], "scopes.1"),
+        ([("a", "trip", "2e1", 40)], "scopes.0"),
+        ([("", "trip", 20, 40)], "scopes"),
+        ([("a" * 33, "trip", 20, 40)], "scopes.0"),
+        ([("a", "trip", 0, 40)], "scopes.0"),
     ],
 )
 def test_bad_form_names_the_entry(runner, rows, where):
@@ -94,7 +94,5 @@ def test_bad_form_names_the_entry(runner, rows, where):
 
 def test_the_form_accepts_a_long_name_and_a_large_minimum(runner):
     """A name of 32 characters and any minimum of 1 or more pass the check."""
-    [content] = _call(
-        runner, "form", [_form([("a" * 32, "trip", 1000000, 40, "days")])]
-    )
+    [content] = _call(runner, "form", [_form([("a" * 32, "trip", 1000000, 40)])])
     assert _call(runner, "check", [content]) == [[]]

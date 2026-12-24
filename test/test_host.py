@@ -90,11 +90,12 @@ def _rolled_back(setup: str, script: str, *args: str) -> str:
     return out.stdout
 
 
-def _places(town: int, country: int) -> str:
+def _places(town: int, country: int, names: str = "") -> str:
     return (
-        "INSERT INTO oc_memories_planet (osm_id, name, admin_level) VALUES "
-        "(-901, E'Test\\tland', 2), (-902, 'Test town', 8), "
-        "(-903, 'Test quarter', 10), (-904, 'Europe/Test', -7);\n"
+        "INSERT INTO oc_memories_planet (osm_id, name, other_names, admin_level) "
+        f"VALUES (-901, E'Test\\tland', '{names}', 2), "
+        "(-902, 'Test town', '{\"de\": \"Stadt\"}', 8), "
+        "(-903, 'Test quarter', NULL, 10), (-904, 'Europe/Test', NULL, -7);\n"
         "INSERT INTO oc_memories_places (fileid, osm_id) VALUES "
         f"({town}, -901), ({town}, -902), ({town}, -903), ({town}, -904), "
         f"({country}, -901), ({country}, -904);\n"
@@ -112,6 +113,38 @@ def test_export_place_is_the_smallest_named_area(manifest):
     assert place[town] == "Test town"
     assert place[country] == "Test land"
     assert {v for k, v in place.items() if k not in (town, country)} == {""}
+
+
+@pytest.mark.parametrize(
+    ("lang", "names", "name"),
+    [
+        ("de_DE", '{"en": "Testland", "de": "Test\\tstaat"}', "Test staat"),
+        ("fr", '{"en": "Testland", "de": "Teststaat"}', "Testland"),
+        (None, '{"en": "Testland"}', "Testland"),
+        ("de", '{"de": ""}', "Test land"),
+        ("de", "[]", "Test land"),
+        ("de", "no json", "Test land"),
+    ],
+)
+def test_export_country_has_the_language_of_the_user(manifest, lang, names, name):
+    """The user's language, then English, then the local name; no error on bad JSON."""
+    ids = [int(r["fileid"]) for r in _rows(manifest / "export" / "manifest.tsv")]
+    town, country = ids[:2]
+    setup = (
+        f"DELETE FROM oc_preferences WHERE userid = '{USER}' AND appid = 'core' "
+        "AND configkey = 'lang';\n"
+    )
+    if lang is not None:
+        setup += (
+            "INSERT INTO oc_preferences (userid, appid, configkey, configvalue) "
+            f"VALUES ('{USER}', 'core', 'lang', '{lang}');\n"
+        )
+    path = manifest / "export" / "country.tsv"
+    path.write_text(_rolled_back(setup + _places(town, country, names), "export.sql"))
+    rows = {int(r["fileid"]): r for r in _rows(path)}
+    assert rows[town]["country"] == rows[country]["country"] == name
+    assert rows[town]["place"] == "Test town"
+    assert {r["country"] for i, r in rows.items() if i not in (town, country)} == {""}
 
 
 GUEST = "rueckschau-test-guest"

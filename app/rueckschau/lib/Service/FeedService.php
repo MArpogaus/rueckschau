@@ -115,7 +115,9 @@ class FeedService {
 	 * A trash also counts the files that are gone but not in the trash (deleted).
 	 *
 	 * @param int[] $ids
-	 * @return array{done: int, deleted?: int, refused: array<int, string>} refused by file id, with a key of WHY
+	 * An album also counts the files that it had already (known).
+	 *
+	 * @return array{done: int, deleted?: int, known?: int, refused: array<int, string>} refused by file id, with a key of WHY
 	 * @throws FeedException
 	 */
 	public function act(string $userId, string $id, string $view, string $action, array $ids, string $album = ''): array {
@@ -162,7 +164,8 @@ class FeedService {
 			$mapper = $this->albums($userId);
 			$known = $mapper->getByName($name, $userId);
 			$albumId = $known === null ? $mapper->create($userId, $name)->getId() : $known->getId();
-			return ['done' => $this->actions->addToAlbum($userId, $albumId, $own), 'refused' => $refused];
+			$added = $this->actions->addToAlbum($userId, $albumId, $own);
+			return ['done' => $added, 'known' => count($own) - $added, 'refused' => $refused];
 		}
 		throw new FeedException('action');
 	}
@@ -287,6 +290,26 @@ class FeedService {
 			throw new FeedException('photos_off');
 		}
 		return $this->container->get(AlbumMapper::class);
+	}
+
+	/**
+	 * What the Viewer app needs to show files, by file id. A file that the
+	 * user cannot read is missing.
+	 *
+	 * @param int[] $ids
+	 * @return array<int, array{path: string, mime: string, etag: string}>
+	 */
+	public function details(string $userId, array $ids): array {
+		$home = $this->root->getUserFolder($userId);
+		$details = [];
+		foreach (array_unique($ids) as $id) {
+			$node = $home->getFirstNodeById($id);
+			$path = $node instanceof File ? $home->getRelativePath($node->getPath()) : null;
+			if ($path !== null) {
+				$details[$id] = ['path' => $path, 'mime' => $node->getMimeType(), 'etag' => $node->getEtag()];
+			}
+		}
+		return $details;
 	}
 
 	/**

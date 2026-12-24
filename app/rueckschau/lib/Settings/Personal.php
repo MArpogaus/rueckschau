@@ -38,7 +38,7 @@ class Personal implements ISettings {
 		$scopes = is_array($draft['scopes']) ? array_values($draft['scopes']) : [];
 		return new TemplateResponse('rueckschau', 'personal', [
 			'on' => $draft['on'],
-			'rows' => [...array_map($row, $scopes), $blank],
+			'rows' => array_map($row, $scopes) ?: [$blank],
 			'errors' => $draft['errors'],
 			'saved' => $draft['saved'] ?? false,
 			'bys' => ScopeRules::BYS,

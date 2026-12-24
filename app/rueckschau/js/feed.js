@@ -76,16 +76,22 @@ const more = () => {
 	return loading
 }
 
-const observer = new IntersectionObserver((entries) => {
-	if (entries.some((entry) => entry.isIntersecting)) {
-		observer.disconnect()
-		more().catch(() => complain('More photos could not load. Use the button at the end to try again.'))
-	}
-}, { rootMargin: '1500px' })
+const extend = () => more().catch(() => complain('More photos could not load. Use the button at the end to try again.'))
+
+let observer = null
 
 const watch = () => {
+	observer?.disconnect()
 	const next = root().querySelector('.more')
-	next && observer.observe(next)
+	if (next) {
+		observer = new IntersectionObserver((entries) => {
+			if (entries.some((entry) => entry.isIntersecting)) {
+				observer.disconnect()
+				extend()
+			}
+		}, { root: root().parentElement, rootMargin: '1500px' })
+		observer.observe(next)
+	}
 }
 
 const view = (link) => {
@@ -205,6 +211,10 @@ document.addEventListener('click', (event) => {
 	if (button) {
 		boxes().forEach((box) => { box.checked = button.hasAttribute('data-all') })
 		count()
+	}
+	if (event.target.closest('.more a')) {
+		event.preventDefault()
+		extend()
 	}
 	const link = event.target.closest('a[data-path]')
 	if (!link || event.ctrlKey || event.metaKey || event.shiftKey) {

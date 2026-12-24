@@ -69,7 +69,7 @@ $stayed = array_sum($_['refused']);
 				<details class="menu">
 					<summary>Add to album</summary>
 					<div>
-						<input type="text" name="album" form="photos" maxlength="64" aria-label="Album name" placeholder="Album name">
+						<input type="text" name="album" form="photos" maxlength="64" aria-label="Album name" placeholder="New or existing album">
 						<button type="submit" name="action" value="album" form="photos">Add</button>
 					</div>
 				</details>

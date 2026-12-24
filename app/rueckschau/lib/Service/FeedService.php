@@ -28,7 +28,7 @@ class FeedService {
 	}
 
 	/**
-	 * @return array{results: list<array<string, mixed>>, saved: int, hidden: int}|null
+	 * @return list<array<string, mixed>>|null
 	 *   the live results of the user, newest first; null before the first run
 	 */
 	public function feed(string $userId): ?array {
@@ -43,14 +43,14 @@ class FeedService {
 			static fn (array $result): bool => !array_key_exists($result['id'], $hidden) && !array_key_exists($result['id'], $saved),
 		));
 		usort($live, static fn (array $a, array $b): int => [$b['end'], $b['start'], $a['id']] <=> [$a['end'], $a['start'], $b['id']]);
-		return ['results' => $live, 'saved' => count($saved), 'hidden' => count($hidden)];
+		return $live;
 	}
 
 	/**
 	 * @return array<string, mixed>|null the live result with this id
 	 */
 	public function result(string $userId, string $id): ?array {
-		$live = array_filter($this->feed($userId)['results'] ?? [], static fn (array $result): bool => $result['id'] === $id);
+		$live = array_filter($this->feed($userId) ?? [], static fn (array $result): bool => $result['id'] === $id);
 		return $live === [] ? null : reset($live);
 	}
 

@@ -46,7 +46,7 @@ class FeedController extends Controller {
 	public function index(string $scope = '', string $saved = '', string $hid = '', string $undone = '', string $error = ''): TemplateResponse {
 		$userId = $this->userId();
 		$feed = $this->feed->feed($userId);
-		$results = $feed['results'] ?? [];
+		$results = $feed ?? [];
 		$scopes = array_unique(array_column($results, 'scope'));
 		sort($scopes);
 		if ($scope !== '') {
@@ -232,11 +232,7 @@ class FeedController extends Controller {
 	}
 
 	private function back(array $query): RedirectResponse {
-		return $this->to('rueckschau.feed.index', $query);
-	}
-
-	private function to(string $route, array $query): RedirectResponse {
-		return new RedirectResponse($this->urls->linkToRoute($route, $query));
+		return new RedirectResponse($this->urls->linkToRoute('rueckschau.feed.index', $query));
 	}
 
 	/**

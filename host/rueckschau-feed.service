@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Rückschau feed of each user
+
+[Service]
+Type=oneshot
+TimeoutStartSec=3h
+EnvironmentFile=/etc/rueckschau.env
+ExecCondition=/usr/bin/bash -c "! systemctl --machine=\"$$RUECKSCHAU_SERVICE_USER\"@ --user list-units --plain --no-legend --state=active,activating,deactivating 'rueckschau-*' | grep -q ."
+ExecStart=systemd-inhibit --what=shutdown --who=rueckschau --why="rueckschau feed" systemd-run --machine=${RUECKSCHAU_SERVICE_USER}@ --user --unit=rueckschau-run --wait --pipe --collect -p KillMode=mixed -p RuntimeMaxSec=3h -p MemoryMax=${RUECKSCHAU_MEMORY} -p OOMPolicy=continue -p CPUQuota=${RUECKSCHAU_CPU} -p CPUWeight=20 --setenv=RUECKSCHAU_IMAGE=${RUECKSCHAU_IMAGE} ${RUECKSCHAU_SERVICE_HOME}/bin/rueckschau-run.sh
+ExecStopPost=-/usr/bin/bash -c "[ \"$$SERVICE_RESULT\" = exec-condition ] && exit 0; systemctl --machine=\"$$RUECKSCHAU_SERVICE_USER\"@ --user is-active --quiet rueckschau-run.service && systemctl --machine=\"$$RUECKSCHAU_SERVICE_USER\"@ --user stop rueckschau-run.service; [ \"$$SERVICE_RESULT\" = success ] || systemd-run --machine=\"$$RUECKSCHAU_SERVICE_USER\"@ --user --wait --pipe --collect --quiet \"$$RUECKSCHAU_SERVICE_HOME\"/bin/rueckschau-bridge.sh status failed \"the unit failed\" </dev/null"

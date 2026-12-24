@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly Rückschau feed of each user
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Unit=rueckschau-feed.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,85 @@
+[project]
+dependencies = []
+description = "Nextcloud app and host adapter for the photosieve engine"
+license = { text = "MIT" }
+name = "rueckschau"
+readme = "README.md"
+requires-python = ">=3.12"
+version = "0.0.0"
+
+[project.optional-dependencies]
+develop = [
+  "rueckschau[test]",
+  "commitizen",
+  "pre-commit",
+  "ruff"
+]
+test = ["pytest"]
+
+[project.urls]
+Issues = "https://github.com/MArpogaus/rueckschau/issues"
+Repository = "https://github.com/MArpogaus/rueckschau"
+
+[tool.commitizen]
+annotated_tag = true
+major_version_zero = true
+name = "cz_conventional_commits"
+tag_format = "v$version"
+update_changelog_on_bump = true
+version_files = ["app/rueckschau/appinfo/info.xml:<version>"]
+version_provider = "scm"
+version_scheme = "pep440"
+
+[tool.pytest.ini_options]
+addopts = ["-v", "--tb=short"]
+testpaths = ["test"]
+
+[tool.ruff]
+indent-width = 4
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+extend-select = [
+  "I",
+  "E",
+  "D",
+  "UP",
+  "B",
+  "C4",
+  "C90",
+  "PERF",
+  "PT",
+  "RUF",
+  "SIM",
+  "A",
+  "DTZ",
+  "FURB",
+  "G",
+  "ICN",
+  "ISC",
+  "LOG",
+  "PIE",
+  "PLW1641",
+  "PTH",
+  "RET"
+]
+ignore = [
+  "RUF001",
+  "RUF002",
+  "RUF003",
+  "C408",
+  "SIM108"
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"test/*" = ["D103", "D205", "D401"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.uv]
+package = false

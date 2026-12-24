@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>rueckschau</id>
+	<name>Rückschau</name>
+	<summary>A feed of suggestions from your photos: the best of each year, trip and place</summary>
+	<description>Each night, the photosieve engine on the host makes the results of each user: each scope groups the photos by year, trip or place. The feed shows each result with its picks, the best shot of each motive and the weak shots. The user saves a result as an album, marks favorites and moves weak shots to the trash. The order follows the quality of the photos. It follows the taste of the user after a check of the favorites of the user passes.</description>
+	<version>0.3.0</version>
+	<licence>MIT</licence>
+	<author homepage="https://github.com/MArpogaus">Marcel Arpogaus</author>
+	<namespace>Rueckschau</namespace>
+	<category>multimedia</category>
+	<bugs>https://github.com/MArpogaus/rueckschau/issues</bugs>
+	<dependencies>
+		<php min-version="8.2"/>
+		<nextcloud min-version="35" max-version="35"/>
+	</dependencies>
+	<commands>
+		<command>OCA\Rueckschau\Command\Users</command>
+		<command>OCA\Rueckschau\Command\User</command>
+	</commands>
+	<navigations>
+		<navigation>
+			<name>Rückschau</name>
+			<route>rueckschau.feed.index</route>
+			<icon>app.svg</icon>
+			<order>60</order>
+		</navigation>
+	</navigations>
+	<settings>
+		<admin>OCA\Rueckschau\Settings\Admin</admin>
+		<admin-section>OCA\Rueckschau\Settings\Section</admin-section>
+		<personal>OCA\Rueckschau\Settings\Personal</personal>
+		<personal-section>OCA\Rueckschau\Settings\Section</personal-section>
+	</settings>
+</info>

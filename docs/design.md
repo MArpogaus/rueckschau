@@ -316,7 +316,7 @@ user.
 
 Pages: "Rückschau" is a navigation entry for all users. The feed
 `/feed` lists the results of the user as cards, grouped by the year of the
-end date. In a year, the year comes first, then the trips, then the places. A filter keeps the results of one scope. A card shows the
+end date. In a year, the year comes first, then the trips, then the places. The filter for years only has no headings. A filter keeps the results of one scope. A card shows the
 cover (the best photo of the view `best`), the title, the dates and the
 number of photos.
 

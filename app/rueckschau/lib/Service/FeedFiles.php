@@ -120,7 +120,7 @@ class FeedFiles {
 		return match ($result['by']) {
 			'year' => 'Year ' . $result['year'],
 			'trip' => $place !== '' ? $place : 'Trip',
-			'place' => ($place !== '' ? $place : 'Place') . ' ' . $result['year'],
+			'place' => $place . ' ' . $result['year'],
 			default => $result['id'],
 		};
 	}

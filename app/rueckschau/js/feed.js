@@ -201,7 +201,14 @@ document.addEventListener('submit', (event) => {
 	if (event.target.id === 'photos' && event.submitter) {
 		event.preventDefault()
 		send(event.target, event.submitter.value)
+	} else if (root()?.contains(event.target)) {
+		event.target.dataset.sent && event.preventDefault()
+		event.target.dataset.sent = true
 	}
+})
+
+window.addEventListener('pageshow', (event) => {
+	event.persisted && root() && window.location.reload()
 })
 
 document.addEventListener('click', (event) => {

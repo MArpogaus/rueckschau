@@ -28,8 +28,8 @@ class FeedService {
 	}
 
 	/**
-	 * The results of the user by year, newest first. The key album is the id
-	 * of the album that the user saved the result to, null without one.
+	 * The results of the user by year, newest first. The keys album and
+	 * album_name hold the album that the user saved the result to, null without one.
 	 *
 	 * @param bool $hidden only the results that the user hid, else only the others
 	 * @return list<array<string, mixed>>|null null before the first run
@@ -39,19 +39,20 @@ class FeedService {
 		if ($results === null) {
 			return null;
 		}
-		$away = self::matches($results, $this->decisions->of($userId, Decisions::HIDDEN_RESULT));
+		$gone = self::matches($results, $this->decisions->of($userId, Decisions::HIDDEN_RESULT));
 		$albums = $this->decisions->of($userId, Decisions::SAVED_RESULT);
 		$saved = self::matches($results, $albums);
 		$names = $this->albumNames($userId);
 		$found = [];
 		foreach ($results as $result) {
-			if (isset($away[$result['id']]) === $hidden) {
-				$album = $albums[$saved[$result['id']] ?? ''] ?? null;
-				$found[] = $result + ['album' => isset($names[$album ?? 0]) ? $album : null];
+			if (isset($gone[$result['id']]) === $hidden) {
+				$album = $albums[$saved[$result['id']] ?? ''] ?? 0;
+				$name = $names[$album] ?? null;
+				$found[] = $result + ['album' => $name === null ? null : $album, 'album_name' => $name];
 			}
 		}
-		$place = static fn (array $result): array => [$result['year'], -(int)array_search($result['by'], ScopeRules::BYS, true), $result['end'], $result['start']];
-		usort($found, static fn (array $a, array $b): int => $place($b) <=> $place($a) ?: $a['id'] <=> $b['id']);
+		$order = static fn (array $result): array => [$result['year'], -(int)array_search($result['by'], ScopeRules::BYS, true), $result['end'], $result['start']];
+		usort($found, static fn (array $a, array $b): int => $order($b) <=> $order($a) ?: $a['id'] <=> $b['id']);
 		return $found;
 	}
 
@@ -298,7 +299,7 @@ class FeedService {
 		$picks = $this->picks($userId, $id);
 		$added = $this->actions->addToAlbum($userId, $result['album'], $this->newPicks($userId, $result['album'], $picks));
 		$this->offer($userId, $result['album'], $picks);
-		return ['album' => $this->albumNames($userId)[$result['album']], 'added' => $added];
+		return ['album' => $result['album_name'], 'added' => $added];
 	}
 
 	/**
@@ -333,7 +334,11 @@ class FeedService {
 	 */
 	private static function albumTitle(array $result): string {
 		$title = FeedFiles::title($result);
-		return $result['by'] === 'trip' ? $title . ', ' . FeedFiles::dates($result) : $title;
+		if ($result['by'] !== 'trip') {
+			return $title;
+		}
+		$dates = ', ' . FeedFiles::dates($result);
+		return mb_substr($title, 0, self::ALBUM_MAX - mb_strlen($dates)) . $dates;
 	}
 
 	/**

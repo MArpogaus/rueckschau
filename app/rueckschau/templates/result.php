@@ -36,7 +36,7 @@ $stayed = array_sum($_['refused']);
 				<button type="submit" name="action" value="hide" class="quiet">Hide collection</button>
 				<?php if ($_['saved'] !== null): ?>
 					<button type="submit" name="action" value="unlink" class="quiet">Unlink album</button>
-					<?php if ($_['new'] > 0): ?><button type="submit" name="action" value="add" class="primary">Add <?php p($_['new']); ?> new <?php p($_['new'] === 1 ? 'pick' : 'picks'); ?></button><?php endif; ?>
+					<?php if ($_['new'] > 0 && !$weak): ?><button type="submit" name="action" value="add" class="primary">Add <?php p($_['new']); ?> new <?php p($_['new'] === 1 ? 'pick' : 'picks'); ?></button><?php endif; ?>
 				<?php elseif (!$weak): ?>
 					<button type="submit" name="action" value="save" class="primary">Save picks as album</button>
 				<?php endif; ?>
@@ -91,7 +91,8 @@ $stayed = array_sum($_['refused']);
 	</div>
 	<div class="hint">
 		<p><?php p($hint[$_['view']]); ?></p>
-		<?php if ($_['open']): ?><p>New photos can still come. You can save or hide this collection when it is complete.</p><?php endif; ?>
+		<?php if ($_['open']): ?><p>New photos can still come. You can save or hide this collection when it is complete.</p>
+		<?php elseif ($_['saved'] !== null && $_['new'] === 0): ?><p>The album has all these picks, except the ones that you took out.</p><?php endif; ?>
 		<?php if ($weak): ?>
 			<details>
 				<summary>What happens to these photos?</summary>

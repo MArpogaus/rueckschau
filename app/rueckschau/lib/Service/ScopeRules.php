@@ -12,7 +12,7 @@ class ScopeRules {
 	public const DEFAULT = [
 		['name' => 'year', 'by' => 'year', 'min_photos' => 1, 'share' => 10],
 		['name' => 'trips', 'by' => 'trip', 'min_photos' => 20, 'share' => 25],
-		['name' => 'places', 'by' => 'place', 'min_photos' => 50, 'share' => 25],
+		['name' => 'places', 'by' => 'place', 'min_photos' => 20, 'share' => 25],
 	];
 
 	/**

@@ -391,8 +391,8 @@ def _stage_feed(tmp_path, results, rows, taken=None):
 VIEW = "/apps/rueckschau/feed/year:1999/{}"
 
 
-def test_feed_lists_the_live_results_newest_first(feed, feed_user):
-    """The cards come newest first with escaped titles; a bad result id drops out."""
+def test_feed_lists_the_live_results(feed, feed_user):
+    """The cards have escaped titles; a bad result id drops out."""
     status, page = _feed_http(feed_user, "/apps/rueckschau/feed")
     assert status == 200
     trip = "<h3>Test&lt;ville&gt;</h3>"
@@ -528,6 +528,8 @@ def test_photo_actions_keep_to_the_view(feed, feed_user):
     assert "2 added to the album “zz feed album”." in _text(
         _feed_http(feed_user, f"{picks}?{notice}")[1]
     )
+    page = _feed_http(feed_user, picks)[1]
+    assert re.findall(r'<option value="([^"]*)">', page) == ["zz feed album"]
     query = _post(
         feed_user, picks, {"action": "album", "album": "zz feed album", "ids[]": [a]}
     )[1]
@@ -774,7 +776,7 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     defaults = {
         "name[]": ["year", "trips", "places"],
         "by[]": ["year", "trip", "place"],
-        "min_photos[]": ["1", "20", "50"],
+        "min_photos[]": ["1", "20", "20"],
         "share[]": ["10", "25", "25"],
     }
     _post(feed_user, "/apps/rueckschau/settings", {"on": "1", **defaults})
@@ -912,6 +914,8 @@ def test_trash_keeps_photos_that_are_each_others_keeper(feed, feed_user, tmp_pat
     data = TRASH | {"ids[]": [a, b, c]}
     query = _post(feed_user, VIEW.format("delete"), data)[1]
     assert (query["done"], query["why[keeper_goes]"]) == (["0"], ["3"])
+    page = _feed_http(feed_user, VIEW.format("delete"))[1]
+    assert "Kept: the better photo would go too" in page
     assert [_path(i) for i in (a, b, c)] == [f"files/zz/each{n}.jpg" for n in range(3)]
 
 

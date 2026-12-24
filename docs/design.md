@@ -202,6 +202,8 @@ when the user clicks:
   that no user has, since a typing error protects nothing.
 - The keeper file of the candidate exists. The engine gives each
   candidate a keeper with at least as many pixels.
+- The keeper is no candidate of the same click. So no engine fault takes
+  both photos of a pair.
 - The candidate and its keeper have the etags of the export. The columns
   `etag` and `keeper_etag` of `photos.tsv` hold them. Nextcloud gives a
   file a new etag with each new content, also when a sync client keeps

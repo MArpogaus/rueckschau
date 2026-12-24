@@ -32,6 +32,7 @@ class FileActions {
 		'album' => 'in an album',
 		'trash_small' => 'larger than the trash takes',
 		'keeper_gone' => 'the better photo is gone',
+		'keeper_goes' => 'the better photo would go too',
 		'changed' => 'changed since last night',
 		'not_member' => 'no longer in this view',
 		'trash_failed' => 'the trash did not take the file',
@@ -55,8 +56,8 @@ class FileActions {
 	 * the file may go to the trash now; a key of WHY says why it may not. A
 	 * favorite of any user stays, and so does a file in an album of any user. A file that the trash refuses for
 	 * its size stays, because a delete that the trash refuses deletes the
-	 * file for good. The keeper must exist, and the etags of both files must
-	 * be those of the run.
+	 * file for good. The keeper must exist and be no candidate of the same
+	 * call, and the etags of both files must be those of the run.
 	 *
 	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
 	 * @return array<int, ?string> by file id
@@ -89,6 +90,7 @@ class FileActions {
 				$albums->getForFile($id) !== [] => 'album',
 				$limit >= 0 && $node->getSize() >= $limit => 'trash_small',
 				$keeper === null => 'keeper_gone',
+				isset($candidates[$candidate['keeper']]) => 'keeper_goes',
 				$node->getEtag() !== $candidate['etag'] || $keeper->getEtag() !== $candidate['keeper_etag'] => 'changed',
 				default => null,
 			};

@@ -808,12 +808,26 @@ def _own_file(feed_user, name):
     )
 
 
-def _stage_delete(tmp_path, ids, keeper):
-    """Stage the one result year:1999 with the delete view ids and their keeper."""
+def _stage_delete(tmp_path, ids, keeper, *more):
+    """Stage the one result year:1999 with the delete view ids and their keeper.
+
+    Each pair of ``more`` adds such a row to the view.
+    """
     result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
               "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
               "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
-    _stage_feed(tmp_path, [result], [("year:1999", "delete", ids, keeper)])
+    rows = [("year:1999", "delete", *pair) for pair in ((ids, keeper), *more)]
+    _stage_feed(tmp_path, [result], rows)
+
+
+def test_trash_keeps_photos_that_are_each_others_keeper(feed, feed_user, tmp_path):
+    """Two candidates that keep each other stay, and so does one that keeps itself."""
+    a, b, c = (_own_file(feed_user, f"each{n}.jpg") for n in range(3))
+    _stage_delete(tmp_path, [a], b, ([b], a), ([c], c))
+    data = TRASH | {"ids[]": [a, b, c]}
+    query = _post(feed_user, VIEW.format("delete"), data)[1]
+    assert (query["done"], query["why[keeper_goes]"]) == (["0"], ["3"])
+    assert [_path(i) for i in (a, b, c)] == [f"files/zz/each{n}.jpg" for n in range(3)]
 
 
 def test_trash_keeps_a_candidate_whose_keeper_is_gone(feed, feed_user, tmp_path):

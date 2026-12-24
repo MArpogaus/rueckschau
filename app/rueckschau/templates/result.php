@@ -28,12 +28,18 @@ $stayed = array_sum($_['refused']);
 			<h1><?php p($_['title']); ?></h1>
 			<small><?php p($_['dates']); ?> · <?php p(number_format($_['count'])); ?> <?php p($_['count'] === 1 ? 'photo' : 'photos'); ?></small>
 			<?php if ($_['open']): ?><span class="badge">Still growing</span><?php endif; ?>
+			<?php if ($_['saved'] !== null): ?><a class="badge"<?php if ($_['savedUrl'] !== ''): ?> href="<?php p($_['savedUrl']); ?>"<?php endif; ?>>In album <?php p($_['saved']); ?></a><?php endif; ?>
 		</div>
 		<?php if (!$_['open']): ?>
 			<form method="post" action="<?php p($_['decide']); ?>">
 				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 				<button type="submit" name="action" value="hide" class="quiet">Hide collection</button>
-				<?php if (!$weak): ?><button type="submit" name="action" value="save" class="primary">Save picks as album</button><?php endif; ?>
+				<?php if ($_['saved'] !== null): ?>
+					<button type="submit" name="action" value="unlink" class="quiet">Unlink album</button>
+					<?php if ($_['new'] > 0): ?><button type="submit" name="action" value="add" class="primary">Add <?php p($_['new']); ?> new <?php p($_['new'] === 1 ? 'pick' : 'picks'); ?></button><?php endif; ?>
+				<?php elseif (!$weak): ?>
+					<button type="submit" name="action" value="save" class="primary">Save picks as album</button>
+				<?php endif; ?>
 			</form>
 		<?php endif; ?>
 	</header>
@@ -69,7 +75,10 @@ $stayed = array_sum($_['refused']);
 				<details class="menu">
 					<summary>Add to album</summary>
 					<div>
-						<input type="text" name="album" form="photos" maxlength="64" aria-label="Album name" placeholder="Album name">
+						<input type="text" name="album" form="photos" maxlength="64" list="rueckschau-albums" aria-label="Album name" placeholder="Album name">
+						<datalist id="rueckschau-albums">
+							<?php foreach ($_['albums'] as $name): ?><option value="<?php p($name); ?>"></option><?php endforeach; ?>
+						</datalist>
 						<button type="submit" name="action" value="album" form="photos">Add</button>
 					</div>
 				</details>

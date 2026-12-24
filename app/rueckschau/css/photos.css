@@ -554,11 +554,13 @@
 	background: var(--color-background-dark);
 }
 
-#rueckschau-photos .card h2 {
-	margin-top: 8px;
+#rueckschau-photos .card h3 {
+	margin: 8px 0 0;
 	padding-right: 48px;
 	overflow: hidden;
 	font-size: 18px;
+	font-weight: bold;
+	line-height: 24px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -567,14 +569,25 @@
 	padding-right: 48px;
 }
 
-#rueckschau-photos .card:hover h2 {
+#rueckschau-photos .card[href]:hover h3 {
 	text-decoration: underline;
 }
 
-#rueckschau-photos .card .badge {
+#rueckschau-photos .badges {
 	position: absolute;
 	top: 8px;
+	right: 8px;
 	left: 8px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+#rueckschau-photos .card .badge {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	background: var(--color-main-background);
 }
 

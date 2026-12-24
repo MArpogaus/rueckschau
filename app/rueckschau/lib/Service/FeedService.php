@@ -28,40 +28,62 @@ class FeedService {
 	}
 
 	/**
-	 * @return list<array<string, mixed>>|null
-	 *   the live results of the user, newest first; null before the first run
+	 * The results of the user by year, newest first. The key album is the id
+	 * of the album that the user saved the result to, null without one.
+	 *
+	 * @param bool $hidden only the results that the user hid, else only the others
+	 * @return list<array<string, mixed>>|null null before the first run
 	 */
-	public function feed(string $userId): ?array {
+	public function feed(string $userId, bool $hidden = false): ?array {
 		$results = $this->files->results($userId);
 		if ($results === null) {
 			return null;
 		}
-		$hidden = $this->decisions->of($userId, Decisions::HIDDEN_RESULT);
-		$saved = $this->decisions->of($userId, Decisions::SAVED_RESULT);
-		$live = array_values(array_filter(
-			$results,
-			static fn (array $result): bool => !array_key_exists($result['id'], $hidden) && !array_key_exists($result['id'], $saved),
-		));
-		usort($live, static fn (array $a, array $b): int => [$b['end'], $b['start'], $a['id']] <=> [$a['end'], $a['start'], $b['id']]);
-		return $live;
-	}
-
-	/**
-	 * @return array<string, mixed>|null the live result with this id
-	 */
-	public function result(string $userId, string $id): ?array {
-		$live = array_filter($this->feed($userId) ?? [], static fn (array $result): bool => $result['id'] === $id);
-		return $live === [] ? null : reset($live);
-	}
-
-	/**
-	 * @return array<string, mixed>|null the result with this id that the user saved or hid
-	 */
-	public function decided(string $userId, string $id, string $kind): ?array {
-		if (!array_key_exists($id, $this->decisions->of($userId, $kind))) {
-			return null;
+		$away = self::matches($results, $this->decisions->of($userId, Decisions::HIDDEN_RESULT));
+		$albums = $this->decisions->of($userId, Decisions::SAVED_RESULT);
+		$saved = self::matches($results, $albums);
+		$names = $this->albumNames($userId);
+		$found = [];
+		foreach ($results as $result) {
+			if (isset($away[$result['id']]) === $hidden) {
+				$album = $albums[$saved[$result['id']] ?? ''] ?? null;
+				$found[] = $result + ['album' => isset($names[$album ?? 0]) ? $album : null];
+			}
 		}
-		$found = array_filter($this->files->results($userId) ?? [], static fn (array $result): bool => $result['id'] === $id);
+		$place = static fn (array $result): array => [$result['year'], -(int)array_search($result['by'], ScopeRules::BYS, true), $result['end'], $result['start']];
+		usort($found, static fn (array $a, array $b): int => $place($b) <=> $place($a) ?: $a['id'] <=> $b['id']);
+		return $found;
+	}
+
+	/**
+	 * Find the decision of each result. The id of a trip holds its first
+	 * date, and an earlier photo moves it. So a trip also takes a decision of
+	 * its scope whose date lies in the trip and whose own trip is gone.
+	 *
+	 * @param list<array<string, mixed>> $results
+	 * @param array<string, ?int> $decisions by the id of the result at that time
+	 * @return array<string, string> the key in $decisions by result id
+	 */
+	private static function matches(array $results, array $decisions): array {
+		$ids = array_column($results, 'id', 'id');
+		$found = array_intersect_key($ids, $decisions);
+		foreach (array_keys(array_diff_key($decisions, $ids)) as $old) {
+			[$scope, $key] = explode(':', $old, 2);
+			$day = substr($key, 0, 10);
+			foreach ($results as $result) {
+				if ($result['by'] === 'trip' && $result['scope'] === $scope && $result['start'] <= $day && $day <= $result['end']) {
+					$found[$result['id']] ??= $old;
+				}
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * @return array<string, mixed>|null the result with this id, among the hidden ones or the others
+	 */
+	public function result(string $userId, string $id, bool $hidden = false): ?array {
+		$found = array_filter($this->feed($userId, $hidden) ?? [], static fn (array $result): bool => $result['id'] === $id);
 		return $found === [] ? null : reset($found);
 	}
 
@@ -200,31 +222,51 @@ class FeedService {
 	}
 
 	/**
-	 * Take back the hide or the save of a result. A saved album stays.
-	 *
-	 * @return string saved or hidden for the decision that went, empty when there was none
+	 * Show a hidden result again.
 	 */
-	public function undo(string $userId, string $id): string {
-		if ($this->decisions->remove($userId, Decisions::SAVED_RESULT, [$id]) > 0) {
-			return 'saved';
-		}
-		return $this->decisions->remove($userId, Decisions::HIDDEN_RESULT, [$id]) > 0 ? 'hidden' : '';
+	public function show(string $userId, string $id): bool {
+		return $this->forget($userId, Decisions::HIDDEN_RESULT, $id) !== null;
 	}
 
 	/**
-	 * Save the picks of a live result as a new album. The run never changes it.
+	 * Cut the link of a result to its album. The album stays.
+	 */
+	public function unlink(string $userId, string $id): bool {
+		$albumId = $this->forget($userId, Decisions::SAVED_RESULT, $id);
+		$offered = array_keys($this->decisions->of($userId, Decisions::OFFERED_PICK));
+		$this->decisions->remove($userId, Decisions::OFFERED_PICK, array_filter(
+			$offered,
+			static fn (string $object): bool => str_starts_with($object, "$albumId:"),
+		));
+		return $albumId !== null;
+	}
+
+	/**
+	 * @return int|null the album of the deleted decision, 0 without an album; null when there was no decision
+	 */
+	private function forget(string $userId, string $kind, string $id): ?int {
+		$decisions = $this->decisions->of($userId, $kind);
+		$old = self::matches($this->files->results($userId) ?? [], $decisions)[$id] ?? $id;
+		return $this->decisions->remove($userId, $kind, [$old]) > 0 ? $decisions[$old] ?? 0 : null;
+	}
+
+	/**
+	 * Save the picks of a result without an album as a new album. The run
+	 * never changes it. The result keeps the id of the album, so a new name
+	 * of the album keeps the link.
 	 *
-	 * @return array{album: string, added: int}|null null when the result is not live
+	 * @return bool false when the result is not live or has an album
 	 * @throws FeedException
 	 */
-	public function save(string $userId, string $id): ?array {
+	public function save(string $userId, string $id): bool {
 		$result = $this->result($userId, $id);
-		if ($result === null) {
-			return null;
+		if ($result === null || $result['album'] !== null) {
+			return false;
 		}
 		self::closed($result);
-		$picks = $this->actions->ownFiles($userId, array_keys($this->views($userId, [$id])[$id]['picks']));
-		if ($picks === []) {
+		$picks = $this->picks($userId, $id);
+		$own = $this->actions->ownFiles($userId, $picks);
+		if ($own === []) {
 			throw new FeedException('no_photo');
 		}
 		$mapper = $this->albums($userId);
@@ -234,8 +276,56 @@ class FeedService {
 			$name = mb_substr($base, 0, self::ALBUM_MAX - 6) . " ($n)";
 		}
 		$albumId = $mapper->create($userId, $name)->getId();
+		$this->actions->addToAlbum($userId, $albumId, $own);
+		$this->unlink($userId, $id);
 		$this->decisions->add($userId, Decisions::SAVED_RESULT, [$id], $albumId);
-		return ['album' => $name, 'added' => $this->actions->addToAlbum($userId, $albumId, $picks)];
+		$this->offer($userId, $albumId, $picks);
+		return true;
+	}
+
+	/**
+	 * Add the new picks of a saved result to its album. No photo leaves it.
+	 *
+	 * @return array{album: string, added: int}|null null when the result is not live or has no album
+	 * @throws FeedException
+	 */
+	public function extend(string $userId, string $id): ?array {
+		$result = $this->result($userId, $id);
+		if ($result === null || $result['album'] === null) {
+			return null;
+		}
+		self::closed($result);
+		$picks = $this->picks($userId, $id);
+		$added = $this->actions->addToAlbum($userId, $result['album'], $this->newPicks($userId, $result['album'], $picks));
+		$this->offer($userId, $result['album'], $picks);
+		return ['album' => $this->albumNames($userId)[$result['album']], 'added' => $added];
+	}
+
+	/**
+	 * The picks that the user owns, that are not in the album and that no
+	 * click offered to it. So a photo that the user took out is not new.
+	 *
+	 * @param int[] $picks
+	 * @return int[]
+	 */
+	public function newPicks(string $userId, int $albumId, array $picks): array {
+		$offered = $this->decisions->of($userId, Decisions::OFFERED_PICK);
+		$new = array_filter($picks, static fn (int $fileId): bool => !array_key_exists("$albumId:$fileId", $offered));
+		return $this->actions->ownFiles($userId, array_diff($new, $this->actions->albumFiles($userId, $albumId)));
+	}
+
+	/**
+	 * @param int[] $picks
+	 */
+	private function offer(string $userId, int $albumId, array $picks): void {
+		$this->decisions->add($userId, Decisions::OFFERED_PICK, array_map(static fn (int $fileId): string => "$albumId:$fileId", $picks));
+	}
+
+	/**
+	 * @return int[]
+	 */
+	private function picks(string $userId, string $id): array {
+		return array_keys($this->views($userId, [$id])[$id]['picks']);
 	}
 
 	/**
@@ -243,31 +333,22 @@ class FeedService {
 	 */
 	private static function albumTitle(array $result): string {
 		$title = FeedFiles::title($result);
-		return match ($result['by']) {
-			'year' => $title,
-			'trip' => $title . ', ' . FeedFiles::dates($result),
-			default => $title,
-		};
+		return $result['by'] === 'trip' ? $title . ', ' . FeedFiles::dates($result) : $title;
 	}
 
 	/**
-	 * @return string|null the name of the album of a saved result, while the album exists
+	 * @return array<int, string> the names of the albums of the user by id; empty without the Photos app
 	 */
-	public function savedAlbum(string $userId, string $id): ?string {
-		$albumId = $this->decisions->of($userId, Decisions::SAVED_RESULT)[$id] ?? null;
-		if ($albumId === null) {
-			return null;
+	public function albumNames(string $userId): array {
+		try {
+			$names = [];
+			foreach ($this->albums($userId)->getForUser($userId) as $album) {
+				$names[$album->getId()] = $album->getTitle();
+			}
+			return $names;
+		} catch (FeedException) {
+			return [];
 		}
-		$album = $this->albums($userId)->get($albumId);
-		return $album !== null && $album->getUserId() === $userId ? $album->getTitle() : null;
-	}
-
-	/**
-	 * @return string|null the name when the user has an album of this name
-	 */
-	public function albumOf(string $userId, string $name): ?string {
-		$name = self::cleanAlbum($name);
-		return $name !== '' && $this->albums($userId)->getByName($name, $userId) !== null ? $name : null;
 	}
 
 	/**

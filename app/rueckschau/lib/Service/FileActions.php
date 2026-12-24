@@ -119,9 +119,8 @@ class FileActions {
 	 */
 	public function addToAlbum(string $userId, int $albumId, array $ids): int {
 		$mapper = $this->container->get(AlbumMapper::class);
-		$have = array_map(static fn ($file): int => $file->getFileId(), $mapper->getForAlbumIdAndUserWithFiles($albumId, $userId, []));
 		$added = 0;
-		foreach (array_diff($ids, $have) as $id) {
+		foreach (array_diff($ids, $this->albumFiles($userId, $albumId)) as $id) {
 			try {
 				$mapper->addFile($albumId, $id, $userId);
 				$added++;
@@ -133,6 +132,14 @@ class FileActions {
 			}
 		}
 		return $added;
+	}
+
+	/**
+	 * @return int[] the file ids of an album of the user
+	 */
+	public function albumFiles(string $userId, int $albumId): array {
+		$files = $this->container->get(AlbumMapper::class)->getForAlbumIdAndUserWithFiles($albumId, $userId, []);
+		return array_map(static fn ($file): int => $file->getFileId(), $files);
 	}
 
 	/**

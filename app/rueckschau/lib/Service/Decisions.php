@@ -13,6 +13,7 @@ class Decisions {
 	public const TRASHED_PHOTO = 'photo-trashed';
 	public const HIDDEN_RESULT = 'result-hidden';
 	public const SAVED_RESULT = 'result-saved';
+	public const OFFERED_PICK = 'album-offered';
 	public const FEED_FAVORITE = 'favorite-feed';
 	private const TABLE = 'rueckschau_decisions';
 

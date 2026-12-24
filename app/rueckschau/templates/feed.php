@@ -9,7 +9,8 @@ $notice = $_['notice'];
 $state = match (true) {
 	!$_['ran'] && !$_['on'] => 'Rückschau is off. Turn it on in the settings to get your best photos each night.',
 	!$_['ran'] => 'Your first results come tonight. With many photos it can take several nights.',
-	$_['cards'] === [] => 'Nothing left to review. New results come each night.',
+	$_['years'] === ['' => []] && $_['hidden'] => 'No hidden collections.',
+	$_['years'] === ['' => []] => 'Nothing left to review. New results come each night.',
 	default => '',
 };
 ?>
@@ -21,23 +22,21 @@ $state = match (true) {
 	</header>
 	<div class="notices">
 		<?php if ($notice !== null): ?>
-			<form method="post" action="<?php p($notice['undo']); ?>" class="notice" role="status">
+			<form method="post" action="<?php p($notice['url']); ?>" class="notice" role="status">
 				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 				<input type="hidden" name="scope" value="<?php p($_['scope']); ?>">
 				<span>
-					<?php if ($notice['kind'] === 'hidden'): ?>
+					<?php if ($notice['album'] === null): ?>
 						<?php p($notice['title']); ?> hidden.
-					<?php elseif ($notice['album'] !== null): ?>
-						Saved as album “<?php p($notice['album']); ?>”.
 					<?php else: ?>
-						<?php p($notice['title']); ?> saved.
+						Saved as album “<?php p($notice['album']); ?>”.
 					<?php endif; ?>
 				</span>
 				<?php if ($notice['memories'] !== ''): ?><a href="<?php p($notice['memories']); ?>" class="button quiet">Open in Memories</a><?php endif; ?>
-				<button type="submit" name="action" value="undo" class="quiet">Undo</button>
+				<button type="submit" name="action" value="<?php p($notice['action']); ?>" class="quiet">Undo</button>
 			</form>
 		<?php elseif ($_['undone'] === 'saved'): ?>
-			<p class="notice" role="status">Back in Rückschau. The album stays.</p>
+			<p class="notice" role="status">The link is gone. The album stays.</p>
 		<?php elseif ($_['undone'] === 'hidden'): ?>
 			<p class="notice" role="status">Back in Rückschau.</p>
 		<?php endif; ?>
@@ -48,12 +47,15 @@ $state = match (true) {
 			<p class="notice" role="status">Rückschau is off, so these results no longer change.</p>
 		<?php endif; ?>
 	</div>
-	<?php if (count($_['scopes']) > 1): ?>
+	<?php if (count($_['scopes']) > 1 || $_['away']['count'] > 0): ?>
 		<nav class="tabs" aria-label="Show">
-			<a href="<?php p($_['all']); ?>"<?php if ($_['scope'] === ''): ?> aria-current="page"<?php endif; ?>>All</a>
+			<a href="<?php p($_['all']); ?>"<?php if ($_['scope'] === '' && !$_['hidden']): ?> aria-current="page"<?php endif; ?>>All</a>
 			<?php foreach ($_['scopes'] as $s): ?>
 				<a href="<?php p($s['url']); ?>"<?php if ($s['name'] === $_['scope']): ?> aria-current="page"<?php endif; ?>><?php p(ucfirst($s['name'])); ?></a>
 			<?php endforeach; ?>
+			<?php if ($_['away']['count'] > 0): ?>
+				<a href="<?php p($_['away']['url']); ?>"<?php if ($_['hidden']): ?> aria-current="page"<?php endif; ?>>Hidden <span class="count"><?php p($_['away']['count']); ?></span></a>
+			<?php endif; ?>
 		</nav>
 	<?php endif; ?>
 	<?php if ($state !== ''): ?>
@@ -63,32 +65,48 @@ $state = match (true) {
 			<?php if (!$_['ran'] && !$_['on']): ?><a href="<?php p($_['settings']); ?>" class="button primary">Open settings</a><?php endif; ?>
 		</div>
 	<?php endif; ?>
-	<ul class="cards">
-		<?php foreach ($_['cards'] as $card): ?>
-			<li>
-				<a href="<?php p($card['url']); ?>" class="card">
-					<?php if ($card['thumb'] !== ''): ?>
-						<img src="<?php p($card['thumb']); ?>" width="320" height="240" loading="lazy" alt="">
-					<?php else: ?>
-						<span class="blank"></span>
+	<?php foreach ($_['years'] as $year => $cards): ?>
+		<section>
+		<?php if ($year !== ''): ?><h2><?php p($year); ?></h2><?php endif; ?>
+		<ul class="cards">
+			<?php foreach ($cards as $card): ?>
+				<li>
+					<a<?php if (!$_['hidden']): ?> href="<?php p($card['url']); ?>"<?php endif; ?> class="card">
+						<?php if ($card['thumb'] !== ''): ?>
+							<img src="<?php p($card['thumb']); ?>" width="320" height="240" loading="lazy" alt="">
+						<?php else: ?>
+							<span class="blank"></span>
+						<?php endif; ?>
+						<h3><?php p($card['title']); ?></h3>
+						<small><?php p($card['dates']); ?> · <?php p(number_format($card['photos'])); ?> <?php p($card['photos'] === 1 ? 'photo' : 'photos'); ?></small>
+						<span class="badges">
+							<?php if ($card['open']): ?><span class="badge">Still growing</span><?php endif; ?>
+							<?php if ($card['album'] !== null): ?><span class="badge">In album <?php p($card['album']); ?></span><?php endif; ?>
+						</span>
+					</a>
+					<?php if ($_['hidden'] || !$card['open']): ?>
+						<details class="menu">
+							<summary aria-label="More for <?php p($card['title']); ?>, <?php p($card['dates']); ?>"><?php $icon('more'); ?></summary>
+							<form method="post" action="<?php p($card['action']); ?>">
+								<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
+								<input type="hidden" name="scope" value="<?php p($_['scope']); ?>">
+								<?php if ($_['hidden']): ?>
+									<button type="submit" name="action" value="show" class="quiet">Show again</button>
+								<?php else: ?>
+									<?php if ($card['album'] === null): ?>
+										<button type="submit" name="action" value="save" class="quiet">Save picks as album</button>
+									<?php else: ?>
+										<button type="submit" name="action" value="unlink" class="quiet">Unlink album</button>
+									<?php endif; ?>
+									<button type="submit" name="action" value="hide" class="quiet">Hide collection</button>
+								<?php endif; ?>
+							</form>
+						</details>
 					<?php endif; ?>
-					<h2><?php p($card['title']); ?></h2>
-					<small><?php p($card['dates']); ?> · <?php p(number_format($card['photos'])); ?> <?php p($card['photos'] === 1 ? 'photo' : 'photos'); ?></small>
-					<?php if ($card['open']): ?><span class="badge">Still growing</span><?php endif; ?>
-				</a>
-				<?php if (!$card['open']): ?>
-					<details class="menu">
-						<summary aria-label="More for <?php p($card['title']); ?>, <?php p($card['dates']); ?>"><?php $icon('more'); ?></summary>
-						<form method="post" action="<?php p($card['action']); ?>">
-							<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
-							<input type="hidden" name="scope" value="<?php p($_['scope']); ?>">
-							<button type="submit" name="action" value="save" class="quiet">Save picks as album</button>
-							<button type="submit" name="action" value="hide" class="quiet">Hide collection</button>
-						</form>
-					</details>
-				<?php endif; ?>
-			</li>
-		<?php endforeach; ?>
-	</ul>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+		</section>
+	<?php endforeach; ?>
 </div>
 </div>

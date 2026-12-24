@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OCA\Rueckschau\Controller;
 
 use OCA\Rueckschau\Service\FileActions;
-use OCA\Rueckschau\Service\Decisions;
 use OCA\Rueckschau\Service\FeedException;
 use OCA\Rueckschau\Service\FeedFiles;
 use OCA\Rueckschau\Service\FeedService;
@@ -43,16 +42,29 @@ class FeedController extends Controller {
 	#[FrontpageRoute(verb: 'GET', url: '/feed')]
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function index(string $scope = '', string $saved = '', string $hid = '', string $undone = '', string $error = ''): TemplateResponse {
+	public function index(string $scope = '', bool $hidden = false, string $saved = '', string $hid = '', string $undone = '', string $error = ''): TemplateResponse {
 		$userId = $this->userId();
 		$feed = $this->feed->feed($userId);
-		$results = $feed ?? [];
-		$scopes = array_unique(array_column($results, 'scope'));
+		$away = $this->feed->feed($userId, true) ?? [];
+		$results = $hidden ? $away : $feed ?? [];
+		$scopes = array_unique(array_column($feed ?? [], 'scope'));
 		sort($scopes);
 		if ($scope !== '') {
 			$results = array_values(array_filter($results, static fn (array $result): bool => $result['scope'] === $scope));
 		}
 		$views = $this->feed->views($userId, array_column($results, 'id'));
+		$names = $this->feed->albumNames($userId);
+		$years = [];
+		foreach ($results as $result) {
+			$years[$result['year']][] = [
+				'album' => $names[$result['album'] ?? 0] ?? null,
+				'title' => FeedFiles::title($result),
+				'dates' => FeedFiles::dates($result),
+				'thumb' => $views[$result['id']]['best'] === [] ? '' : $this->thumb(array_key_first($views[$result['id']]['best'])),
+				'url' => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result['id'], 'view' => 'picks']),
+				'action' => $this->urls->linkToRoute('rueckschau.feed.decide', ['result' => $result['id']]),
+			] + $result;
+		}
 		return new TemplateResponse('rueckschau', 'feed', [
 			'ran' => $feed !== null,
 			'on' => $this->settings->on($userId),
@@ -64,13 +76,9 @@ class FeedController extends Controller {
 				'name' => $name, 'url' => $this->urls->linkToRoute('rueckschau.feed.index', ['scope' => $name]),
 			], $scopes),
 			'all' => $this->urls->linkToRoute('rueckschau.feed.index'),
-			'cards' => array_map(fn (array $result): array => $result + [
-				'title' => FeedFiles::title($result),
-				'dates' => FeedFiles::dates($result),
-				'thumb' => $views[$result['id']]['best'] === [] ? '' : $this->thumb(array_key_first($views[$result['id']]['best'])),
-				'url' => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result['id'], 'view' => 'picks']),
-				'action' => $this->urls->linkToRoute('rueckschau.feed.decide', ['result' => $result['id']]),
-			], $results),
+			'hidden' => $hidden,
+			'away' => ['count' => count($away), 'url' => $this->urls->linkToRoute('rueckschau.feed.index', ['hidden' => 1])],
+			'years' => count($years) === count($results) ? ['' => array_merge(...$years)] : $years,
 			'settings' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'rueckschau']),
 		]);
 	}
@@ -121,12 +129,18 @@ class FeedController extends Controller {
 				'keeper' => isset($candidates[$id]) ? $this->photo($candidates[$id]['keeper'], $details) : null,
 			];
 		}
-		$album = $act === 'album' ? $this->albumOf($userId, $album) : null;
+		$names = $this->feed->albumNames($userId);
+		$album = $act === 'album' && in_array($album, $names, true) ? $album : null;
+		$saved = $names[$found['album'] ?? 0] ?? null;
 		return new TemplateResponse('rueckschau', 'result', [
 			'title' => FeedFiles::title($found),
 			'dates' => FeedFiles::dates($found),
 			'count' => $found['photos'],
 			'open' => $found['open'],
+			'saved' => $saved,
+			'savedUrl' => $saved === null ? '' : $this->memories($userId, $saved),
+			'new' => $saved === null ? 0 : count($this->feed->newPicks($userId, $found['album'], array_keys($views['picks']))),
+			'albums' => $names,
 			'view' => $view,
 			'views' => array_map(static fn (string $v): array => [
 				'name' => $v, 'count' => count($views[$v]), 'url' => $link($v),
@@ -165,7 +179,7 @@ class FeedController extends Controller {
 			$stay = array_keys($done['refused']);
 			$query = ['act' => $action, 'done' => $done['done'], 'why' => array_count_values($done['refused'])]
 				+ array_filter(['deleted' => $done['deleted'] ?? 0, 'known' => $done['known'] ?? 0])
-				+ ($action === 'album' ? ['album' => $album] : []);
+				+ ($action === 'album' ? ['album' => FeedService::albumName($album)] : []);
 		} catch (FeedException $e) {
 			$query = ['error' => $e->why];
 		}
@@ -179,56 +193,44 @@ class FeedController extends Controller {
 		try {
 			$query = match ($action) {
 				'hide' => $this->feed->hide($userId, $result) ? ['hid' => $result] : ['error' => 'gone'],
-				'save' => $this->feed->save($userId, $result) === null ? ['error' => 'gone'] : ['saved' => $result],
-				'undo' => array_filter(['undone' => $this->feed->undo($userId, $result)]),
+				'save' => $this->feed->save($userId, $result) ? ['saved' => $result] : ['error' => 'gone'],
+				'add' => $this->feed->extend($userId, $result) ?? ['error' => 'gone'],
+				'show' => $this->feed->show($userId, $result) ? ['undone' => 'hidden'] : [],
+				'unlink' => $this->feed->unlink($userId, $result) ? ['undone' => 'saved'] : [],
 				default => ['error' => 'action'],
 			};
 		} catch (FeedException $e) {
 			$query = ['error' => $e->why];
 		}
+		if (isset($query['added'])) {
+			return new RedirectResponse($this->urls->linkToRoute('rueckschau.feed.view', [
+				'result' => $result, 'view' => 'picks', 'act' => 'album', 'done' => $query['added'], 'album' => $query['album'],
+			]));
+		}
 		return $this->back($query + array_filter(['scope' => $scope]));
 	}
 
 	/**
-	 * @return array{id: string, title: string, kind: string, album: ?string, memories: string, undo: string}|null
-	 *   the saved or hidden result of a notice; null when the user did not save or hide it
+	 * @return array{title: string, album: ?string, memories: string, action: string, url: string}|null
+	 *   the saved or hidden result of a notice, with the action that takes it back; null when the user did not save or hide it
 	 */
 	private function notice(string $userId, string $saved, string $hid): ?array {
-		$kind = $saved !== '' ? Decisions::SAVED_RESULT : Decisions::HIDDEN_RESULT;
-		$id = $saved !== '' ? $saved : $hid;
-		$found = $id === '' ? null : $this->feed->decided($userId, $id, $kind);
-		if ($found === null) {
+		$found = $this->feed->result($userId, $saved !== '' ? $saved : $hid, $saved === '');
+		$album = $saved === '' ? null : $this->feed->albumNames($userId)[$found['album'] ?? 0] ?? null;
+		if ($found === null || ($saved !== '' && $album === null)) {
 			return null;
 		}
-		$album = $kind === Decisions::SAVED_RESULT ? $this->savedAlbum($userId, $id) : null;
 		return [
-			'id' => $id,
 			'title' => FeedFiles::title($found),
-			'kind' => $kind === Decisions::SAVED_RESULT ? 'saved' : 'hidden',
 			'album' => $album,
 			'memories' => $album === null ? '' : $this->memories($userId, $album),
-			'undo' => $this->urls->linkToRoute('rueckschau.feed.decide', ['result' => $id]),
+			'action' => $album === null ? 'show' : 'unlink',
+			'url' => $this->urls->linkToRoute('rueckschau.feed.decide', ['result' => $found['id']]),
 		];
 	}
 
 	private function memories(string $userId, string $album): string {
 		return $this->feed->memories($userId) ? $this->urls->linkToRoute('memories.Page.albums', ['id' => "$userId/$album"]) : '';
-	}
-
-	private function savedAlbum(string $userId, string $id): ?string {
-		try {
-			return $this->feed->savedAlbum($userId, $id);
-		} catch (FeedException) {
-			return null;
-		}
-	}
-
-	private function albumOf(string $userId, string $name): ?string {
-		try {
-			return $this->feed->albumOf($userId, $name);
-		} catch (FeedException) {
-			return null;
-		}
 	}
 
 	private function back(array $query): RedirectResponse {

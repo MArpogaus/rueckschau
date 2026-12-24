@@ -367,9 +367,11 @@ def _stage_feed(tmp_path, results, rows, taken=None):
     time of a photo follows its rank.
     """
     etags = _etags(i for row in rows for i in [*row[2], *row[3:]] if isinstance(i, int))
-    lines = []
+    lines, size = [], {}
     for result, view, ids, *keeper in rows:
-        for rank, fileid in reversed(list(enumerate(ids))):
+        first = size.get((result, view), 0)
+        size[result, view] = first + len(ids)
+        for rank, fileid in reversed(list(enumerate(ids, first))):
             last = [0, "", ""]
             if keeper:
                 pair = (str(fileid), str(keeper[0]))
@@ -393,18 +395,18 @@ def test_feed_lists_the_live_results_newest_first(feed, feed_user):
     """The cards come newest first with escaped titles; a bad result id drops out."""
     status, page = _feed_http(feed_user, "/apps/rueckschau/feed")
     assert status == 200
-    trip = "<h2>Test&lt;ville&gt;</h2>"
-    assert page.index("<h2>Year 1999</h2>") < page.index(trip)
+    trip = "<h3>Test&lt;ville&gt;</h3>"
+    assert page.index("<h3>Year 1999</h3>") < page.index(trip)
     assert "Bad Id" not in page
     assert "zz-long" not in page
     assert "2 January to 30 December 1999 · 6 photos" in _text(page)
     assert "1 to 3 May 1999 · " in _text(page)
     page = _feed_http(feed_user, "/apps/rueckschau/feed?scope=trips")[1]
     assert trip in page
-    assert "<h2>Year 1999</h2>" not in page
+    assert "<h3>Year 1999</h3>" not in page
     for crafted in ("saved=year:1999", "hid=year:1999", "saved=x<b>", "error=x"):
         page = _feed_http(feed_user, f"/apps/rueckschau/feed?{crafted}")[1]
-        assert 'value="undo"' not in page
+        assert ">Undo<" not in page
         assert 'role="alert"' not in page
 
 
@@ -559,7 +561,7 @@ def test_photo_actions_keep_to_the_view(feed, feed_user):
 
 def _cover(feed_user):
     page = _feed_http(feed_user, "/apps/rueckschau/feed")[1]
-    return re.search(r'fileId=(\d+)[^"]*"[^>]*>\s*<h2>Year 1999</h2>', page)[1]
+    return re.search(r'fileId=(\d+)[^"]*"[^>]*>\s*<h3>Year 1999</h3>', page)[1]
 
 
 def test_cover_is_the_best_photo_that_is_not_hidden(feed, feed_user):
@@ -581,56 +583,139 @@ def test_feed_posts_need_the_csrf_check(feed, feed_user):
     assert _feed_albums() == {}
 
 
-def test_result_actions_take_the_result_out_of_the_feed(feed, feed_user):
-    """A saved result becomes an album of its own picks; a hidden one goes."""
-    target, query = _post(
-        feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"}
-    )
-    assert target.endswith("/apps/rueckschau/feed")
+FEED_PAGE = "/apps/rueckschau/feed"
+YEAR_PAGE = f"{FEED_PAGE}/year:1999"
+TRIP = "<h3>Test&lt;ville&gt;</h3>"
+
+
+def _album_id(name):
+    return psql(
+        f"SELECT album_id FROM oc_photos_albums WHERE \"user\" = '{FEED_USER}' "
+        f"AND name = '{name}';"
+    ).strip()
+
+
+def test_a_hidden_result_is_listed_and_comes_back(feed, feed_user):
+    """The filter Hidden lists only the hidden result, without a link."""
+    hide = {"action": "hide", "scope": "trips"}
+    query = _post(feed_user, f"{FEED_PAGE}/{TRIP_ID}", hide)[1]
+    assert query == {"hid": [TRIP_ID], "scope": ["trips"]}
+    page = _feed_http(feed_user, f"{FEED_PAGE}?hid={TRIP_ID}")[1]
+    assert "Test<ville> hidden." in _text(page)
+    assert TRIP not in page
+    assert _decisions() == [f"result-hidden\t{TRIP_ID}\t"]
+    page = _feed_http(feed_user, f"{FEED_PAGE}?hidden=1")[1]
+    assert TRIP in page
+    assert "<h3>Year 1999</h3>" not in page
+    assert f"/feed/{TRIP_ID}/picks" not in urllib.parse.unquote(page)
+    assert _post(feed_user, f"{FEED_PAGE}/{TRIP_ID}/picks")[1] == {"error": ["gone"]}
+    show = {"action": "show"}
+    query = _post(feed_user, f"{FEED_PAGE}/{TRIP_ID}", show)[1]
+    assert query == {"undone": ["hidden"]}
+    assert TRIP in _feed_http(feed_user, FEED_PAGE)[1]
+    assert _post(feed_user, f"{FEED_PAGE}/{TRIP_ID}", show)[1] == {}
+    assert _decisions() == []
+
+
+def test_a_saved_result_stays_linked_to_its_album(feed, feed_user):
+    """The album holds the own picks; a new name keeps the link."""
+    target, query = _post(feed_user, YEAR_PAGE, {"action": "save"})
+    assert target.endswith(FEED_PAGE)
     assert query == {"saved": ["year:1999"]}
     assert _feed_albums() == {"Year 1999": sorted([feed["a"], feed["b"]])}
-    page = _feed_http(feed_user, "/apps/rueckschau/feed?saved=year:1999")[1]
+    page = _feed_http(feed_user, f"{FEED_PAGE}?saved=year:1999")[1]
     assert "Saved as album “Year 1999”." in _text(page)
-    assert 'value="undo"' in page
-    assert "<h2>Year 1999</h2>" not in page
-    assert _post(feed_user, VIEW.format("picks"))[1] == {"error": ["gone"]}
-    assert _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"})[
-        1
-    ] == {"error": ["gone"]}
-
-    target, query = _post(
-        feed_user,
-        f"/apps/rueckschau/feed/{TRIP_ID}",
-        {"action": "hide", "scope": "trips"},
-    )
-    assert query == {"hid": [TRIP_ID], "scope": ["trips"]}
-    assert (
-        "Nothing left to review." in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
-    )
-    album = psql(
-        f"SELECT album_id FROM oc_photos_albums WHERE \"user\" = '{FEED_USER}';"
-    ).strip()
-    assert _decisions() == [
-        f"result-hidden\t{TRIP_ID}\t",
-        f"result-saved\tyear:1999\t{album}",
-    ]
-
-    query = _post(feed_user, f"/apps/rueckschau/feed/{TRIP_ID}", {"action": "undo"})[1]
-    assert query == {"undone": ["hidden"]}
-    assert (
-        "<h2>Test&lt;ville&gt;</h2>"
-        in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
-    )
-    query = _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "undo"})[1]
+    assert "<h3>Year 1999</h3>" in page
+    assert _post(feed_user, YEAR_PAGE, {"action": "save"})[1] == {"error": ["gone"]}
+    album = _album_id("Year 1999")
+    assert f"result-saved\tyear:1999\t{album}" in _decisions()
+    _write_sql(f"UPDATE oc_photos_albums SET name = 'Mine' WHERE album_id = {album};")
+    for page in (FEED_PAGE, VIEW.format("picks")):
+        assert "In album Mine" in _feed_http(feed_user, page)[1]
+    query = _post(feed_user, YEAR_PAGE, {"action": "unlink"})[1]
     assert query == {"undone": ["saved"]}
-    assert (
-        _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "undo"})[1] == {}
-    )
     assert _decisions() == []
-    assert _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"})[1][
-        "saved"
-    ] == ["year:1999"]
-    assert sorted(_feed_albums()) == ["Year 1999", "Year 1999 (2)"]
+    assert _post(feed_user, YEAR_PAGE, {"action": "unlink"})[1] == {}
+    assert list(_feed_albums()) == ["Mine"]
+
+
+def test_new_picks_go_to_the_linked_album_on_a_click(feed, feed_user, tmp_path):
+    """The click adds each new pick once and removes no photo."""
+    a, b, c, d = (feed[n] for n in "abcd")
+    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
+              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
+              "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
+    assert _post(feed_user, YEAR_PAGE, {"action": "add"})[1] == {"error": ["gone"]}
+    _stage_feed(tmp_path, [result], [("year:1999", "picks", [a, b, FOREIGN])])
+    _post(feed_user, YEAR_PAGE, {"action": "save"})
+    assert 'value="add"' not in _feed_http(feed_user, VIEW.format("picks"))[1]
+    album = _album_id("Year 1999")
+    _write_sql(f"DELETE FROM oc_photos_albums_files WHERE file_id = {b};")
+    _stage_feed(tmp_path, [result], [("year:1999", "picks", [b, c, d])])
+    assert "Add 2 new picks" in _feed_http(feed_user, VIEW.format("picks"))[1]
+    target, query = _post(feed_user, YEAR_PAGE, {"action": "add"})
+    assert target.endswith("/feed/year:1999/picks")
+    assert (query["done"], query["album"]) == (["2"], ["Year 1999"])
+    assert _feed_albums() == {"Year 1999": sorted([a, c, d])}
+    assert 'value="add"' not in _feed_http(feed_user, VIEW.format("picks"))[1]
+    assert f"album-offered\t{album}:{c}\t" in _decisions()
+
+
+def test_a_deleted_album_makes_the_result_unsaved(feed, feed_user):
+    """The user can save the result again, and the new album has the link."""
+    _post(feed_user, YEAR_PAGE, {"action": "save"})
+    old = _album_id("Year 1999")
+    _write_sql(
+        f"DELETE FROM oc_photos_albums_files WHERE album_id = {old}; "
+        f"DELETE FROM oc_photos_albums WHERE album_id = {old};"
+    )
+    page = _feed_http(feed_user, FEED_PAGE)[1]
+    assert "In album" not in page
+    assert _post(feed_user, YEAR_PAGE, {"action": "save"})[1]["saved"]
+    new = _album_id("Year 1999")
+    assert new != old
+    assert "In album Year 1999" in _feed_http(feed_user, FEED_PAGE)[1]
+    assert not [row for row in _decisions() if f"\t{old}:" in row]
+
+
+def test_a_trip_with_an_earlier_photo_keeps_its_decision(feed, feed_user, tmp_path):
+    """The id moves with the first date; another trip takes no decision."""
+    ids = ("trips:1999-04-29", "trips:1999-07-01")
+    trips = [
+        {"id": rid, "scope": "trips", "by": "trip", "year": 1999, "key": rid[6:],
+         "start": rid[6:], "end": end, "place": f"Town {rid[6:]}", "photos": 2,
+         "favorites": 0, "score": "quality"}
+        for rid, end in zip(ids, ("1999-05-03", "1999-07-04"), strict=True)
+    ]  # fmt: skip
+    _post(feed_user, f"{FEED_PAGE}/{TRIP_ID}", {"action": "save"})
+    _stage_feed(tmp_path, trips, [(rid, "picks", [feed["d"]]) for rid in ids])
+    page = _feed_http(feed_user, FEED_PAGE)[1]
+    assert page.count("In album") == 1
+    assert "In album" in _feed_http(feed_user, f"{FEED_PAGE}/{ids[0]}/picks")[1]
+    query = _post(feed_user, f"{FEED_PAGE}/{ids[0]}", {"action": "unlink"})[1]
+    assert query == {"undone": ["saved"]}
+    assert _decisions() == []
+
+
+def test_results_are_grouped_by_year(feed, feed_user, tmp_path):
+    """In a year, the year comes first, then the trips, then the places."""
+    base = {"photos": 2, "favorites": 0, "score": "quality"}
+    results = [
+        base | {"id": f"{scope}:{key}", "scope": scope, "by": by, "year": year,
+                "key": key, "start": start, "end": end, "place": place}
+        for scope, by, year, key, start, end, place in (
+            ("places", "place", 1999, "1999-ab", "1999-01-01", "1999-12-31", "Rom"),
+            ("trips", "trip", 1999, "1998-12-30", "1998-12-30", "1999-01-02", "Oslo"),
+            ("year", "year", 1999, "1999", "1999-01-01", "1999-12-31", ""),
+            ("year", "year", 1998, "1998", "1998-01-01", "1998-12-31", ""),
+        )
+    ]  # fmt: skip
+    _stage_feed(tmp_path, results, [])
+    page = _feed_http(feed_user, FEED_PAGE)[1]
+    titles = re.findall(r"<h[23]>([^<]+)</h[23]>", page)
+    assert titles == ["1999", "Year 1999", "Oslo", "Rom 1999", "1998", "Year 1998"]
+    page = _feed_http(feed_user, f"{FEED_PAGE}?scope=year")[1]
+    assert re.findall(r"<h[23]>([^<]+)</h[23]>", page) == ["Year 1999", "Year 1998"]
 
 
 def test_settings_form_checks_and_stores_the_scopes(feed_user):
@@ -785,7 +870,7 @@ def test_an_open_result_takes_no_save_and_no_hide(feed, feed_user, tmp_path):
         query = _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": action})
         assert query[1]["error"] == ["open"]
     assert "Year 1999" not in _feed_albums()
-    assert "<h2>Year 1999</h2>" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    assert "<h3>Year 1999</h3>" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
     query = _post(feed_user, VIEW.format("picks"), {"action": "favorite", "ids[]": [a]})
     assert query[1]["done"] == ["1"]
     result["open"] = False

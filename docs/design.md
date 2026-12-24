@@ -315,8 +315,8 @@ does not count. A share with a group counts for each member. The favorites and t
 user.
 
 Pages: "Rückschau" is a navigation entry for all users. The feed
-`/feed` lists the live results of the user as cards, newest first by
-the end date. A filter keeps the results of one scope. A card shows the
+`/feed` lists the results of the user as cards, grouped by the year of the
+end date. In a year, the year comes first, then the trips, then the places. A filter keeps the results of one scope. A card shows the
 cover (the best photo of the view `best`), the title, the dates and the
 number of photos.
 
@@ -349,13 +349,20 @@ photo counts with its reason.
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user
 cannot save or hide it, and the app refuses both, since a later night
-still adds photos. The actions on its photos work. A saved result
-becomes a new album of the Photos app with the picks that the user owns
-and did not hide. The album name is the title of the result, with a
-number when another album has the name. The run never changes it. A saved
-or hidden result leaves the feed. The notice after it has the button
-"Undo", and a link to the album when the user has the Memories app. Undo
-brings the result back and keeps the album.
+still adds photos. The actions on its photos work. A hidden result leaves
+the feed. The filter "Hidden" lists these results, and "Show again" brings one back.
+
+A saved result becomes a new album of the Photos app with the picks that
+the user owns and did not hide. The album name is the title of the result,
+with a number when another album has the name. The run never changes it.
+The result stays in the feed with the name of its album. The app stores the
+id of the album, so the link stays when the user renames the album.
+A later run can find other picks, for example after new photos. Then the
+result shows "Add 3 new picks". The click adds only picks that no
+earlier click offered to this album (kind `album-offered`). So a photo that the user
+took out of the album does not come back, and no photo leaves the album.
+"Unlink album" cuts the link and keeps the album. When the user deletes
+the album, the result is no longer saved.
 
 Decisions: the table `rueckschau_decisions` holds the hides and the
 saved results, per user. A hidden photo stays hidden in the same view
@@ -365,8 +372,9 @@ files). The export of that run knows whether the user restored it. The
 next trash deletes the records of older feed files. A photo that goes to
 the trash during a run can show once more until the next night. The
 trash refuses it then.
-A result stays saved or hidden while its id stays. A trip keeps its
-id while its first day keeps its photos (photosieve design 3.3). When an admin
+A result stays saved or hidden while its id stays (photosieve design 3.3). The
+id of a trip holds its first date, and an earlier photo moves it. So a
+trip also takes a decision of its scope whose date lies in the trip. When an admin
 deletes a user, the app deletes the decisions and the feed files of the
 user. When Nextcloud makes an account, the app deletes them too. Thus a
 new account never sees the feed of an old account with the same id.

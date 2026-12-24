@@ -6,13 +6,13 @@ namespace OCA\Rueckschau\Service;
 
 class ScopeRules {
 	public const FIELDS = ['name', 'by', 'min_photos', 'share'];
-	public const BYS = ['year', 'trip', 'home'];
+	public const BYS = ['year', 'trip', 'place'];
 	public const MAX_SCOPES = 50;
 	public const MAX_NAME = 32;
 	public const DEFAULT = [
 		['name' => 'year', 'by' => 'year', 'min_photos' => 1, 'share' => 10],
 		['name' => 'trips', 'by' => 'trip', 'min_photos' => 20, 'share' => 25],
-		['name' => 'homes', 'by' => 'home', 'min_photos' => 50, 'share' => 25],
+		['name' => 'places', 'by' => 'place', 'min_photos' => 50, 'share' => 25],
 	];
 
 	/**
@@ -92,7 +92,7 @@ class ScopeRules {
 			$keys !== $want => 'a scope needs exactly the keys ' . implode(', ', self::FIELDS),
 			!is_string($scope['name']) || !preg_match('/^[a-z0-9_-]+$/D', $scope['name']) => 'the name takes only a-z, 0-9, _ and -',
 			strlen($scope['name']) > self::MAX_NAME => 'the name has at most ' . self::MAX_NAME . ' characters',
-			!in_array($scope['by'], self::BYS, true) => 'the grouping must be year, trip or home',
+			!in_array($scope['by'], self::BYS, true) => 'the grouping must be year, trip or place',
 			!is_int($scope['min_photos']) || $scope['min_photos'] < 1 => 'the minimum of photos must be 1 or more',
 			!is_int($scope['share']) || $scope['share'] < 1 || $scope['share'] > 100 => 'the share must be in 1..100',
 			default => null,

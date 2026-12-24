@@ -244,7 +244,7 @@ class FeedService {
 	private static function albumTitle(array $result): string {
 		$title = FeedFiles::title($result);
 		return match ($result['by']) {
-			'year' => "Year $title",
+			'year' => $title,
 			'trip' => $title . ', ' . FeedFiles::dates($result),
 			default => $title,
 		};

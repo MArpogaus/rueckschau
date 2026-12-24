@@ -108,7 +108,7 @@ Output: TSV with the columns of `test/golden/columns.txt`, `ORDER BY
 fileid`. `preview` is the F1 path relative to the preview root (extension from the
 mimetype), empty when missing. `own` is `t` for a file in the home
 storage of the user and `f` for a shared file. `place` is the local name of
-the town, because the engine makes the id of a home from it. `country` is
+the town, because the engine makes the id of a place from it. `country` is
 in the language of the user, else in English. Filters: `home::<uid>`, `files/%`,
 `isvideo = 0`, `orphan = 0`. The export also takes the files below a
 share with the user (2.5).
@@ -252,7 +252,7 @@ The feed shows the results of the engine target `feed` (photosieve
 `docs/design.md` 3.3) to each user who turns the feed on.
 
 Settings: the section "Rückschau" of the personal settings holds a
-switch and a form with one row per scope. A row has a name, a grouping (year, trip or home), a
+switch and a form with one row per scope. A row has a name, a grouping (year, trip or place), a
 minimum of photos and a share in percent. "Add a row" adds an
 empty row, and "Remove" takes a row away. A row with an empty name
 does not count. The app
@@ -276,7 +276,7 @@ other user in the state. For each listed user, the script copies
 favorite that the user made in the feed: the action "favorite" records
 each photo that was no favorite before (decision `favorite-feed`). With
 the user file, the engine
-ignores the `window` and the `trips` block of `params.yaml`. Thus a
+ignores the `window` of `params.yaml`. Thus a
 value of the host user does not apply to other users. Then the engine runs:
 
 1. Once: `index --all-years` on `union/`, whose manifest joins the

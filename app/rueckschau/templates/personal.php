@@ -21,10 +21,10 @@ $errors = $_['errors'];
 		</p>
 		<p><a href="<?php p($_['feed']); ?>">Open Rückschau</a></p>
 		<h3>What to make</h3>
-		<p>Each row makes one collection per year, trip or home.</p>
+		<p>Each row makes one collection per year, trip or place.</p>
 		<details>
 			<summary>How this works</summary>
-			<p>A home is a place where you take photos in at least 6 of 12 months. You can have more than one. The days away from each home are trips. All other days belong to a home.</p>
+			<p>A place is a town with its surroundings. When you go away for a night or to more than one place, the photos are a trip. Everyday places, with photos in at least 6 of 12 months, are never part of a trip. All other photos with a position belong to their place.</p>
 			<p>A scene is a group of similar photos. A collection picks one photo from each of its best scenes: at least 10 picks when it has 10 scenes, and at most 500. For a trip, the best photo of each day goes before a second one of the same day.</p>
 			<p>A row with an empty name is left out. When you rename a row, the collections that you saved or hid under the old name come back.</p>
 		</details>

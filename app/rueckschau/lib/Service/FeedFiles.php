@@ -118,9 +118,9 @@ class FeedFiles {
 	public static function title(array $result): string {
 		$place = mb_substr($result['place'], 0, 30);
 		return match ($result['by']) {
-			'year' => (string)$result['year'],
+			'year' => 'Year ' . $result['year'],
 			'trip' => $place !== '' ? $place : 'Trip',
-			'home' => ($place !== '' ? $place : 'Home') . ' ' . $result['year'],
+			'place' => ($place !== '' ? $place : 'Place') . ' ' . $result['year'],
 			default => $result['id'],
 		};
 	}

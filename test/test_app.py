@@ -394,14 +394,14 @@ def test_feed_lists_the_live_results_newest_first(feed, feed_user):
     status, page = _feed_http(feed_user, "/apps/rueckschau/feed")
     assert status == 200
     trip = "<h2>Test&lt;ville&gt;</h2>"
-    assert page.index("<h2>1999</h2>") < page.index(trip)
+    assert page.index("<h2>Year 1999</h2>") < page.index(trip)
     assert "Bad Id" not in page
     assert "zz-long" not in page
     assert "2 January to 30 December 1999 · 6 photos" in _text(page)
     assert "1 to 3 May 1999 · " in _text(page)
     page = _feed_http(feed_user, "/apps/rueckschau/feed?scope=trips")[1]
     assert trip in page
-    assert "<h2>1999</h2>" not in page
+    assert "<h2>Year 1999</h2>" not in page
     for crafted in ("saved=year:1999", "hid=year:1999", "saved=x<b>", "error=x"):
         page = _feed_http(feed_user, f"/apps/rueckschau/feed?{crafted}")[1]
         assert 'value="undo"' not in page
@@ -559,7 +559,7 @@ def test_photo_actions_keep_to_the_view(feed, feed_user):
 
 def _cover(feed_user):
     page = _feed_http(feed_user, "/apps/rueckschau/feed")[1]
-    return re.search(r'fileId=(\d+)[^"]*"[^>]*>\s*<h2>1999</h2>', page)[1]
+    return re.search(r'fileId=(\d+)[^"]*"[^>]*>\s*<h2>Year 1999</h2>', page)[1]
 
 
 def test_cover_is_the_best_photo_that_is_not_hidden(feed, feed_user):
@@ -592,7 +592,7 @@ def test_result_actions_take_the_result_out_of_the_feed(feed, feed_user):
     page = _feed_http(feed_user, "/apps/rueckschau/feed?saved=year:1999")[1]
     assert "Saved as album “Year 1999”." in _text(page)
     assert 'value="undo"' in page
-    assert "<h2>1999</h2>" not in page
+    assert "<h2>Year 1999</h2>" not in page
     assert _post(feed_user, VIEW.format("picks"))[1] == {"error": ["gone"]}
     assert _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": "save"})[
         1
@@ -687,8 +687,8 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     assert FEED_USER in _occ("rueckschau:users").split()
 
     defaults = {
-        "name[]": ["year", "trips", "homes"],
-        "by[]": ["year", "trip", "home"],
+        "name[]": ["year", "trips", "places"],
+        "by[]": ["year", "trip", "place"],
         "min_photos[]": ["1", "20", "50"],
         "share[]": ["10", "25", "25"],
     }
@@ -785,7 +785,7 @@ def test_an_open_result_takes_no_save_and_no_hide(feed, feed_user, tmp_path):
         query = _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": action})
         assert query[1]["error"] == ["open"]
     assert "Year 1999" not in _feed_albums()
-    assert "<h2>1999</h2>" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    assert "<h2>Year 1999</h2>" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
     query = _post(feed_user, VIEW.format("picks"), {"action": "favorite", "ids[]": [a]})
     assert query[1]["done"] == ["1"]
     result["open"] = False

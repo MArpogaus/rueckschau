@@ -97,7 +97,7 @@ run0 cat "$SRC/sql/inventory.sql" |
 - `no_exif_date` counts photos without an EXIF capture date, for example
   photos saved from messengers. Memories dates them by the file time,
   which can be years off.
-- `with_gps` counts photos with a position; the homes and trips need them.
+- `with_gps` counts photos with a position; the places and trips need them.
   `with_place` counts photos with a Memories place.
 - `no_1024` counts photos without a 1024 preview. The engine skips them,
   and a favorite without a preview loses its label. `no_1024_gb` is the

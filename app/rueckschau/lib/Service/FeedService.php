@@ -72,7 +72,7 @@ class FeedService {
 			[$scope, $key] = explode(':', $old, 2);
 			$day = substr($key, 0, 10);
 			foreach ($results as $result) {
-				if ($result['by'] === 'trip' && $result['scope'] === $scope && $result['start'] <= $day && $day <= $result['end']) {
+				if ($result['by'] === 'trip' && $result['scope'] === $scope && preg_match('/^\d{4}-\d\d-\d\d$/D', $day) === 1 && $result['start'] <= $day && $day <= $result['end']) {
 					$found[$result['id']] ??= $old;
 				}
 			}

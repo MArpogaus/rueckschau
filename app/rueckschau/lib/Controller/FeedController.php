@@ -215,6 +215,9 @@ class FeedController extends Controller {
 	 *   the saved or hidden result of a notice, with the action that takes it back; null when the user did not save or hide it
 	 */
 	private function notice(string $userId, string $saved, string $hid): ?array {
+		if ($saved . $hid === '') {
+			return null;
+		}
 		$found = $this->feed->result($userId, $saved !== '' ? $saved : $hid, $saved === '');
 		$album = $saved === '' ? null : $found['album_name'] ?? null;
 		if ($found === null || ($saved !== '' && $album === null)) {

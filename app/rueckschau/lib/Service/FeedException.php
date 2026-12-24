@@ -15,8 +15,8 @@ class FeedException extends RuntimeException {
 		'trash_view' => 'only the view Weak shots moves photos to the trash',
 		'trash_runs' => 'your last move to the trash was still running, so this click did nothing',
 		'action' => 'the action is unknown',
-		'gone' => 'this collection is no longer in Rückschau',
-		'open' => 'this collection still grows, so you can save or hide it later',
+		'gone' => 'this collection changed or is no longer in Rückschau',
+		'open' => 'this collection still grows, so you can save, hide or extend it later',
 	];
 
 	public function __construct(

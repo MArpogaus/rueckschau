@@ -26,7 +26,7 @@ $errors = $_['errors'];
 			<summary>How this works</summary>
 			<p>A place is a town with its surroundings. When you go away for a night or to more than one place, the photos are a trip. Everyday places, with photos in at least 6 of 12 months, are never part of a trip. All other photos with a position belong to their place.</p>
 			<p>A scene is a group of similar photos. A collection picks one photo from each of its best scenes: at least 10 picks when it has 10 scenes, and at most 500. For a trip, the best photo of each day goes before a second one of the same day.</p>
-			<p>A row with an empty name is left out. When you rename a row, the collections that you hid under the old name come back, and the saved ones lose the link to their album.</p>
+			<p>A row with an empty name is left out. When you rename a row, the collections that you hid under the old name come back. The saved ones lose the link to their album.</p>
 		</details>
 		<?php if (isset($errors['scopes'])): ?><p class="error"><?php p($errors['scopes']); ?></p><?php endif; ?>
 		<?php foreach ($_['rows'] as $row => $scope): ?>

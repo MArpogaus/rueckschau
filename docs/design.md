@@ -348,13 +348,14 @@ photo counts with its reason.
 
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user
-cannot save or hide it, and the app refuses both, since a later night
+cannot save, hide or extend it, and the app refuses each, since a later night
 still adds photos. The actions on its photos work. A hidden result leaves
 the feed. The filter "Hidden" lists these results, and "Show again" brings one back.
 
 A saved result becomes a new album of the Photos app with the picks that
-the user owns and did not hide. The album name is the title of the result,
-with a number when another album has the name. The run never changes it.
+the user owns and did not hide. The album name is the title of the result.
+A trip adds its dates. A number follows when another album has the name.
+The run never changes it.
 The result stays in the feed with the name of its album. The app stores the
 id of the album, so the link stays when the user renames the album.
 A later run can find other picks, for example after new photos. Then the

@@ -652,6 +652,10 @@ def test_new_picks_go_to_the_linked_album_on_a_click(feed, feed_user, tmp_path):
     _post(feed_user, YEAR_PAGE, {"action": "save"})
     assert 'value="add"' not in _feed_http(feed_user, VIEW.format("picks"))[1]
     album = _album_id("Year 1999")
+    grown = [("year:1999", "picks", [a, b, c])]
+    _stage_feed(tmp_path, [{**result, "open": True}], grown)
+    assert _post(feed_user, YEAR_PAGE, {"action": "add"})[1] == {"error": ["open"]}
+    assert _feed_albums() == {"Year 1999": sorted([a, b])}
     _write_sql(f"DELETE FROM oc_photos_albums_files WHERE file_id = {b};")
     _stage_feed(tmp_path, [result], [("year:1999", "picks", [b, c, d])])
     assert "Add 2 new picks" in _feed_http(feed_user, VIEW.format("picks"))[1]

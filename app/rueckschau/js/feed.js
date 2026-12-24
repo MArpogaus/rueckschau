@@ -22,7 +22,10 @@ const count = () => {
 	const number = boxes(':checked').length
 	all('[data-count]').forEach((node) => { node.textContent = `${number} selected` })
 	all('[data-number]').forEach((node) => { node.textContent = ` ${number}` })
-	all('[data-all]').forEach((node) => { node.textContent = `Select all ${boxes().length}` })
+	all('[data-all]').forEach((node) => {
+		node.textContent = `Select all ${boxes().length}`
+		node.hidden = number === boxes().length
+	})
 }
 
 const page = async (url) => {
@@ -34,18 +37,20 @@ const page = async (url) => {
 }
 
 const complain = (text) => {
-	const notice = Object.assign(document.createElement('p'), { className: 'notice error', textContent: text })
-	notice.setAttribute('role', 'alert')
-	toast([notice])
+	toast([Object.assign(document.createElement('p'), { className: 'notice error', textContent: text })])
 }
 
 const toast = (notices) => {
 	const place = root().querySelector('.notices')
 	const close = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Close' })
-	close.addEventListener('click', () => { place.replaceChildren() })
+	close.addEventListener('click', () => {
+		place.replaceChildren()
+		root().querySelector('.tabs [aria-current]').focus({ preventScroll: true })
+	})
 	place.classList.add('toast')
 	place.replaceChildren(...notices)
 	place.lastElementChild?.append(close)
+	place.focus({ preventScroll: true })
 }
 
 let loading = null
@@ -119,7 +124,7 @@ const send = async (form, action) => {
 			const part = chosen.splice(0, 50)
 			const answer = await fetch(address, {
 				method: 'POST',
-				headers: { Accept: 'application/json', 'Content-Type': 'application/json', requesttoken: window.OC.requestToken },
+				headers: { 'Content-Type': 'application/json', requesttoken: window.OC.requestToken },
 				body: JSON.stringify({ action, album, ids: part.map((box) => Number(box.value)) }),
 			})
 			if (!answer.ok) {
@@ -128,6 +133,7 @@ const send = async (form, action) => {
 			const { query, stay } = await answer.json()
 			if (query.error) {
 				total.error = query.error
+				total.done || delete total.act
 				break
 			}
 			for (const key of ['done', 'deleted', 'known']) {
@@ -155,6 +161,10 @@ const send = async (form, action) => {
 		}
 		const url = new URL(address, window.location)
 		Object.entries({ ...total, ...why }).forEach(([key, value]) => url.searchParams.set(key, value))
+		if (total.error === 'gone') {
+			window.location = url
+			return
+		}
 		const found = await page(url)
 		toast([...found.querySelectorAll('.notices > *')])
 		root().querySelector('.tabs').replaceWith(found.querySelector('.tabs'))
@@ -170,7 +180,6 @@ const send = async (form, action) => {
 
 document.addEventListener('DOMContentLoaded', () => {
 	if (root()?.querySelector('#photos')) {
-		all('[data-all], [data-none]').forEach((button) => { button.hidden = false })
 		count()
 		watch()
 	}
@@ -212,10 +221,15 @@ document.addEventListener('click', (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
-	if (event.key === 'Escape' && root()) {
-		all('details.menu[open]').forEach((menu) => {
-			menu.open = false
-			menu.querySelector('summary').focus()
-		})
+	if (event.key !== 'Escape' || !root()) {
+		return
+	}
+	const menu = root().querySelector('details.menu[open]')
+	if (menu) {
+		menu.open = false
+		menu.querySelector('summary').focus()
+	} else if (boxes(':checked').length > 0) {
+		boxes(':checked').forEach((box) => { box.checked = false })
+		count()
 	}
 })

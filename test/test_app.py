@@ -180,6 +180,7 @@ def _feed_http(feed_user, path, data=None, csrf=False, method=None):
 def _post(feed_user, path, data=None, headers=None):
     """POST with the OCS header, or GET without data; return the redirect.
 
+    An action on photos returns its path and the query of the notice.
     feed_user holds the password, and the user name when it is not FEED_USER.
     """
     name = feed_user.get("user", FEED_USER)
@@ -192,6 +193,12 @@ def _post(feed_user, path, data=None, headers=None):
         headers={"Authorization": f"Basic {auth}", "OCS-APIRequest": "true"}
         | (headers or {}),
     )
+    if data is not None and path.endswith(("/picks", "/best", "/delete")):
+        with urllib.request.urlopen(request, timeout=30) as response:
+            query = json.load(response)["query"]
+        why = query.pop("why", None) or {}
+        query |= {f"why[{key}]": count for key, count in why.items()}
+        return path, {key: [str(value)] for key, value in query.items()}
     with pytest.raises(urllib.error.HTTPError) as caught:
         urllib.request.build_opener(_NoRedirect).open(request, timeout=30)
     error = caught.value
@@ -461,14 +468,14 @@ def test_views_order_by_date_and_the_cover_by_rank(feed, feed_user, tmp_path):
 
 
 def test_a_script_gets_the_notice_and_the_ids_that_stay(feed, feed_user):
-    """With JSON in and out, an action names the photos that it refused."""
+    """An action takes JSON and names the photos that it refused."""
     a, d = feed["a"], feed["d"]
     status, body = _http(
         VIEW.format("picks"),
         json.dumps({"action": "favorite", "ids": [a, d]}).encode(),
         user=FEED_USER,
         password=feed_user["password"],
-        headers={"Accept": "application/json", "Content-Type": "application/json"},
+        headers={"Content-Type": "application/json"},
     )
     assert status == 200
     assert json.loads(body) == {

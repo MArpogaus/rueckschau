@@ -7,7 +7,7 @@ namespace OCA\Rueckschau\Service;
 class FeedFiles {
 	public const VIEWS = ['picks', 'best', 'delete'];
 	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper', 'etag', 'keeper_etag', 'taken'];
-	public const TAKEN = '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D';
+	private const TAKEN = '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D';
 	public const RESULT_ID = '/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D';
 
 	public function __construct(
@@ -180,13 +180,10 @@ class FeedFiles {
 			'scope' => $text('scope'),
 			'by' => $text('by'),
 			'year' => $number($result['year'] ?? null),
-			'key' => $text('key'),
 			'start' => substr($text('start'), 0, 10),
 			'end' => substr($text('end'), 0, 10),
 			'place' => mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $text('place')) ?? ''), 0, 64),
 			'photos' => $number($result['photos'] ?? null),
-			'favorites' => $number($result['favorites'] ?? null),
-			'score' => $text('score'),
 			'open' => ($result['open'] ?? null) === true,
 		];
 	}

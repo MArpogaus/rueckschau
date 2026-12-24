@@ -24,7 +24,7 @@ use OCP\IURLGenerator;
 use OCP\IUserSession;
 
 class FeedController extends Controller {
-	public const PHOTOS = 120;
+	private const PHOTOS = 120;
 	private const RESULT = '[a-z0-9_-]+:[0-9a-z-]+';
 	private const VIEW = 'picks|best|delete';
 
@@ -134,7 +134,6 @@ class FeedController extends Controller {
 			'days' => $days,
 			'reasons' => FileActions::WHY,
 			'more' => count($left) > count($ids) ? $link($view, ['after' => $places[end($ids)]]) : '',
-			'after' => $after,
 			'action' => $this->urls->linkToRoute('rueckschau.feed.act', ['result' => $result, 'view' => $view]),
 			'decide' => $this->urls->linkToRoute('rueckschau.feed.decide', ['result' => $result]),
 			'back' => $this->urls->linkToRoute('rueckschau.feed.index'),
@@ -151,14 +150,14 @@ class FeedController extends Controller {
 	}
 
 	/**
-	 * Act on photos of a view. A script asks for JSON: it gets the query of
-	 * the notice and the ids that stay, and sends large selections in parts.
+	 * Act on photos of a view and return the query of the notice and the ids
+	 * that stay. The page sends a large selection in parts.
 	 *
 	 * @param int[] $ids
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/feed/{result}/{view}', requirements: ['result' => self::RESULT, 'view' => self::VIEW])]
 	#[NoAdminRequired]
-	public function act(string $result, string $view, string $action = '', array $ids = [], string $album = '', string $after = ''): RedirectResponse|JSONResponse {
+	public function act(string $result, string $view, string $action = '', array $ids = [], string $album = ''): JSONResponse {
 		$userId = $this->userId();
 		$stay = [];
 		try {
@@ -170,13 +169,7 @@ class FeedController extends Controller {
 		} catch (FeedException $e) {
 			$query = ['error' => $e->why];
 		}
-		if (str_contains($this->request->getHeader('Accept'), 'application/json')) {
-			return new JSONResponse(['query' => $query, 'stay' => $stay]);
-		}
-		if ($query === ['error' => 'gone']) {
-			return $this->back($query);
-		}
-		return $this->to('rueckschau.feed.view', ['result' => $result, 'view' => $view] + array_filter(['after' => $after]) + $query);
+		return new JSONResponse(['query' => $query, 'stay' => $stay]);
 	}
 
 	#[FrontpageRoute(verb: 'POST', url: '/feed/{result}', requirements: ['result' => self::RESULT])]

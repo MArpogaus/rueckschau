@@ -1,7 +1,3 @@
-document.addEventListener('DOMContentLoaded', () => {
-	document.querySelectorAll('#rueckschau [data-add], #rueckschau [data-remove]').forEach((button) => { button.hidden = false })
-})
-
 const empty = (row) => {
 	row.querySelectorAll('input').forEach((input) => { input.value = '' })
 	row.querySelector('.error')?.remove()

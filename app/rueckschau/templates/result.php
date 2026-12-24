@@ -27,19 +27,19 @@ $stayed = array_sum($_['refused']);
 		<div>
 			<h1><?php p($_['title']); ?></h1>
 			<small><?php p($_['dates']); ?> · <?php p(number_format($_['count'])); ?> <?php p($_['count'] === 1 ? 'photo' : 'photos'); ?></small>
-			<?php if ($_['open']): ?><span class="badge" title="New photos can still come. You can save or hide it when it is complete.">Still growing</span><?php endif; ?>
+			<?php if ($_['open']): ?><span class="badge">Still growing</span><?php endif; ?>
 		</div>
 		<?php if (!$_['open']): ?>
 			<form method="post" action="<?php p($_['decide']); ?>">
 				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
-				<button type="submit" name="action" value="hide" class="quiet">Hide</button>
-				<button type="submit" name="action" value="save"<?php if (!$weak): ?> class="primary"<?php endif; ?>>Save picks as album</button>
+				<button type="submit" name="action" value="hide" class="quiet">Hide collection</button>
+				<?php if (!$weak): ?><button type="submit" name="action" value="save" class="primary">Save picks as album</button><?php endif; ?>
 			</form>
 		<?php endif; ?>
 	</header>
-	<div class="notices">
+	<div class="notices" role="status" tabindex="-1">
 		<?php if ($_['done'] >= 0 && isset($verb[$_['act']])): ?>
-			<div class="notice" role="status">
+			<div class="notice">
 				<span>
 					<?php p($_['done']); ?> <?php p($verb[$_['act']]); ?><?php if ($_['album'] !== null): ?> “<?php p($_['album']); ?>”<?php endif; ?>.
 					<?php if ($_['known'] > 0): ?><?php p($_['known']); ?> already in it.<?php endif; ?>
@@ -61,10 +61,11 @@ $stayed = array_sum($_['refused']);
 			<?php endforeach; ?>
 		</nav>
 		<?php if ($_['days'] !== []): ?>
-			<button type="button" class="quiet" data-all hidden>Select all</button>
+			<button type="button" class="quiet" data-all>Select all</button>
 			<div class="bar" role="group" aria-label="Selected photos">
-				<button type="button" class="quiet" data-none aria-label="Clear the selection" hidden><?php $icon('close'); ?></button>
-				<span data-count aria-live="polite">Selected</span>
+				<button type="button" class="quiet" data-none aria-label="Clear the selection"><?php $icon('close'); ?></button>
+				<span data-count aria-live="polite"></span>
+				<div class="acts">
 				<details class="menu">
 					<summary>Add to album</summary>
 					<div>
@@ -75,11 +76,13 @@ $stayed = array_sum($_['refused']);
 				<button type="submit" name="action" value="hide" form="photos" class="quiet">Hide</button>
 				<button type="submit" name="action" value="favorite" form="photos"<?php if (!$weak): ?> class="primary"<?php endif; ?>>Favorite</button>
 				<?php if ($weak): ?><button type="submit" name="action" value="trash" form="photos" class="error">Move<span data-number></span> to trash</button><?php endif; ?>
+				</div>
 			</div>
 		<?php endif; ?>
 	</div>
 	<div class="hint">
 		<p><?php p($hint[$_['view']]); ?></p>
+		<?php if ($_['open']): ?><p>New photos can still come. You can save or hide this collection when it is complete.</p><?php endif; ?>
 		<?php if ($weak): ?>
 			<details>
 				<summary>What happens to these photos?</summary>
@@ -93,8 +96,6 @@ $stayed = array_sum($_['refused']);
 		<div class="state"><?php $icon('photos'); ?><p>No photo here.</p></div>
 	<?php else: ?>
 		<form method="post" action="<?php p($_['action']); ?>" id="photos">
-			<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
-			<input type="hidden" name="after" value="<?php p($_['after']); ?>">
 			<?php foreach ($_['days'] as $day => $photos): ?>
 				<section data-day="<?php p($day); ?>">
 					<h2><?php p(date_create($day)->format('D, j M')); ?></h2>
@@ -102,7 +103,7 @@ $stayed = array_sum($_['refused']);
 						<?php foreach ($photos as $photo): ?>
 							<li<?php if ($photo['favorite']): ?> class="favorite"<?php endif; ?>>
 								<label class="pick">
-									<input type="checkbox" name="ids[]" value="<?php p($photo['fileid']); ?>" aria-label="Select photo from <?php p($photo['taken']); ?>"<?php if ($photo['why'] !== null): ?> disabled<?php endif; ?>>
+									<input type="checkbox" name="ids[]" value="<?php p($photo['fileid']); ?>" aria-label="<?php p($photo['why'] === null ? 'Select photo from ' . $photo['taken'] : 'Kept: ' . $_['reasons'][$photo['why']]); ?>"<?php if ($photo['why'] !== null): ?> disabled<?php endif; ?>>
 									<span class="circle"><?php $icon($photo['why'] === null ? 'check' : 'lock'); ?></span>
 								</label>
 								<figure>

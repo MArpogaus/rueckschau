@@ -253,7 +253,7 @@ Settings: the section "Rückschau" of the personal settings holds a
 switch and a form with one row per scope. A row has a name, a grouping (year, trip or home), a
 minimum of photos and a share in percent. "Add a row" adds an
 empty row, and "Remove" takes a row away. A row with an empty name
-does not count, so the form also works without JavaScript. The app
+does not count. The app
 checks each value with the rules of the engine (`ScopeRules`) and shows
 each error next to its row. A failed check stores nothing, and the form
 keeps the entered values. The app stores the switch (`feed`, `1` for
@@ -329,7 +329,7 @@ The previews have 1024 pixels: the smaller ones of Nextcloud look
 blurred on a dense screen. A click opens the photo in the Viewer app,
 which also loads the next photos at its end. The page gives the Viewer
 no permission to edit or delete, since the trash checks of 2.4 must
-run. Without the Viewer or JavaScript, the click opens the Files app.
+run. Without the Viewer, the click opens the Files app.
 The Viewer fails on two neighbours with one id and source. A keeper can
 stand on both sides of a candidate, so each source ends with its
 position.
@@ -339,11 +339,10 @@ beside its keeper. A candidate that must stay shows the reason and
 has a locked checkbox. The user can select photos and then add them to the
 favorites, add them to an album by name or hide them. On the view
 `delete`, the user can also move them to the trash. An album takes only
-the files that the user owns, as an album of the Photos app does. A
-script sends the ids as JSON in parts of 50, since PHP drops form fields
-above its limit. Hidden and trashed photos leave the page. Each refused
-photo counts with its reason. Without JavaScript, the same form posts
-the selected photos of the page.
+the files that the user owns, as an album of the Photos app does. The
+page sends the ids in parts of 50, so a large selection meets no limit
+of PHP or the proxy. Hidden and trashed photos leave the page. Each refused
+photo counts with its reason.
 
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user
@@ -406,13 +405,15 @@ Style of the pages:
 - The view `delete` opens with no selection, and the button names the
   number of photos.
 - Rules in long texts stay closed until the user opens them. The words
-  are those of the user: "Weak shots", "scene", "Still growing".
+  are those of the user: a result is a "collection", a motive is a
+  "scene", and the view `delete` is "Weak shots".
 - Colors come only from the variables of Nextcloud, so each theme works.
   A color never carries a meaning alone: an icon or a word is with it.
-- Spaces are 4, 8, 16 or 24 pixels. A control is 36 pixels high, and 44
-  on a touch screen.
-- Each page works at a width of 360 pixels, with the keyboard and
-  without JavaScript. Motion stops when the user asks for less motion.
+- A control is 36 pixels high, and 44 on a touch screen. On a phone, the
+  actions on selected photos stand at the bottom of the screen.
+- Each page works at a width of 360 pixels and with the keyboard. Motion
+  stops when the user asks for less motion. Nextcloud needs JavaScript,
+  so the actions on photos need it too.
 
 ## 4. Tests
 
@@ -429,7 +430,7 @@ Style of the pages:
   favorite stays, and so does a candidate
   in a protected folder or in an album. Photos of one name, Live Photos
   with a video of one name and a double click lose no file. A file larger than the trash
-  takes stays, and so does a candidate or keeper changed since the run. Nothing goes while
+  takes stays, and so does a candidate or keeper changed since last night. Nothing goes while
   the trash app is off.
 - Scope rules (`test/test_scopes.py`): the app agrees with the engine
   on each case of `test/golden/scopes.json`. The default scopes are

@@ -47,11 +47,11 @@ $errors = $_['errors'];
 				<label>Picks (% of scenes)
 					<input type="number" name="share[]" value="<?php p($scope['share']); ?>" min="1" max="100">
 				</label>
-				<button type="button" data-remove hidden>Remove</button>
+				<button type="button" data-remove>Remove</button>
 				<?php if (isset($errors["scopes.$row"])): ?><p class="error"><?php p($errors["scopes.$row"]); ?></p><?php endif; ?>
 			</fieldset>
 		<?php endforeach; ?>
-		<p><button type="button" data-add hidden>Add a row</button></p>
+		<p><button type="button" data-add>Add a row</button></p>
 		<h3>Your taste</h3>
 		<p>Picks follow photo quality until your favorites show your taste.</p>
 		<details>

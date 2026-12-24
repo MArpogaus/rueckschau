@@ -83,7 +83,7 @@ $state = match (true) {
 							<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 							<input type="hidden" name="scope" value="<?php p($_['scope']); ?>">
 							<button type="submit" name="action" value="save" class="quiet">Save picks as album</button>
-							<button type="submit" name="action" value="hide" class="quiet">Hide</button>
+							<button type="submit" name="action" value="hide" class="quiet">Hide collection</button>
 						</form>
 					</details>
 				<?php endif; ?>

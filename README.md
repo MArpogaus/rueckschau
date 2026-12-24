@@ -7,7 +7,7 @@
 The Nextcloud side of photosieve. The engine
 [photosieve](https://github.com/MArpogaus/photosieve) makes a feed of
 results for each user. A result holds the best photos of a year, a trip
-or a home, and the candidates to delete. This repository connects
+or a home, and the weak shots. This repository connects
 the engine to a Nextcloud server.
 
 - `sql/export.sql` exports the photo manifest of one Nextcloud user in a

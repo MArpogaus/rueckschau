@@ -52,7 +52,8 @@ engine's `docs/design.md`, section 3.1. Install steps: `docs/install.md`.
   `oc_vcategory_to_object` and the feed favorites in
   `oc_rueckschau_decisions` gives the manifest. `datetaken` is local
   time, `epoch` is UTC. Memories filters `orphan = 0`.
-- F4: Recognize keeps face boxes in `oc_recognize_face_detections`.
+- F4: Recognize keeps face boxes in `oc_recognize_face_detections`. The
+  user names the groups of faces (`oc_recognize_face_clusters`).
 
 ## 2. Architecture
 
@@ -252,7 +253,7 @@ The feed shows the results of the engine target `feed` (photosieve
 `docs/design.md` 3.3) to each user who turns the feed on.
 
 Settings: the section "Rückschau" of the personal settings holds a
-switch and a form with one row per scope. A row has a name, a grouping (year, trip or place), a
+switch and a form with one row per scope. A row has a name, a grouping (year, trip, place or people), a
 minimum of photos and a share in percent. "Add a row" adds an
 empty row, and "Remove" takes a row away. A row with an empty name
 does not count. The app
@@ -263,6 +264,17 @@ on) and the JSON list `scopes` as user values of the app. The app stores `scopes
 from the scopes of the engine template. A user without own scopes gets
 the template scopes, and the form shows them. `test/golden/scopes.json`
 is a copy of the engine file with the cases that both checks share.
+
+Below the rows, the form lists the people that the user named in
+Recognize, with the number of their photos. A tick makes a collection of
+the person over all years. "Add a group" makes a collection of the photos
+that show each of some people. The app stores the groups as the JSON list
+`people`. It keeps names, not the ids of Recognize, so a new scan of all
+faces keeps the collections. A person with a new name needs a new tick. A
+name that Recognize no longer has stays in the list with 0 photos until the
+user removes its tick. The export writes the names in each photo to the
+column `people`. People need a row with the grouping people, and the form
+says so.
 
 Run: the timer `rueckschau-feed.timer` starts `rueckschau-feed.service`
 each night at 03:30. `rueckschau-run.sh` checks the contract (2.3).
@@ -317,7 +329,8 @@ user.
 Pages: "Rückschau" is a navigation entry for all users. The feed
 `/feed` lists the results of the user as cards, grouped by the year of the
 end date. In a year, the year comes first, then the trips, then the places.
-With only years, the page has no headings. A filter keeps the results of one
+The people come after all years, the one with the most photos first.
+With only years or only people, the page has no headings. A filter keeps the results of one
 scope. A card shows the cover, the title, the dates and
 the number of photos. The cover is the best photo of the view `best` that no
 earlier card shows.
@@ -339,7 +352,8 @@ photos of its list apart by name and source, so both end with the
 position of the photo.
 
 The view `delete` has the name "Weak shots" and shows each candidate
-beside its keeper. A candidate that must stay shows the reason and
+beside its keeper. People have no such view: their weak shots are in the
+other results. A candidate that must stay shows the reason and
 has a locked checkbox. "Select all" also loads the rest of the view and
 selects each new photo. An empty selection or an action on photos stops it.
 The user can select photos and then add them to the favorites, add them to
@@ -351,7 +365,8 @@ photos leave the page. Each refused photo counts with its reason.
 
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user
-can save it and later add its new picks, but the app refuses to hide it.
+can save it and later add its new picks, but the app refuses to hide it. People always stay open. The user removes
+one in the settings.
 The actions on its photos work. A hidden result leaves the feed. The filter
 "Hidden" lists these results, and "Show again" brings one back.
 

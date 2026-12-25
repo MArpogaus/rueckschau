@@ -121,6 +121,7 @@ class FeedFiles {
 			'year' => 'Year ' . $result['year'],
 			'trip' => $place !== '' ? $place : 'Trip',
 			'place' => $place . ' ' . $result['year'],
+			'people' => $result['people'],
 			default => $result['id'],
 		};
 	}
@@ -174,6 +175,7 @@ class FeedFiles {
 			return null;
 		}
 		$text = static fn (string $key): string => is_string($result[$key] ?? null) ? $result[$key] : '';
+		$name = static fn (string $key): string => mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $text($key)) ?? ''), 0, 64);
 		$number = static fn (mixed $value): int => is_int($value) && $value >= 0 ? $value : 0;
 		return [
 			'id' => $result['id'],
@@ -182,7 +184,8 @@ class FeedFiles {
 			'year' => $number($result['year'] ?? null),
 			'start' => substr($text('start'), 0, 10),
 			'end' => substr($text('end'), 0, 10),
-			'place' => mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $text('place')) ?? ''), 0, 64),
+			'place' => $name('place'),
+			'people' => $name('people'),
 			'photos' => $number($result['photos'] ?? null),
 			'open' => ($result['open'] ?? null) === true,
 		];

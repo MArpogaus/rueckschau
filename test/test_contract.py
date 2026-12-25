@@ -40,8 +40,8 @@ def test_feed_page_reads_only_the_golden_result_keys():
     php = (REPO / "app/rueckschau/lib/Service/FeedFiles.php").read_text()
     body = php[php.index("function clean(") :]
     read = set(re.findall(r"\$result\['(\w+)'\]", body))
-    read |= set(re.findall(r"\$text\('(\w+)'\)", body))
-    assert {"id", "photos", "place", "open"} <= read
+    read |= set(re.findall(r"\$(?:text|name)\('(\w+)'\)", body))
+    assert {"id", "photos", "place", "people", "open"} <= read
     assert read <= set(_golden("feed_keys.txt"))
 
 

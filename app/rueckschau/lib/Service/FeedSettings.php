@@ -7,6 +7,8 @@ namespace OCA\Rueckschau\Service;
 use OCA\Rueckschau\AppInfo\Application;
 use OCP\App\IAppManager;
 use OCP\Config\IUserConfig;
+use OCP\DB\Exception;
+use OCP\IDBConnection;
 use OCP\IUserManager;
 use RuntimeException;
 
@@ -18,6 +20,7 @@ class FeedSettings {
 		private IUserConfig $userConfig,
 		private IUserManager $users,
 		private IAppManager $apps,
+		private IDBConnection $db,
 	) {
 	}
 
@@ -43,8 +46,35 @@ class FeedSettings {
 		if ($this->users->get($userId) === null) {
 			throw new RuntimeException("no user $userId");
 		}
-		$scopes = $this->userConfig->getValueArray($userId, self::APP, 'scopes');
-		return $scopes === [] ? [] : ['scopes' => $scopes];
+		return array_filter([
+			'scopes' => $this->userConfig->getValueArray($userId, self::APP, 'scopes'),
+			'people' => $this->userConfig->getValueArray($userId, self::APP, 'people'),
+		]);
+	}
+
+	/**
+	 * The people that the user named in Recognize.
+	 *
+	 * @return array<string, int> the number of photos by name, the most first; empty without Recognize
+	 */
+	public function people(string $userId): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('c.title')
+			->selectAlias($query->createFunction('COUNT(DISTINCT ' . $query->getColumnName('d.file_id') . ')'), 'photos')
+			->from('recognize_face_clusters', 'c')
+			->innerJoin('c', 'recognize_face_detections', 'd', $query->expr()->eq('d.cluster_id', 'c.id'))
+			->where($query->expr()->eq('c.user_id', $query->createNamedParameter($userId)))
+			->andWhere($query->expr()->eq('d.user_id', $query->createNamedParameter($userId)))
+			->andWhere($query->expr()->neq('c.title', $query->createNamedParameter('')))
+			->groupBy('c.title')
+			->orderBy('photos', 'DESC')
+			->addOrderBy('c.title');
+		try {
+			$rows = $query->executeQuery()->fetchAll();
+		} catch (Exception) {
+			return [];
+		}
+		return array_map('intval', array_column($rows, 'photos', 'title'));
 	}
 
 	public function on(string $userId): bool {
@@ -57,7 +87,7 @@ class FeedSettings {
 	 * that equal the defaults are not stored, so a new default reaches the
 	 * user.
 	 *
-	 * @param array<string, mixed> $content
+	 * @param array<string, mixed> $content the scopes and the people
 	 * @return array<string, string> the errors of ScopeRules::check
 	 */
 	public function save(string $userId, bool $on, array $content): array {
@@ -70,6 +100,7 @@ class FeedSettings {
 		} else {
 			$this->userConfig->setValueArray($userId, self::APP, 'scopes', $content['scopes']);
 		}
+		$this->userConfig->setValueArray($userId, self::APP, 'people', $content['people']);
 		$this->userConfig->setValueString($userId, self::APP, self::ON, $on ? '1' : '0');
 		return [];
 	}

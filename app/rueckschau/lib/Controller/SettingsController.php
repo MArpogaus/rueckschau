@@ -38,6 +38,7 @@ class SettingsController extends Controller {
 		$this->store->set(Personal::DRAFT, [
 			'on' => $on === '1',
 			'scopes' => $content['scopes'],
+			'people' => $content['people'],
 			'errors' => $errors,
 			'saved' => $errors === [],
 		]);

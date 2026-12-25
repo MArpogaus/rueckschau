@@ -11,7 +11,7 @@ $folders = include __DIR__ . '/folders.php';
 $label = ['picks' => 'Picks', 'best' => 'Best'];
 $hint = [
 	'picks' => 'Your best photos, without repeats.',
-	'best' => 'The best shot of every scene, without repeats.',
+	'best' => 'The best photo of every motif.',
 ];
 $verb = ['favorite' => 'marked as favorite', 'album' => 'added to the album', 'hide' => 'hidden'];
 $stayed = array_sum($_['refused']);

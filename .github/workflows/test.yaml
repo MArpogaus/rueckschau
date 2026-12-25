@@ -27,7 +27,7 @@ jobs:
         python-version: ${{ matrix.python-version }}
     - run: uv sync --frozen --extra test
     - run: uv run --no-sync pytest
-  php-lint:
+  info-xml:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

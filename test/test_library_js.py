@@ -95,6 +95,7 @@ def test_a_click_sends_only_the_shots_of_its_scene(page):
     first.locator("[value='12']").uncheck()
     assert first.locator("[data-trash]").text_content() == "Trash 2 weak shots"
     first.locator("[data-trash]").click()
+    assert page.evaluate("document.activeElement.textContent") == "day 20"
     page.locator("[data-keeper='20'] [value=keep]").click()
     page.wait_for_function("document.querySelectorAll('.notice > button').length === 2")
     assert page.posts == [
@@ -130,6 +131,14 @@ def test_a_scene_without_a_checked_shot_offers_only_keep(page):
     for box in scene.locator("input").all():
         box.uncheck()
     assert scene.locator("[data-trash]").is_hidden()
+
+
+def test_enter_on_a_checkbox_moves_nothing(page):
+    """A browser submits a form on Enter in a checkbox; the page stops that."""
+    page.locator("[value='11']").press("Enter")
+    page.locator("[value='11']").press("Space")
+    assert page.locator("[value='11']").is_checked() is False
+    assert page.posts == []
 
 
 def test_a_wrong_folder_shows_its_error(page):

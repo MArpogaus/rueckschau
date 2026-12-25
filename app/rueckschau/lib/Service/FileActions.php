@@ -161,20 +161,17 @@ class FileActions {
 	 * Nextcloud still holds it (in the trash), deleted when it is gone. Only
 	 * one call per user runs at a time, so that awaitTrashNames holds.
 	 *
-	 * @param int[] $ids
 	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
 	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 * @throws FeedException when another call of the user runs
 	 */
-	public function trash(string $userId, array $ids, array $candidates): array {
-		return $this->alone($userId, function () use ($userId, $ids, $candidates): array {
+	public function trash(string $userId, array $candidates): array {
+		return $this->alone($userId, function () use ($userId, $candidates): array {
 			$trashed = [];
 			$deleted = [];
 			$refused = [];
-			$verdicts = $this->deleteVerdicts($userId, $candidates);
 			$home = $this->root->getUserFolder($userId);
-			foreach ($ids as $id) {
-				$why = array_key_exists($id, $verdicts) ? $verdicts[$id] : 'not_member';
+			foreach ($this->deleteVerdicts($userId, $candidates) as $id => $why) {
 				$why ??= $this->delete($home, $userId, $id);
 				match ($why) {
 					'trashed' => $trashed[] = $id,

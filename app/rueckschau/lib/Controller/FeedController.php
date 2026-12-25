@@ -55,10 +55,11 @@ class FeedController extends Controller {
 		$userId = $this->userId();
 		$feed = $this->feed->feed($userId);
 		$gone = $this->feed->feed($userId, true) ?? [];
-		$whole = array_values(array_filter($feed ?? [], static fn (array $result): bool => $result['id'] === FeedFiles::LIBRARY));
-		$feed = $feed === null ? null : array_values(array_filter($feed, static fn (array $result): bool => $result['id'] !== FeedFiles::LIBRARY));
-		$results = $hidden ? $gone : $feed ?? [];
-		$scopes = array_column($feed ?? [], 'by', 'scope');
+		$isWhole = static fn (array $result): bool => $result['id'] === FeedFiles::LIBRARY;
+		$whole = array_filter($feed ?? [], $isWhole);
+		$shown = array_diff_key($feed ?? [], $whole);
+		$results = $hidden ? $gone : $shown;
+		$scopes = array_column($shown, 'by', 'scope');
 		uksort($scopes, static fn (string $a, string $b): int => [array_search($scopes[$a], ScopeRules::BYS, true), $a] <=> [array_search($scopes[$b], ScopeRules::BYS, true), $b]);
 		if ($scope !== '') {
 			$results = array_values(array_filter($results, static fn (array $result): bool => $result['scope'] === $scope));

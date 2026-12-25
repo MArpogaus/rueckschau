@@ -33,7 +33,7 @@ class FeedFiles {
 
 	/**
 	 * Read the rows of some results in one pass over photos.tsv. A row of the
-	 * view delete has the keeper, the top own photo of its burst or its larger
+	 * view delete has the keeper, the top own photo of its scene or its larger
 	 * copy, and the etags of both files in the run.
 	 *
 	 * @param string[] $ids

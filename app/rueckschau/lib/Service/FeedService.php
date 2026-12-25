@@ -86,7 +86,8 @@ class FeedService {
 
 	/**
 	 * The rows that the user did not hide. The library has only the files in
-	 * the folders that the user chose.
+	 * the folders that the user chose. Its picks then need its view best, so
+	 * the result holds both.
 	 *
 	 * @param string[] $ids
 	 * @param string[] $views

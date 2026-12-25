@@ -1269,7 +1269,7 @@ def test_photos_of_one_name_all_go_to_the_trash(feed, feed_user, tmp_path):
     with ThreadPoolExecutor() as pool:
         first, second = pool.map(_click, (0, 1))
     assert first["trashed"] == photos
-    assert "error" in second
+    assert "still running" in second["error"]
     paths = {_path(photo) for photo in photos}
     assert len(paths) == 4
     assert all(p.startswith("files_trashbin/files/same.jpg.d") for p in paths)
@@ -1508,7 +1508,7 @@ def test_a_long_list_goes_on_after_the_last_scene(feed, feed_user, tmp_path):
     scenes = [([ids[n]], ids[n + 13]) for n in range(12)]
     _stage_delete(tmp_path, [ids[25], ids[26]], ids[12], *scenes)
     page = _feed_http(feed_user, CLEANUP)[1]
-    assert "13 scenes · 14 weak shots" in _text(page)
+    assert "Up to 13 scenes · 14 weak shots" in _text(page)
     assert _shots(page) == [ids[25], ids[26], *ids[:11]]
     [more] = re.findall(r'href="([^"]*cleanup\?after=[^"]*)"', page)
     page = _feed_http(feed_user, html.unescape(more))[1]
@@ -1543,7 +1543,7 @@ def test_the_library_shows_the_chosen_folders(feed, feed_user, tmp_path):
     page = _feed_http(feed_user, FEED_PAGE)[1]
     assert page.index("<h3>Best of everything</h3>") < page.index("<h3>Clean up</h3>")
     assert page.index("<h3>Clean up</h3>") < page.index("<h3>Year 1999</h3>")
-    assert "2 scenes · 2 weak shots" in _text(page)
+    assert "Up to 2 scenes · 2 weak shots" in _text(page)
     assert "Clean up" not in _feed_http(feed_user, f"{FEED_PAGE}?scope=year")[1]
     assert _ids(_feed_http(feed_user, picks)[1]) == [str(a), str(b)]
     try:
@@ -1551,7 +1551,9 @@ def test_the_library_shows_the_chosen_folders(feed, feed_user, tmp_path):
         assert "error" in _narrow(feed_user, "/zz/./narrow")
         assert sorted(_shots(_feed_http(feed_user, CLEANUP)[1])) == sorted([d, weak])
         assert _narrow(feed_user, "zz/narrow/") == []
-        assert "1 scene · 1 weak shot" in _text(_feed_http(feed_user, FEED_PAGE)[1])
+        assert "Up to 1 scene · 1 weak shot" in _text(
+            _feed_http(feed_user, FEED_PAGE)[1]
+        )
         assert _shots(_feed_http(feed_user, CLEANUP)[1]) == [weak]
         assert _ids(_feed_http(feed_user, picks)[1]) == [str(new), str(best)]
         assert "Picks 2" in _text(_feed_http(feed_user, picks)[1])
@@ -1560,4 +1562,4 @@ def test_the_library_shows_the_chosen_folders(feed, feed_user, tmp_path):
         assert _ids(page) == [str(a), str(best)]
     finally:
         assert _narrow(feed_user, "") == []
-    assert "2 scenes · 2 weak shots" in _text(_feed_http(feed_user, FEED_PAGE)[1])
+    assert "Up to 2 scenes · 2 weak shots" in _text(_feed_http(feed_user, FEED_PAGE)[1])

@@ -123,9 +123,9 @@ class CleanupController extends Controller {
 			];
 		}
 		ksort($shots, SORT_STRING);
-		$first = reset($scene['shots'])['taken'];
+		$first = min(array_column($scene['shots'], 'taken'));
 		return [
-			'day' => date_create($first)->format('j M Y'),
+			'day' => date_create($first)->format('j M Y, H:i'),
 			'keeper' => $this->photos->photo($scene['keeper'], $details),
 			'shots' => array_values($shots),
 			'going' => count(array_filter($scene['verdicts'], 'is_null')),

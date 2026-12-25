@@ -85,11 +85,13 @@ class Cleanup {
 	}
 
 	/**
+	 * The export knows no albums, so some of these shots must stay.
+	 *
 	 * @param array<string, array<int, array<string, mixed>>> $scenes
 	 */
 	public static function summary(array $scenes): string {
 		$shots = array_sum(array_map('count', $scenes));
-		return self::number(count($scenes), 'scene') . ' · ' . self::number($shots, 'weak shot');
+		return ($scenes === [] ? '' : 'Up to ') . self::number(count($scenes), 'scene') . ' · ' . self::number($shots, 'weak shot');
 	}
 
 	/**
@@ -134,7 +136,7 @@ class Cleanup {
 		$members = array_values(array_intersect($trash, array_keys($shots)));
 		$done = $members === []
 			? ['trashed' => [], 'deleted' => [], 'refused' => []]
-			: $this->actions->trash($userId, $members, array_intersect_key($shots, array_flip($members)));
+			: $this->actions->trash($userId, array_intersect_key($shots, array_flip($members)));
 		$gone = [...$done['trashed'], ...$done['deleted']];
 		$this->addTrashed($userId, $time, $gone);
 		$kept = array_diff(array_intersect($keep, array_keys($shots)), $members);
@@ -155,11 +157,9 @@ class Cleanup {
 	 * @throws FeedException
 	 */
 	public function undo(string $userId, array $trashed, array $kept): array {
+		$time = $this->files->time($userId);
 		$back = $trashed === [] ? [] : $this->actions->restore($userId, $trashed);
-		$this->decisions->remove($userId, Decisions::TRASHED_PHOTO, array_filter(
-			array_keys($this->decisions->of($userId, Decisions::TRASHED_PHOTO)),
-			static fn (string $object): bool => in_array((int)substr(strrchr($object, ':') ?: '', 1), $back, true),
-		));
+		$this->decisions->remove($userId, Decisions::TRASHED_PHOTO, array_map(static fn (int $id): string => "$time:$id", $back));
 		$this->decisions->remove($userId, Decisions::HIDDEN_PHOTO, array_map(self::object(...), $kept));
 		return $back;
 	}

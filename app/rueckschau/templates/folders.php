@@ -11,7 +11,7 @@ return static function (array $chosen, string $action): void {
 			<textarea id="rueckschau-folders" name="folders" rows="4" placeholder="/Photos/2019"><?php p(implode("\n", $chosen)); ?></textarea>
 			<p class="notice error" role="alert" hidden></p>
 			<div>
-				<button type="button" data-browse hidden>Add a folder</button>
+				<button type="button" data-browse>Add a folder</button>
 				<button type="submit" class="primary">Show</button>
 			</div>
 		</form>

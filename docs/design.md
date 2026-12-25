@@ -369,7 +369,8 @@ result `library:all` of the engine as two cards:
   the other results.
 - "Clean up" opens the page `/cleanup`. It shows the view `delete` by
   scene: the candidates of one keeper beside this keeper. The largest
-  scene comes first. No other result has this view.
+  scene comes first. A page holds 12 scenes and a link to the next ones.
+  No other result has this view.
 
 A scene of the page "Clean up" has one button for the trash and one to
 keep all. The page checks each candidate, and the user unchecks the ones
@@ -395,7 +396,7 @@ error, and the app stores nothing.
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user
 can save it and later add its new picks, but the app refuses to hide it.
-People always stay open. The user removes one in the settings. The
+People and the library always stay open. The user removes one in the settings. The
 actions on its photos work. A hidden result leaves the feed. The filter
 "Hidden" lists these results, and "Show again" brings one back.
 
@@ -435,9 +436,9 @@ Checks: each page reads the files of the session user only. An action
 takes only the ids of the view of a live result. It reads each file
 through the user folder of the session user. The trash runs the checks
 of 2.4. Each delete candidate names its keeper in the column `keeper`
-of `photos.tsv`. The keeper is the top own photo of the burst, or the
+of `photos.tsv`. The keeper is the top own photo of the scene, or the
 larger copy of a strict copy. A candidate goes only while its keeper
-exists with the content of the run, so no burst loses its last own
+exists with the content of the run, so no scene loses its last own
 photo. The favorites
 take only files that the user can read.
 
@@ -463,8 +464,9 @@ Style of the pages:
 - The page "Clean up" opens with each candidate checked. The button of a
   scene names the number of photos, and an undo follows each click.
 - Rules in long texts stay closed until the user opens them. The words
-  are those of the user: a result is a "collection", a motive is a
-  "scene", and a delete candidate is a "weak shot".
+  are those of the user. A result is a "collection", and a motive of the
+  engine is a "motif". A burst is a "scene", and a delete candidate is a
+  "weak shot".
 - Colors come only from the variables of Nextcloud, so each theme works.
   A color never carries a meaning alone: an icon or a word is with it.
 - A control is 36 pixels high, and 44 on a touch screen. On a phone, the

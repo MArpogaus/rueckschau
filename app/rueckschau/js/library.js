@@ -51,23 +51,26 @@ const undo = (scene, receipt, { trashed, kept }) => {
 }
 
 const act = (scene, action) => {
-	const ids = (selector) => [...scene.querySelectorAll(selector)].map((box) => Number(box.value))
+	const ids = (selector) => [...scene.querySelectorAll(`input:enabled${selector}`)].map((box) => Number(box.value))
 	const body = {
 		time: Number(place().dataset.time),
 		keeper: Number(scene.dataset.keeper),
-		trash: action === 'trash' ? ids('input:checked') : [],
-		keep: action === 'trash' ? ids('input:enabled:not(:checked)') : ids('input'),
+		trash: action === 'trash' ? ids(':checked') : [],
+		keep: action === 'trash' ? ids(':not(:checked)') : ids(''),
 	}
-	scene.previousElementSibling?.matches('.error') && scene.previousElementSibling.remove()
+	scene.failure?.remove()
 	scene.inert = true
 	const rest = [...place().querySelectorAll('.scene')]
-	rest.slice(rest.indexOf(scene) + 1).find((other) => !other.inert)?.querySelector('h2').focus({ preventScroll: true })
+	const next = rest.slice(rest.indexOf(scene) + 1).find((other) => !other.inert)
+	const target = next?.querySelector('h2') ?? document.querySelector('.next a, .top a')
+	target.focus({ preventScroll: true })
 	queue = queue.then(async () => {
 		const done = await attempt(scene.getAttribute('action'), body)
 		scene.inert = false
 		say(done.error ?? done.text)
 		if (done.error) {
-			scene.before(line(done.error, true))
+			scene.failure = line(done.error, true)
+			scene.before(scene.failure)
 			return
 		}
 		const receipt = line(done.text, done.deleted > 0)
@@ -93,8 +96,10 @@ const browse = (form) => window.OC.dialogs.filepicker('Choose a folder', (path) 
 	form.closest('details').open = true
 }, false, 'httpd/unix-directory', true, undefined, '/', { allowDirectoryChooser: true })
 
-document.addEventListener('DOMContentLoaded', () => {
-	document.querySelectorAll('[data-browse]').forEach((button) => { button.hidden = !window.OC?.dialogs?.filepicker })
+document.addEventListener('keydown', (event) => {
+	if (event.key === 'Enter' && event.target.matches('.scene input')) {
+		event.preventDefault()
+	}
 })
 
 document.addEventListener('change', (event) => {

@@ -551,7 +551,7 @@
 	display: none;
 }
 
-#rueckschau-photos .shots figcaption {
+#rueckschau-photos .shots figcaption:not(.why) {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;

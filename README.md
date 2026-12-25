@@ -21,9 +21,9 @@ Nextcloud server.
 - `app/rueckschau` is the Nextcloud app. The page "Rückschau" shows each
   user the feed of the nightly run: the results of the scopes of the
   user. The user saves a result as album, hides it, or acts on single
-  photos. The page "Clean up" moves weak shots to the trash. The personal settings hold the scopes of the user. The
-  administration settings show the state of the last run and hold the
-  protected folders.
+  photos. The page "Clean up" moves weak shots to the trash. The
+  personal settings hold the scopes of the user. The administration
+  settings show the state of the last run and hold the protected folders.
 - `test/golden/columns.txt` lists the manifest columns, a copy of the
   engine's file. The export must keep them. `test/golden/contract.txt`
   holds the number of the engine contract that the run script needs.

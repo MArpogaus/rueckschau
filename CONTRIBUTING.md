@@ -23,8 +23,9 @@ uv run --no-sync pytest
 
 The host script tests use stand-ins for podman and the bridge.
 `test/test_scopes.py`, `test/test_feed_files.py` and `test/test_folders.py`
-need `php`; without it they skip. `test/test_personal_js.py` also needs
-Playwright and a Chromium; its docstring says how to set them. The
+need `php`; without it they skip. `test/test_personal_js.py` and
+`test/test_library_js.py` also need Playwright and a Chromium; the
+docstring of the first one says how to set them. The
 tests of the app and of `export.sql` need a Nextcloud stack with the app
 enabled. They run with `RUECKSCHAU_DEVSTACK=1` and `RUECKSCHAU_IMAGE`, the
 engine image. The docstrings of `test/test_host.py` and
@@ -44,8 +45,9 @@ the new tag in `ENGINE` and change the run script to match.
 Docstrings follow the numpy convention. The hooks in
 `.pre-commit-config.yaml` guard the code. They check lint, format,
 complexity and spelling. They check the shell scripts,
-the workflows and the lock file. They refuse comments, prose that breaks Simplified Technical English
-and agent attribution. The limits live in that file and in `pyproject.toml`.
+the workflows and the lock file. They refuse comments in Python and in
+the config files, prose that breaks Simplified Technical English and
+agent attribution. The limits live in that file and in `pyproject.toml`.
 
 ```
 pre-commit run --all-files

@@ -30,7 +30,7 @@ $state = match (true) {
 		<p>Each scene has several shots of one moment. The best one stays. Uncheck a shot to keep it too.</p>
 		<details>
 			<summary>What happens to these photos?</summary>
-			<p>Nothing moves until you click. Weak shots go to the trash of Nextcloud, and you can restore them there. A scene that you did does not come back.</p>
+			<p>Nothing moves until you click. Weak shots go to the trash of Nextcloud, and you can restore them there. A scene that you finished does not come back.</p>
 			<p>Only your own files go. A favorite of any user, a photo in an album, and a file in a protected folder always stay. Nextcloud checks this again when you click.</p>
 			<p>When the trash needs space, Nextcloud deletes its oldest files for good, sometimes soon after the click.</p>
 			<p>Is another shot better? Mark it as favorite in its folder. After the next night it stays, and the others are the weak shots.</p>
@@ -65,7 +65,7 @@ $state = match (true) {
 									<figcaption class="goes"><?php $icon('trash'); ?>To trash</figcaption>
 									<figcaption class="stays"><?php $icon('check'); ?>Stays</figcaption>
 								<?php else: ?>
-									<figcaption>Kept: <?php p($_['reasons'][$photo['why']]); ?></figcaption>
+									<figcaption class="why">Kept: <?php p($_['reasons'][$photo['why']]); ?></figcaption>
 								<?php endif; ?>
 							</figure>
 						</li>

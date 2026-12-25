@@ -720,6 +720,22 @@ def test_results_are_grouped_by_year(feed, feed_user, tmp_path):
     assert re.findall(r"<h[23]>([^<]+)</h[23]>", page) == ["Year 1999", "Year 1998"]
 
 
+def test_cards_have_different_covers(feed, feed_user, tmp_path):
+    """A card shows its best photo that no earlier card shows."""
+    a, b = feed["a"], feed["b"]
+    ids = ("trips:1999-04-29", "trips:1999-07-01", "trips:1999-09-01")
+    trips = [
+        {"id": rid, "scope": "trips", "by": "trip", "year": 1999, "key": rid[6:],
+         "start": rid[6:], "end": rid[6:], "place": "Oslo", "photos": 2,
+         "favorites": 0, "score": "quality"}
+        for rid in ids
+    ]  # fmt: skip
+    _stage_feed(tmp_path, trips, [(rid, "best", [a, b]) for rid in ids])
+    page = _feed_http(feed_user, FEED_PAGE)[1]
+    covers = re.findall(r"<img[^>]*fileId=(\d+)", page)
+    assert covers == [str(a), str(b), str(a)]
+
+
 def test_the_album_of_a_growing_trip_has_its_year(feed, feed_user, tmp_path):
     """The dates of a growing trip can change, so the name leaves them out."""
     rid = "trips:1999-04-29"

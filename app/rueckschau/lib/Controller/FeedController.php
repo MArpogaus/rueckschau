@@ -55,11 +55,15 @@ class FeedController extends Controller {
 		}
 		$views = $this->feed->views($userId, array_column($results, 'id'));
 		$years = [];
+		$covers = [];
 		foreach ($results as $result) {
+			$best = array_keys($views[$result['id']]['best']);
+			$cover = current(array_diff($best, $covers)) ?: ($best[0] ?? null);
+			$covers[] = $cover;
 			$years[$result['year']][] = [
 				'title' => FeedFiles::title($result),
 				'dates' => FeedFiles::dates($result),
-				'thumb' => $views[$result['id']]['best'] === [] ? '' : $this->thumb(array_key_first($views[$result['id']]['best'])),
+				'thumb' => $cover === null ? '' : $this->thumb($cover),
 				'url' => $this->urls->linkToRoute('rueckschau.feed.view', ['result' => $result['id'], 'view' => 'picks']),
 				'action' => $this->urls->linkToRoute('rueckschau.feed.decide', ['result' => $result['id']]),
 			] + $result;

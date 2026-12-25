@@ -30,15 +30,11 @@ engine image. The docstrings of `test/test_host.py` and
 `RUECKSCHAU_TEST_PASSWORD` of the admin. The host needs Python 3 with
 pytest for them. CI runs
 the tests on Python 3.12, 3.13 and 3.14 and runs `php -l` on the app.
-`test/golden/columns.txt` is a copy of the engine's column list. Copy it
-again when the engine changes the manifest columns.
-`test/golden/scopes.json` is a copy of the engine's
-scope cases. `test/golden/feed_columns.txt` and
-`test/golden/feed_keys.txt` are copies of the engine's feed columns and
-result keys. Copy each again when the engine changes it. `test/golden/contract.txt` is a copy of the engine's
-`test/golden/contract.txt`. The engine raises the contract when it changes
-a target, the name of a file, a column or a key of a scope. Copy it again and
-change the run script to match.
+The files in `test/golden/` are copies of the same files of the engine,
+except `ENGINE`. `ENGINE` holds the engine tag that the copies match. The
+job `golden` in `.github/workflows/test.yaml` compares each copy with
+the file at that tag. When the engine changes a file, copy it again, set
+the new tag in `ENGINE` and change the run script to match.
 
 ## Code conventions
 

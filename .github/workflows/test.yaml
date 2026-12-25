@@ -37,3 +37,20 @@ jobs:
     - run: find app -name '*.php' -print0 | xargs -0 -n1 php -l
     - name: info.xml is well-formed
       run: php -r "exit((int) (simplexml_load_file(\$argv[1]) === false));" app/rueckschau/appinfo/info.xml
+  golden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: golden files equal those of the pinned engine tag
+      run: |
+        tag=$(<test/golden/ENGINE)
+        [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+        for file in test/golden/*; do
+          [[ $file == */ENGINE ]] && continue
+          curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/MArpogaus/photosieve/$tag/$file" | diff - "$file"
+        done
+      shell: bash

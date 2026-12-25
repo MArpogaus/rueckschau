@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Controller;
 
-use OCA\Rueckschau\Service\FileActions;
 use OCA\Rueckschau\Service\FeedSettings;
+use OCA\Rueckschau\Service\Folders;
 use OCA\Rueckschau\Service\ScopeRules;
 use OCA\Rueckschau\Settings\Personal;
 use OCP\AppFramework\Controller;
@@ -25,7 +25,7 @@ class SettingsController extends Controller {
 		private IUserSession $session,
 		private ISession $store,
 		private IURLGenerator $urls,
-		private FileActions $actions,
+		private Folders $folders,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -47,7 +47,7 @@ class SettingsController extends Controller {
 
 	#[FrontpageRoute(verb: 'POST', url: '/protected')]
 	public function protect(string $folders = ''): RedirectResponse {
-		$this->actions->setProtectedFolders($folders);
+		$this->folders->set($folders);
 		return new RedirectResponse($this->urls->linkToRoute('settings.AdminSettings.index', ['section' => 'rueckschau']));
 	}
 }

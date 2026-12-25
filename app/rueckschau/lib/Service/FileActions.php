@@ -15,7 +15,6 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\ITagManager;
-use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
@@ -48,6 +47,7 @@ class FileActions {
 		private IAppConfig $appConfig,
 		private ITagManager $tagManager,
 		private ILockingProvider $locks,
+		private Folders $folders,
 	) {
 	}
 
@@ -69,7 +69,7 @@ class FileActions {
 		$user = $this->users->get($userId);
 		$trash = $user !== null && $this->apps->isEnabledForUser('files_trashbin', $user);
 		$home = $this->root->getUserFolder($userId);
-		$folders = $this->protectedFolders();
+		$folders = $this->folders->all();
 		$limit = $this->trashLimit($userId);
 		try {
 			$albums = $this->container->get(AlbumMapper::class);
@@ -86,7 +86,7 @@ class FileActions {
 				$albums === null => 'albums_unreadable',
 				$node === null => 'not_file',
 				$this->tagManager->getUsersFavoritingObject('files', $id) !== [] => 'favorite',
-				$this->isProtected($home->getRelativePath($node->getPath()), $folders) => 'protected',
+				Folders::covers($home->getRelativePath($node->getPath()), $folders) => 'protected',
 				$albums->getForFile($id) !== [] => 'album',
 				$limit >= 0 && $node->getSize() >= $limit => 'trash_small',
 				$keeper === null => 'keeper_gone',
@@ -157,62 +157,6 @@ class FileActions {
 	 */
 	public static function cleanName(string $text): string {
 		return trim(preg_replace('/[\x00-\x1f\x7f\/\s]+/u', ' ', $text) ?? '');
-	}
-
-	/**
-	 * A value that is no list of plain paths protects all files.
-	 *
-	 * @return string[] path prefixes relative to the files root of the user
-	 */
-	public function protectedFolders(): array {
-		$stored = json_decode($this->appConfig->getValueString('rueckschau', 'protected_folders', '[]'), true);
-		return array_values(array_map(static function (mixed $entry): string {
-			$path = is_string($entry) ? trim(\Normalizer::normalize($entry) ?: $entry) : '';
-			$segments = array_filter(explode('/', $path), static fn (string $part): bool => $part !== '');
-			return '/' . (array_intersect($segments, ['.', '..']) === [] ? implode('/', $segments) : '');
-		}, is_array($stored) ? $stored : ['/']));
-	}
-
-	/**
-	 * @param string $lines one folder per line
-	 */
-	public function setProtectedFolders(string $lines): void {
-		$folders = array_filter(preg_split('/\R/u', $lines) ?: ['/'], static fn (string $line): bool => trim($line) !== '');
-		$this->appConfig->setValueString('rueckschau', 'protected_folders', json_encode(array_values($folders), JSON_UNESCAPED_UNICODE));
-	}
-
-	/**
-	 * @return string[] the protected folders that no user has, for example after a typing error
-	 */
-	public function unknownFolders(): array {
-		$unknown = $this->protectedFolders();
-		$this->users->callForSeenUsers(function (IUser $user) use (&$unknown): bool {
-			$home = $this->root->getUserFolder($user->getUID());
-			$unknown = array_filter($unknown, static fn (string $path): bool => !self::hasFolder($home, $path));
-			return $unknown !== [];
-		});
-		return array_values($unknown);
-	}
-
-	private static function hasFolder(Folder $folder, string $path): bool {
-		$found = [$folder];
-		foreach (array_filter(explode('/', mb_strtolower($path)), static fn (string $part): bool => $part !== '') as $name) {
-			$children = array_merge(...array_map(static fn (Folder $parent): array => $parent->getDirectoryListing(), $found));
-			$found = array_filter($children, static fn ($node): bool => $node instanceof Folder && mb_strtolower($node->getName()) === $name);
-		}
-		return $found !== [];
-	}
-
-	private function isProtected(?string $path, array $folders): bool {
-		if ($path === null) {
-			return true;
-		}
-		foreach ($folders as $folder) {
-			if (str_starts_with(mb_strtolower("$path/"), mb_strtolower(rtrim($folder, '/') . '/'))) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**

@@ -151,7 +151,7 @@ class FeedController extends Controller {
 			'view' => $view,
 			'views' => array_map(static fn (string $v): array => [
 				'name' => $v, 'count' => count($views[$v]), 'url' => $link($v),
-			], array_diff(FeedFiles::VIEWS, $found['by'] === 'people' ? ['delete'] : [])),
+			], array_filter(FeedFiles::VIEWS, static fn (string $v): bool => $v === $view || $views[$v] !== [])),
 			'days' => $days,
 			'reasons' => FileActions::WHY,
 			'more' => count($left) > count($ids) ? $link($view, ['after' => $places[end($ids)]]) : '',

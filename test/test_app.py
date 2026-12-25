@@ -445,6 +445,8 @@ def test_a_long_view_goes_on_after_its_last_photo(feed, feed_user, tmp_path):
     page = _feed_http(feed_user, VIEW.format("best"))[1]
     assert _ids(page) == [str(i) for i in ids[:120]]
     assert "Best 125" in _text(page)
+    assert "Picks" not in _text(page)
+    assert "Weak shots" not in page
     after = html.unescape(re.search(r'class="more"><a href="([^"]*)"', page)[1])
     hide = {"action": "hide", "ids[]": ids[:3]}
     assert _post(feed_user, VIEW.format("best"), hide)[1]["done"] == ["3"]
@@ -955,7 +957,9 @@ def test_view_skips_a_row_with_a_bad_keeper(feed, feed_user, tmp_path):
               "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
     rows = [("year:1999", "picks", [a], "x"), ("year:1999", "best", [b])]
     _stage_feed(tmp_path, [result], rows)
-    assert _ids(_feed_http(feed_user, VIEW.format("picks"))[1]) == []
+    page = _feed_http(feed_user, VIEW.format("picks"))[1]
+    assert _ids(page) == []
+    assert "Picks 0" in _text(page)
     assert _ids(_feed_http(feed_user, VIEW.format("best"))[1]) == [str(b)]
 
 

@@ -87,7 +87,7 @@ $stayed = array_sum($_['refused']);
 		<?php if ($_['saved'] !== null && $_['new'] === 0): ?><p>The album has all these picks, except the ones that you took out.</p><?php endif; ?>
 	</div>
 	<?php if ($_['days'] === []): ?>
-		<div class="state"><?php $icon('photos'); ?><p>No photo here.</p></div>
+		<div class="state"><?php $icon('photos'); ?><p><?php p(($_['folders'] ?? []) === [] ? 'No photo here.' : 'No photo in these folders.'); ?></p></div>
 	<?php else: ?>
 		<form method="post" action="<?php p($_['action']); ?>" id="photos">
 			<?php foreach ($_['days'] as $day => $photos): ?>

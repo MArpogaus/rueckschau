@@ -76,7 +76,7 @@ script('rueckschau', 'personal');
 			<summary>When does it use my taste?</summary>
 			<p>Rückschau needs 3 years with at least 50 favorites each. Favorites that you mark in Rückschau do not count for this test, because Rückschau suggested them.</p>
 			<p>It then learns from all but one of these years and tests the order on the year left out. When your taste finds clearly more of your favorites than quality does, the picks follow your taste.</p>
-			<p>In a scene with several shots, quality picks the shot to keep. Your taste takes over after a test on at least 100 scenes shows that it finds your favorite shot more often.</p>
+			<p>A scene is several shots of one moment. Quality picks the shot to keep. Your taste takes over after a test on at least 100 scenes shows that it finds your favorite shot more often.</p>
 		</details>
 		<p><button type="submit" class="primary">Save</button></p>
 		<div data-saved role="status"></div>

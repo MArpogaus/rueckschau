@@ -150,3 +150,25 @@ def test_a_wrong_folder_shows_its_error(page):
     page.wait_for_selector(".narrow [role=alert]:not([hidden])")
     assert page.text_content(".narrow [role=alert]") == "No such folder: /x"
     assert page.posts == [("/folders", {"folders": "/x"})]
+
+
+def test_the_folder_picker_adds_a_line(page):
+    """A picked folder joins the lines of the text."""
+    page.evaluate(
+        "window.OC.dialogs = {filepicker: (title, done) => done('/Photos/2019')}"
+    )
+    page.locator(".narrow summary").click()
+    page.fill("#rueckschau-folders", "/a\n")
+    page.click("[data-browse]")
+    assert page.input_value("#rueckschau-folders") == "/a\n/Photos/2019"
+
+
+def test_a_failed_undo_can_be_tried_again(page):
+    """The button stays after an error, and the files stay named."""
+    page.answers = [_done([11], [10]), (500, {}), (200, {"text": "Undone.", "lost": 0})]
+    page.locator("[data-keeper='10'] [data-trash]").click()
+    page.locator(".notice > button").click()
+    page.wait_for_selector(".notice > button:not([disabled])")
+    page.locator(".notice > button").click()
+    page.wait_for_selector("[data-keeper='10']")
+    assert page.posts[1] == page.posts[2]

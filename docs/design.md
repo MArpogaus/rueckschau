@@ -369,7 +369,7 @@ result `library:all` of the engine as two cards:
   the other results.
 - "Clean up" opens the page `/cleanup`. It shows the view `delete` by
   scene: the candidates of one keeper beside this keeper. The largest
-  scene comes first. A page holds 12 scenes and a link to the next ones.
+  scene comes first. A page holds at most 12 scenes and a link to the next ones.
   No other result has this view.
 
 A scene of the page "Clean up" has one button for the trash and one to

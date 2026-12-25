@@ -64,8 +64,8 @@ class FeedController extends Controller {
 		if ($scope !== '') {
 			$results = array_values(array_filter($results, static fn (array $result): bool => $result['scope'] === $scope));
 		}
-		$whole = $scope === '' && !$hidden ? $whole : [];
-		$results = [...$whole, ...$results];
+		$showWhole = $whole !== [] && $scope === '' && !$hidden;
+		$results = [...($showWhole ? $whole : []), ...$results];
 		$views = $this->feed->views($userId, array_column($results, 'id'), ['best']);
 		$years = [];
 		$covers = [];
@@ -84,7 +84,7 @@ class FeedController extends Controller {
 				'action' => $this->urls->linkToRoute('rueckschau.feed.decide', ['result' => $result['id']]),
 			] + $result;
 		}
-		if ($whole !== []) {
+		if ($showWhole) {
 			$years['Whole library'][] = $this->cleanupCard($userId, $covers);
 		}
 		return new TemplateResponse('rueckschau', 'feed', [
@@ -101,9 +101,9 @@ class FeedController extends Controller {
 			'hidden' => $hidden,
 			'gone' => ['count' => count($gone), 'url' => $this->urls->linkToRoute('rueckschau.feed.index', ['hidden' => 1])],
 			'years' => $years,
-			'folders' => $whole === [] ? null : $this->folders->chosen($userId),
+			'folders' => $showWhole ? $this->folders->chosen($userId) : null,
 			'narrow' => $this->urls->linkToRoute('rueckschau.settings.narrow'),
-			'headings' => $whole !== [] || !in_array(array_unique(array_column($results, 'by')), [['year'], ['people']], true),
+			'headings' => $showWhole || !in_array(array_unique(array_column($results, 'by')), [['year'], ['people']], true),
 			'settings' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'rueckschau']),
 		]);
 	}
@@ -258,8 +258,8 @@ class FeedController extends Controller {
 	 */
 	private function cleanupCard(string $userId, array $covers): array {
 		$scenes = $this->cleanup->scenes($userId);
-		$keepers = array_map(static fn (array $shots): int => reset($shots)['keeper'], array_slice($scenes, 0, 1));
-		$cover = current(array_diff($keepers, $covers)) ?: null;
+		$keepers = array_map(static fn (array $shots): int => reset($shots)['keeper'], array_values(array_slice($scenes, 0, 2)));
+		$cover = current(array_diff($keepers, $covers)) ?: $keepers[0] ?? null;
 		return [
 			'title' => 'Clean up',
 			'text' => Cleanup::summary($scenes),

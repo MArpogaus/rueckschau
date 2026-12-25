@@ -26,7 +26,6 @@ root-gate on --timer 1h
 SRC=$HOME/rueckschau
 NCHOME=/var/services/nextcloud
 IMAGE=ghcr.io/marpogaus/photosieve@sha256:<digest>
-NC_USER=<your Nextcloud user id>
 ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
 ```
 
@@ -181,9 +180,9 @@ example `30, 365`, if you want to review the trash later.
 
 ## Update
 
-Check out the new release tag in `$SRC` and set `IMAGE` to its engine digest.
+Fetch and check out the new release tag in `$SRC` and set `IMAGE` to its engine digest.
 Write the digest to `RUECKSCHAU_IMAGE` in `/etc/rueckschau.env`. Then repeat the
-sections "Host scripts", "App" and "Units". While the scripts and the image have
+sections "Image", "Host scripts", "App" and "Units". While the scripts and the image have
 different contracts, a run stops before the export and the old feed stays.
 
 ## States

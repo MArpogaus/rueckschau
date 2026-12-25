@@ -1396,6 +1396,7 @@ def test_a_candidate_changed_since_the_run_stays(feed, feed_user, tmp_path):
     done = _clean(feed_user, keeper, [photo, other])
     assert done["trashed"] == [other]
     assert "1 stayed: changed since last night." in done["text"]
+    assert done["kept"] == [keeper]
     assert _path(photo) == "files/zz/ch.jpg"
     assert _path(other).startswith("files_trashbin/files/ch2.jpg.")
 
@@ -1407,6 +1408,22 @@ def test_a_changed_keeper_keeps_its_candidates(feed, feed_user, tmp_path):
     _replace(feed_user, "ckk.jpg")
     _stays(_clean(feed_user, keeper, [photo]), "changed since last night")
     assert _path(photo) == "files/zz/ck.jpg"
+
+
+def test_the_page_shows_a_scene_by_time_with_its_keeper(feed, feed_user, tmp_path):
+    """The shots go by time, and the form names the keeper for the click."""
+    early, late = _own_file(feed_user, "tm1.jpg"), _own_file(feed_user, "tm2.jpg")
+    keeper = _own_file(feed_user, "tmk.jpg")
+    taken = ["1999-05-01 12:00:09", "1999-05-01 11:58:01"]
+    rows = [("library:all", "delete", [late, early], keeper)]
+    _stage_feed(tmp_path, [YEAR], rows, taken)
+    page = _feed_http(feed_user, CLEANUP)[1]
+    assert _shots(page) == [early, late]
+    assert re.findall(r'data-keeper="(\d+)"', page) == [str(keeper)]
+    [best] = _previews(page, "The photo that stays")
+    assert best["fileId"] == [str(keeper)]
+    assert ">1 May 1999, 11:58<" in page
+    assert "Trash 2 weak shots" in _text(page)
 
 
 def test_a_repeated_id_goes_once(feed, feed_user, tmp_path):

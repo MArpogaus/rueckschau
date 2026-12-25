@@ -39,8 +39,13 @@ const undo = (scene, receipt, { trashed, kept }) => {
 		queue = queue.then(async () => {
 			const { error, text, lost } = await attempt(place().dataset.undo, { trashed, kept })
 			say(error ?? text)
-			if (error || lost > 0) {
-				receipt.replaceWith(line(error ?? text, true))
+			if (error) {
+				receipt.querySelector('span').textContent = error
+				button.disabled = false
+				return
+			}
+			if (lost > 0) {
+				receipt.replaceWith(line(text, true))
 				return
 			}
 			receipt.replaceWith(scene)

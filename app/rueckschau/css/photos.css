@@ -551,6 +551,10 @@
 	display: none;
 }
 
+#rueckschau-photos .shots .why {
+	border-radius: var(--border-radius-small);
+}
+
 #rueckschau-photos .shots figcaption:not(.why) {
 	white-space: nowrap;
 	overflow: hidden;

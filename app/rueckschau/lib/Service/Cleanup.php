@@ -39,7 +39,7 @@ class Cleanup {
 	 * @param array<int, array{keeper: int}> $rows
 	 * @return array<string, array<int, array{keeper: int}>>
 	 */
-	public static function group(array $rows): array {
+	private static function group(array $rows): array {
 		$byKeeper = [];
 		foreach ($rows as $id => $row) {
 			$byKeeper[$row['keeper']][$id] = $row;

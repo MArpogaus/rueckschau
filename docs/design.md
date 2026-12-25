@@ -368,7 +368,8 @@ photos leave the page. Each refused photo counts with its reason.
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user
 can save it and later add its new picks, but the app refuses to hide it.
-People always stay open. The user removes one in the settings. The actions on its photos work. A hidden result leaves the feed. The filter
+People always stay open. The user removes one in the settings. The
+actions on its photos work. A hidden result leaves the feed. The filter
 "Hidden" lists these results, and "Show again" brings one back.
 
 A saved result becomes a new album of the Photos app with the picks that

@@ -1037,7 +1037,7 @@ def test_trash_keeps_photos_that_are_each_others_keeper(feed, feed_user, tmp_pat
     assert _shots(_feed_http(feed_user, CLEANUP)[1]) == [b, a]
     _stays(_clean(feed_user, c, [c]), "the better photo would go too")
     assert _clean(feed_user, b, [a])["trashed"] == [a]
-    _stays(_clean(feed_user, a, [b]), "the better photo is gone")
+    _stays(_clean(feed_user, a, [b]), "no longer in this list")
     assert [_path(i) for i in (b, c)] == ["files/zz/each1.jpg", "files/zz/each2.jpg"]
 
 

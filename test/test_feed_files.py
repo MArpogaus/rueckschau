@@ -44,7 +44,12 @@ def test_rows_come_by_result_view_and_file_id_in_rank_order(tmp_path):
         _row("year:1", "delete", 0, 104, "101", etags=("e4", "e1")),
         _row("year:2", "picks", 0, 105),
     ]
-    found = _rows(tmp_path, rows, ["year:1", "year:2", "year:3"])
+    found = _rows(
+        tmp_path,
+        rows,
+        ["year:1", "year:2", "year:3"],
+        views=["picks", "best", "delete"],
+    )
     assert list(found["year:1"]["best"]) == ["101", "102", "103"]
     assert found["year:1"]["best"]["101"]["taken"] == TAKEN.format(0)
     assert found["year:1"]["delete"] == {
@@ -76,7 +81,7 @@ def test_a_bad_row_drops_out(tmp_path):
 def test_a_wrong_header_gives_no_rows(tmp_path):
     """The file of another contract is not read."""
     found = _rows(tmp_path, [_row("year:1", "best", 0, 101)], ["year:1"], COLUMNS[::-1])
-    assert found == {"year:1": {"picks": [], "best": [], "delete": []}}
+    assert found == {"year:1": {"picks": [], "best": []}}
 
 
 def test_only_the_asked_views_are_read(tmp_path):
@@ -93,4 +98,4 @@ def test_a_user_name_with_a_path_reads_nothing(tmp_path, user):
     (tmp_path / "photos.tsv").write_text("\t".join(COLUMNS) + "\n")
     payload = {"dir": str(tmp_path), "user": user, "ids": ["year:1"]}
     found = php_call(RUNNER, payload, *FILES)
-    assert found == {"year:1": {"picks": [], "best": [], "delete": []}}
+    assert found == {"year:1": {"picks": [], "best": []}}

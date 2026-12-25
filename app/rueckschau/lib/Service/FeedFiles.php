@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace OCA\Rueckschau\Service;
 
 class FeedFiles {
-	public const VIEWS = ['picks', 'best', 'delete'];
+	public const VIEWS = ['picks', 'best'];
+	public const LIBRARY = 'library:all';
 	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'keeper', 'etag', 'keeper_etag', 'taken'];
 	private const TAKEN = '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D';
 	public const RESULT_ID = '/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D';
@@ -108,6 +109,7 @@ class FeedFiles {
 			'trip' => $place !== '' ? $place : 'Trip',
 			'place' => $place . ' ' . $result['year'],
 			'people' => $result['people'],
+			'library' => 'Best of everything',
 			default => $result['id'],
 		};
 	}

@@ -37,6 +37,16 @@ class SettingsController extends Controller {
 		return new JSONResponse(['errors' => $errors], $errors === [] ? Http::STATUS_OK : Http::STATUS_UNPROCESSABLE_ENTITY);
 	}
 
+	/**
+	 * Choose the folders of the views of the library.
+	 */
+	#[FrontpageRoute(verb: 'POST', url: '/folders')]
+	#[NoAdminRequired]
+	public function narrow(string $folders = ''): JSONResponse {
+		$wrong = $this->folders->choose($this->session->getUser()->getUID(), $folders);
+		return new JSONResponse($wrong === [] ? [] : ['error' => 'No such folder: ' . implode(', ', $wrong)]);
+	}
+
 	#[FrontpageRoute(verb: 'POST', url: '/protected')]
 	public function protect(string $folders = ''): RedirectResponse {
 		$this->folders->set($folders);

@@ -5,7 +5,7 @@ const dav = (path) => window.OC.linkToRemote('dav') + '/files/' + window.OC.getC
 
 const fileInfo = (link, index) => {
 	const { fileid, path, mime, etag } = link.dataset
-	const caption = link.parentElement.querySelector('.goes, .stays')?.textContent.trim()
+	const caption = [...link.parentElement.querySelectorAll('.goes, .stays')].find((node) => node.offsetParent)?.textContent.trim()
 	const position = `#${index}`
 	return {
 		fileid: Number(fileid),
@@ -22,7 +22,6 @@ const fileInfo = (link, index) => {
 const count = () => {
 	const number = boxes(':checked').length
 	all('[data-count]').forEach((node) => { node.textContent = `${number} selected` })
-	all('[data-number]').forEach((node) => { node.textContent = ` ${number}` })
 	all('[data-all]').forEach((node) => {
 		node.textContent = node.disabled ? `Loading, ${boxes().length} so far` : 'Select all'
 		node.hidden = number === boxes().length && !root().querySelector('.more')
@@ -147,7 +146,7 @@ const view = (link) => {
 const send = async (form, action) => {
 	const address = form.getAttribute('action')
 	const chosen = boxes(':checked')
-	const total = { act: action, done: 0, deleted: 0, known: 0 }
+	const total = { act: action, done: 0, known: 0 }
 	const why = {}
 	const album = root().querySelector('[name=album]').value
 	all('[data-all]').forEach((button) => { button.disabled = false })
@@ -170,7 +169,7 @@ const send = async (form, action) => {
 				total.done || delete total.act
 				break
 			}
-			for (const key of ['done', 'deleted', 'known']) {
+			for (const key of ['done', 'known']) {
 				total[key] += query[key] ?? 0
 			}
 			if (query.album) {

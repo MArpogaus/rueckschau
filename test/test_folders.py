@@ -14,9 +14,13 @@ RUNNER = """
 eval('namespace OCP { interface IAppConfig {
     function getValueString(string $app, string $key, string $default = ""): string;
     function setValueString(string $app, string $key, string $value): bool;
-} interface IUserManager {} } namespace OCP\\\\Files { interface IRootFolder {} }');
+} interface IUserManager {} interface IDBConnection {} }
+namespace OCP\\\\Config { interface IUserConfig {} }
+namespace OCP\\\\Files { interface IRootFolder {} }');
 use OCA\\Rueckschau\\Service\\Folders;
+use OCP\\Config\\IUserConfig;
 use OCP\\IAppConfig;
+use OCP\\IDBConnection;
 use OCP\\IUserManager;
 use OCP\\Files\\IRootFolder;
 $config = new class($input['stored']) implements IAppConfig {
@@ -30,7 +34,8 @@ $config = new class($input['stored']) implements IAppConfig {
     }
 };
 $folders = new Folders(
-    $config, new class implements IUserManager {}, new class implements IRootFolder {}
+    $config, new class implements IUserConfig {}, new class implements IDBConnection {},
+    new class implements IUserManager {}, new class implements IRootFolder {}
 );
 if ($input['lines'] !== null) {
     $folders->set($input['lines']);
@@ -39,6 +44,7 @@ $all = $folders->all();
 echo json_encode([
     'stored' => $config->value,
     'all' => $all,
+    'inside' => Folders::inside(array_filter($input['paths']), $all),
     'covers' => array_map(static fn ($p) => Folders::covers($p, $all), $input['paths']),
 ]);
 """
@@ -103,6 +109,12 @@ def test_the_form_keeps_one_line_per_folder():
 def test_a_path_is_covered_by_a_folder_prefix_without_case(folder, path, covered):
     """A prefix covers whole names only, with any case; an unknown path stays."""
     assert _run(stored=json.dumps([folder]), paths=[path])["covers"] == [covered]
+
+
+def test_files_are_inside_by_the_path_of_their_folder():
+    """A file is inside when its folder is a chosen one or below it."""
+    found = _run(stored='["/zz"]', paths=["/zz", "/ZZ/a", "/zzz", "/"])["inside"]
+    assert found == ["/zz", "/ZZ/a"]
 
 
 def test_no_folder_covers_nothing_but_an_unknown_path():

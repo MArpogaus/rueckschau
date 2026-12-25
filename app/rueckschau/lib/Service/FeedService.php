@@ -9,11 +9,14 @@ use OCP\Files\IRootFolder;
 use OCP\ITagManager;
 
 class FeedService {
+	private const PICKS = 500;
+
 	public function __construct(
 		private FeedFiles $files,
 		private Decisions $decisions,
 		private FileActions $actions,
 		private Albums $albums,
+		private Folders $folders,
 		private IRootFolder $root,
 		private ITagManager $tagManager,
 	) {
@@ -82,26 +85,50 @@ class FeedService {
 	}
 
 	/**
+	 * The rows that the user did not hide. The library has only the files in
+	 * the folders that the user chose.
+	 *
 	 * @param string[] $ids
 	 * @param string[] $views
-	 * @return array<string, array<string, array<int, array{taken: string, keeper: int, etag: string, keeper_etag: string}>>> by result id, then view: the rows that the user did not hide, by file id in rank order
+	 * @return array<string, array<string, array<int, array{taken: string, keeper: int, etag: string, keeper_etag: string}>>> by result id, then view, then file id in rank order
 	 */
 	public function views(string $userId, array $ids, array $views = FeedFiles::VIEWS): array {
+		$chosen = in_array(FeedFiles::LIBRARY, $ids, true) ? $this->folders->chosen($userId) : [];
+		if ($chosen !== [] && in_array('picks', $views, true)) {
+			$views = array_unique([...$views, 'best']);
+		}
 		$hidden = $this->decisions->of($userId, Decisions::HIDDEN_PHOTO);
 		$trashed = $this->decisions->of($userId, Decisions::TRASHED_PHOTO);
 		$time = $this->files->time($userId);
-		return array_map(static fn (array $byView): array => array_combine(
-			array_keys($byView),
-			array_map(
-				static fn (string $view, array $files): array => array_filter(
+		$found = $this->files->rows($userId, $ids, $views);
+		if ($chosen !== []) {
+			$found[FeedFiles::LIBRARY] = $this->narrow($userId, $found[FeedFiles::LIBRARY], $chosen);
+		}
+		foreach ($found as &$byView) {
+			foreach ($byView as $view => &$files) {
+				$files = array_filter(
 					$files,
 					static fn (int $fileId): bool => !array_key_exists("$view:$fileId", $hidden) && !array_key_exists("$time:$fileId", $trashed),
 					ARRAY_FILTER_USE_KEY,
-				),
-				array_keys($byView),
-				$byView,
-			),
-		), $this->files->rows($userId, $ids, $views));
+				);
+			}
+			unset($files);
+		}
+		return $found;
+	}
+
+	/**
+	 * Leave only the files in some folders. The picks are then the first files
+	 * of the view best, which has the order of the picks in the library.
+	 *
+	 * @param array<string, array<int, array<string, mixed>>> $byView
+	 * @param string[] $folders
+	 * @return array<string, array<int, array<string, mixed>>>
+	 */
+	private function narrow(string $userId, array $byView, array $folders): array {
+		$inside = Folders::inside($this->folders->dirs($userId, array_keys(array_replace(...array_values($byView)))), $folders);
+		$byView = array_map(static fn (array $files): array => array_intersect_key($files, $inside), $byView);
+		return isset($byView['picks']) ? ['picks' => array_slice($byView['best'], 0, self::PICKS, true)] + $byView : $byView;
 	}
 
 	/**
@@ -114,11 +141,10 @@ class FeedService {
 
 	/**
 	 * Act on photos of one view of a live result. Ids outside the view count as refused.
-	 * A trash also counts the files that are gone but not in the trash (deleted).
 	 * An album also counts the files that it had already (known).
 	 *
 	 * @param int[] $ids
-	 * @return array{done: int, deleted?: int, known?: int, refused: array<int, string>} refused by file id, with a key of WHY
+	 * @return array{done: int, known?: int, refused: array<int, string>} refused by file id, with a key of WHY
 	 * @throws FeedException
 	 */
 	public function act(string $userId, string $id, string $view, string $action, array $ids, string $album = ''): array {
@@ -130,28 +156,11 @@ class FeedService {
 		$members = array_values(array_intersect($ids, array_keys($rows)));
 		$refused = array_fill_keys(array_diff($ids, $members), 'not_member');
 		return match ($action) {
-			'trash' => $this->trashPhotos($userId, $view, $members, $rows, $refused),
 			'hide' => $this->hidePhotos($userId, $view, $members, $refused),
 			'favorite' => $this->favoritePhotos($userId, $members, $refused),
 			'album' => $this->albumPhotos($userId, $members, $refused, $album),
 			default => throw new FeedException('action'),
 		};
-	}
-
-	/**
-	 * @param int[] $members
-	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $rows the rows of the view, by file id
-	 * @param array<int, string> $refused
-	 * @return array{done: int, deleted: int, refused: array<int, string>}
-	 */
-	private function trashPhotos(string $userId, string $view, array $members, array $rows, array $refused): array {
-		if ($view !== 'delete') {
-			throw new FeedException('trash_view');
-		}
-		$time = $this->files->time($userId);
-		$done = $this->actions->trash($userId, $members, array_intersect_key($rows, array_flip($members)));
-		$this->addTrashed($userId, $time, [...$done['trashed'], ...$done['deleted']]);
-		return ['done' => count($done['trashed']), 'deleted' => count($done['deleted']), 'refused' => $refused + $done['refused']];
 	}
 
 	/**
@@ -200,22 +209,6 @@ class FeedService {
 		}
 		$added = $this->albums->addNamed($userId, $name, $own);
 		return ['done' => $added, 'known' => count($own) - $added, 'refused' => $refused];
-	}
-
-	/**
-	 * Keep files out of the views until a run writes newer feed files. Then
-	 * the export knows whether a file came back from the trash.
-	 *
-	 * @param int $time the time of the feed files
-	 * @param int[] $ids
-	 */
-	private function addTrashed(string $userId, int $time, array $ids): void {
-		$old = array_filter(
-			array_keys($this->decisions->of($userId, Decisions::TRASHED_PHOTO)),
-			static fn (string $object): bool => !str_starts_with($object, "$time:"),
-		);
-		$this->decisions->remove($userId, Decisions::TRASHED_PHOTO, $old);
-		$this->decisions->add($userId, Decisions::TRASHED_PHOTO, array_map(static fn (int $id): string => "$time:$id", $ids));
 	}
 
 	/**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Service;
 
+use OCA\Files_Trashbin\Trash\ITrashManager;
 use OCA\Files_Trashbin\Trashbin;
 use OCA\Photos\Album\AlbumMapper;
 use OCA\Photos\Exception\AlreadyInAlbumException;
@@ -33,7 +34,7 @@ class FileActions {
 		'keeper_gone' => 'the better photo is gone',
 		'keeper_goes' => 'the better photo would go too',
 		'changed' => 'changed since last night',
-		'not_member' => 'no longer in this view',
+		'not_member' => 'no longer in this list',
 		'trash_failed' => 'the trash did not take the file',
 	];
 
@@ -166,16 +167,10 @@ class FileActions {
 	 * @throws FeedException when another call of the user runs
 	 */
 	public function trash(string $userId, array $ids, array $candidates): array {
-		$lock = 'rueckschau/' . md5($userId);
-		try {
-			$this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
-		} catch (LockedException) {
-			throw new FeedException('trash_runs');
-		}
-		$trashed = [];
-		$deleted = [];
-		$refused = [];
-		try {
+		return $this->alone($userId, function () use ($userId, $ids, $candidates): array {
+			$trashed = [];
+			$deleted = [];
+			$refused = [];
 			$verdicts = $this->deleteVerdicts($userId, $candidates);
 			$home = $this->root->getUserFolder($userId);
 			foreach ($ids as $id) {
@@ -187,10 +182,53 @@ class FileActions {
 					default => $refused[$id] = $why,
 				};
 			}
+			return ['trashed' => $trashed, 'deleted' => $deleted, 'refused' => $refused];
+		});
+	}
+
+	/**
+	 * Move files from the trash of the user back to their old folder. The
+	 * trash app gives a file another name when its old one is taken, and it
+	 * brings the video of a Live Photo back with the photo.
+	 *
+	 * @param int[] $ids
+	 * @return int[] the files that are back
+	 * @throws FeedException when another call of the user runs
+	 */
+	public function restore(string $userId, array $ids): array {
+		return $this->alone($userId, function () use ($userId, $ids): array {
+			$trash = $this->container->get(ITrashManager::class);
+			$user = $this->users->get($userId);
+			foreach ($user === null ? [] : $trash->listTrashRoot($user) as $item) {
+				if (in_array($item->getId(), $ids, true)) {
+					try {
+						$trash->restoreItem($item);
+					} catch (\Throwable $e) {
+						$this->logger->warning('rueckschau: the restore failed: ' . $e->getMessage());
+					}
+				}
+			}
+			$home = $this->root->getUserFolder($userId);
+			return array_values(array_filter($ids, fn (int $id): bool => $this->file($home, $userId, $id) !== null));
+		});
+	}
+
+	/**
+	 * @param \Closure(): array $work
+	 * @throws FeedException when another call of the user runs
+	 */
+	private function alone(string $userId, \Closure $work): array {
+		$lock = 'rueckschau/' . md5($userId);
+		try {
+			$this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
+		} catch (LockedException) {
+			throw new FeedException('trash_runs');
+		}
+		try {
+			return $work();
 		} finally {
 			$this->locks->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
 		}
-		return ['trashed' => $trashed, 'deleted' => $deleted, 'refused' => $refused];
 	}
 
 	/**

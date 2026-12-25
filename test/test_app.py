@@ -416,7 +416,7 @@ def test_view_lists_the_photos_by_date(feed, feed_user):
     assert _ids(page) == [str(i) for i in (feed["a"], feed["b"], FOREIGN)]
     assert f'/f/{feed["a"]}"' in page
     assert re.findall(r'data-path="([^"]*)"', page) == ["/zz/a.jpg", "/zz/b.jpg"]
-    assert "Sat, 1 May 1999" in page
+    assert ">1 May 1999<" in page
     assert {q["x"][0] for q in _previews(page)} == {"1024"}
     page = _feed_http(feed_user, VIEW.format("delete"))[1]
     assert _ids(page) == [str(feed[n]) for n in "def"]

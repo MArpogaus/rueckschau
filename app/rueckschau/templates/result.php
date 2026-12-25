@@ -106,7 +106,7 @@ $stayed = array_sum($_['refused']);
 		<form method="post" action="<?php p($_['action']); ?>" id="photos">
 			<?php foreach ($_['days'] as $day => $photos): ?>
 				<section data-day="<?php p($day); ?>">
-					<h2><?php p(date_create($day)->format('D, j M Y')); ?></h2>
+					<h2><?php p(date_create($day)->format('j M Y')); ?></h2>
 					<ul class="grid<?php if ($weak): ?> pairs<?php endif; ?>">
 						<?php foreach ($photos as $photo): ?>
 							<li<?php if ($photo['favorite']): ?> class="favorite"<?php endif; ?>>

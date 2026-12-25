@@ -1034,7 +1034,7 @@ def test_trash_keeps_photos_that_are_each_others_keeper(feed, feed_user, tmp_pat
     """Two candidates that keep each other stay, and so does one that keeps itself."""
     a, b, c = (_own_file(feed_user, f"each{n}.jpg") for n in range(3))
     _stage_delete(tmp_path, [a], b, ([b], a), ([c], c))
-    assert _shots(_feed_http(feed_user, CLEANUP)[1]) == [a, b]
+    assert _shots(_feed_http(feed_user, CLEANUP)[1]) == [b, a]
     _stays(_clean(feed_user, c, [c]), "the better photo would go too")
     assert _clean(feed_user, b, [a])["trashed"] == [a]
     _stays(_clean(feed_user, a, [b]), "the better photo is gone")

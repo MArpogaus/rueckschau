@@ -36,7 +36,7 @@ class Personal implements ISettings {
 		$names = array_unique([...array_map('strval', array_keys($photos)), ...array_merge(...$chosen)]);
 		$group = static fn (array $people): array => [
 			'names' => implode(', ', $people),
-			'value' => json_encode($people),
+			'value' => json_encode($people, JSON_UNESCAPED_UNICODE),
 			'on' => in_array($people, $chosen, true),
 			'photos' => count($people) === 1 ? $photos[$people[0]] ?? 0 : null,
 		];

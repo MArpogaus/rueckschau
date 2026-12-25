@@ -737,7 +737,7 @@ def test_people_come_after_the_years(feed, feed_user, tmp_path):
 
 def test_settings_offer_the_named_people(feed, feed_user):
     """The form lists each named person once and stores people and groups."""
-    names = ("Ada <A>", "Bo", "Ada <A>", "", "Eve")
+    names = ("Ada <A>", "Bö", "Ada <A>", "", "Eve")
     owners = [FEED_USER] * 4 + ["other"]
     faces = ((0, "a"), (1, "a"), (2, "b"), (2, "a"), (3, "a"), (4, "a"))
     _write_sql(
@@ -759,15 +759,16 @@ def test_settings_offer_the_named_people(feed, feed_user):
     try:
         page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
         found = re.findall(r"([^>]+) <small>(\d+)</small></label>", page)
-        assert found == [("Ada &lt;A&gt;", "2"), ("Bo", "1")]
+        assert found == [("Ada &lt;A&gt;", "2"), ("Bö", "1")]
+        assert 'value="[&quot;Bö&quot;]"' in page
 
         assert _save(feed_user, {**form, "by[]": ["year"]})[0] == 422
         assert json.loads(_occ("rueckschau:user", FEED_USER)) == {}
 
-        form["group[]"] = ["Ada <A>", "Bo"]
+        form["group[]"] = ["Ada <A>", "Bö"]
         assert _save(feed_user, form) == (200, [])
         stored = json.loads(_occ("rueckschau:user", FEED_USER))["people"]
-        assert stored == [["Ada <A>"], ["Ada <A>", "Bo"]]
+        assert stored == [["Ada <A>"], ["Ada <A>", "Bö"]]
         page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
         ticked = re.findall(r'name="people\[\]" value="([^"]+)" checked', page)
         assert [json.loads(html.unescape(v)) for v in ticked] == [stored[1], stored[0]]

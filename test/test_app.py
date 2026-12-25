@@ -720,6 +720,17 @@ def test_results_are_grouped_by_year(feed, feed_user, tmp_path):
     assert re.findall(r"<h[23]>([^<]+)</h[23]>", page) == ["Year 1999", "Year 1998"]
 
 
+def test_the_album_of_a_growing_trip_has_its_year(feed, feed_user, tmp_path):
+    """The dates of a growing trip can change, so the name leaves them out."""
+    rid = "trips:1999-04-29"
+    trip = {"id": rid, "scope": "trips", "by": "trip", "year": 1999, "key": rid[6:],
+            "start": rid[6:], "end": "1999-05-03", "place": "Oslo", "photos": 2,
+            "favorites": 0, "score": "quality", "open": True}  # fmt: skip
+    _stage_feed(tmp_path, [trip], [(rid, "picks", [feed["a"]])])
+    _post(feed_user, f"{FEED_PAGE}/{rid}", {"action": "save"})
+    assert _feed_albums() == {"Oslo 1999": [feed["a"]]}
+
+
 def test_settings_form_checks_and_stores_the_scopes(feed_user):
     """The form stores nothing with an error and the checked rows without one."""
     page = _feed_http(feed_user, "/settings/user/rueckschau")[1]

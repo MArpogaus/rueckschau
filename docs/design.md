@@ -354,7 +354,7 @@ The actions on its photos work. A hidden result leaves the feed. The filter
 
 A saved result becomes a new album of the Photos app with the picks that
 the user owns and did not hide. The album name is the title of the result.
-A trip adds its dates. A number follows when another album has the name.
+A trip adds its dates, and a growing trip its year. A number follows when another album has the name.
 The run never changes it.
 The result stays in the feed with the name of its album. The app stores the
 id of the album, so the link stays when the user renames the album.

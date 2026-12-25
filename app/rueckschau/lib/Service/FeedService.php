@@ -337,7 +337,7 @@ class FeedService {
 		if ($result['by'] !== 'trip') {
 			return $title;
 		}
-		$dates = ', ' . FeedFiles::dates($result);
+		$dates = $result['open'] ? ' ' . $result['year'] : ', ' . FeedFiles::dates($result);
 		return mb_substr($title, 0, self::ALBUM_MAX - mb_strlen($dates)) . $dates;
 	}
 

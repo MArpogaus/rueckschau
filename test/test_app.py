@@ -465,7 +465,7 @@ def test_views_order_by_date_and_the_cover_by_rank(feed, feed_user, tmp_path):
     )
     page = _feed_http(feed_user, VIEW.format("best"))[1]
     assert _ids(page) == [str(b), str(a)]
-    assert page.index("Sat, 1 May") < page.index("Sun, 2 May")
+    assert page.index(">1 May 1999<") < page.index(">2 May 1999<")
     assert _cover(feed_user) == str(a)
 
 

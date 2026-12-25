@@ -68,7 +68,8 @@ SELECT
 			AND d.kind = 'favorite-feed'
 			AND d.object = m.fileid::text
 	) AS feed_favorite,
-	coalesce(co.name, '') AS country
+	coalesce(co.name, '') AS country,
+	coalesce(who.names, '[]') AS people
 FROM oc_memories m
 JOIN oc_filecache fc ON fc.fileid = m.fileid
 CROSS JOIN LATERAL (
@@ -134,6 +135,15 @@ LEFT JOIN LATERAL (
 	ORDER BY country.osm_id
 	LIMIT 1
 ) co ON TRUE
+LEFT JOIN LATERAL (
+	SELECT jsonb_agg(DISTINCT c.title)::text AS names
+	FROM oc_recognize_face_detections d
+	JOIN oc_recognize_face_clusters c ON c.id = d.cluster_id
+	WHERE d.file_id = m.fileid
+		AND d.user_id = :'uid'
+		AND c.user_id = :'uid'
+		AND c.title <> ''
+) who ON TRUE
 WHERE EXISTS (
 		SELECT 1
 		FROM roots r

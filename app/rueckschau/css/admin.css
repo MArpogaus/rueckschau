@@ -40,6 +40,13 @@
 	max-width: 70ch;
 }
 
+#rueckschau .people {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(9em, 1fr));
+	gap: 0 16px;
+	max-width: 900px;
+}
+
 #rueckschau summary {
 	padding: 8px 0;
 	cursor: pointer;

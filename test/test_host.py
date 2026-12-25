@@ -7,6 +7,7 @@ and the user come from ``RUECKSCHAU_PODMAN`` (podman), ``RUECKSCHAU_APP_CONTAINE
 checks the exported manifest. The tests change nothing in the stack.
 """
 
+import json
 import os
 import subprocess
 
@@ -145,6 +146,35 @@ def test_export_country_has_the_language_of_the_user(manifest, lang, names, name
     assert rows[town]["country"] == rows[country]["country"] == name
     assert rows[town]["place"] == "Test town"
     assert {r["country"] for i, r in rows.items() if i not in (town, country)} == {""}
+
+
+def test_export_names_the_people_of_the_user(manifest):
+    """Each named person counts once per photo; other users and no name never."""
+    ids = [int(r["fileid"]) for r in _rows(manifest / "export" / "manifest.tsv")]
+    first, second = ids[:2]
+    clusters = ((-901, "Test\tBo", USER), (-902, "Test Ada", USER),
+                (-903, "", USER), (-904, "Test Eve", "other"))  # fmt: skip
+    faces = ((first, -901, USER), (first, -902, USER), (first, -902, USER),
+             (first, -903, USER), (first, -904, "other"),
+             (second, -903, USER))  # fmt: skip
+    setup = "".join(
+        "INSERT INTO oc_recognize_face_clusters (id, title, user_id) "
+        f"VALUES ({cid}, '{title}', '{user}');\n"
+        for cid, title, user in clusters
+    ) + "".join(
+        "INSERT INTO oc_recognize_face_detections "
+        "(id, user_id, file_id, x, y, height, width, cluster_id, face_vector) "
+        f"VALUES ({-901 - i}, '{user}', {fid}, 0, 0, 0, 0, {cid}, '[]');\n"
+        for i, (fid, cid, user) in enumerate(faces)
+    )
+    path = manifest / "export" / "people.tsv"
+    path.write_text(_rolled_back(setup, "export.sql"))
+    assert _engine_rejects(path) == ""
+    rows = {int(r["fileid"]): json.loads(r["people"]) for r in _rows(path)}
+    shown = {name for name in rows[first] if name.startswith("Test")}
+    assert shown == {"Test\tBo", "Test Ada"}
+    assert len(rows[first]) == len(set(rows[first]))
+    assert not [name for name in rows[second] if name.startswith("Test")]
 
 
 GUEST = "rueckschau-test-guest"

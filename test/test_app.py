@@ -416,7 +416,7 @@ def test_view_lists_the_photos_by_date(feed, feed_user):
     assert _ids(page) == [str(i) for i in (feed["a"], feed["b"], FOREIGN)]
     assert f'/f/{feed["a"]}"' in page
     assert re.findall(r'data-path="([^"]*)"', page) == ["/zz/a.jpg", "/zz/b.jpg"]
-    assert "Sat, 1 May" in page
+    assert ">1 May 1999<" in page
     assert {q["x"][0] for q in _previews(page)} == {"1024"}
     page = _feed_http(feed_user, VIEW.format("delete"))[1]
     assert _ids(page) == [str(feed[n]) for n in "def"]
@@ -465,7 +465,7 @@ def test_views_order_by_date_and_the_cover_by_rank(feed, feed_user, tmp_path):
     )
     page = _feed_http(feed_user, VIEW.format("best"))[1]
     assert _ids(page) == [str(b), str(a)]
-    assert page.index("Sat, 1 May") < page.index("Sun, 2 May")
+    assert page.index(">1 May 1999<") < page.index(">2 May 1999<")
     assert _cover(feed_user) == str(a)
 
 
@@ -720,6 +720,84 @@ def test_results_are_grouped_by_year(feed, feed_user, tmp_path):
     assert re.findall(r"<h[23]>([^<]+)</h[23]>", page) == ["Year 1999", "Year 1998"]
 
 
+def test_people_come_after_the_years(feed, feed_user, tmp_path):
+    """People have their own heading, the names as title and no weak shots."""
+    base = {"favorites": 0, "score": "quality", "year": 1999, "open": True}
+    base |= {"start": "1998-01-01", "end": "1999-12-31"}
+    people = [
+        base | {"id": f"people:{key}", "scope": "people", "by": "people",
+                "key": key, "people": names, "photos": photos}
+        for key, names, photos in (("aa", "Ada <A>", 2), ("bb", "Ada, Bo", 3))
+    ]  # fmt: skip
+    year = base | {"id": "year:1998", "scope": "year", "by": "year", "key": "1998",
+                   "year": 1998, "photos": 1}  # fmt: skip
+    picks = [("people:bb", view, [feed["a"]]) for view in ("picks", "best")]
+    _stage_feed(tmp_path, [*people, year], picks)
+    page = _feed_http(feed_user, FEED_PAGE)[1]
+    titles = re.findall(r"<h[23]>([^<]+)</h[23]>", page)
+    assert titles == ["1998", "Year 1998", "People", "Ada, Bo", "Ada &lt;A&gt;"]
+    page = _feed_http(feed_user, f"{FEED_PAGE}?scope=people")[1]
+    assert re.findall(r"<h2>", page) == []
+    page = _feed_http(feed_user, f"{FEED_PAGE}/people:bb/picks")[1]
+    assert "<h1>Ada, Bo</h1>" in page
+    assert "Best" in page
+    assert "Weak shots" not in page
+    _post(feed_user, f"{FEED_PAGE}/people:bb", {"action": "save"})
+    assert _feed_albums() == {"Ada, Bo": [feed["a"]]}
+
+
+def test_settings_offer_the_named_people(feed, feed_user):
+    """The form lists each named person once and stores people and groups."""
+    names = ("Ada <A>", "Bo", "Ada <A>", "", "Eve")
+    owners = [FEED_USER] * 4 + ["other"]
+    faces = ((0, "a"), (1, "a"), (2, "b"), (2, "a"), (3, "a"), (4, "a"))
+    _write_sql(
+        "".join(
+            "INSERT INTO oc_recognize_face_clusters (id, title, user_id) "
+            f"VALUES ({-901 - i}, '{name}', '{owners[i]}'); "
+            for i, name in enumerate(names)
+        )
+        + "".join(
+            "INSERT INTO oc_recognize_face_detections "
+            "(id, user_id, file_id, x, y, height, width, cluster_id, face_vector) "
+            f"VALUES ({-901 - i}, '{owners[cluster]}', {feed[photo]}, 0, 0, 0, 0, "
+            f"{-901 - cluster}, '[]'); "
+            for i, (cluster, photo) in enumerate(faces)
+        )
+    )
+    row = {"name[]": ["p"], "min_photos[]": ["1"], "share[]": ["10"]}
+    form = {"by[]": ["people"], **row, "people[]": ['["Ada <A>"]']}
+    try:
+        page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
+        found = re.findall(r"([^>]+) <small>(\d+)</small></label>", page)
+        assert found == [("Ada &lt;A&gt;", "2"), ("Bo", "1")]
+
+        _post(feed_user, "/apps/rueckschau/settings", {**form, "by[]": ["year"]})
+        assert json.loads(_occ("rueckschau:user", FEED_USER)) == {}
+
+        form["group[]"] = ["Ada <A>", "Bo"]
+        _post(feed_user, "/apps/rueckschau/settings", form)
+        stored = json.loads(_occ("rueckschau:user", FEED_USER))["people"]
+        assert stored == [["Ada <A>"], ["Ada <A>", "Bo"]]
+        page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
+        ticked = re.findall(r'name="people\[\]" value="([^"]+)" checked', page)
+        assert [json.loads(html.unescape(v)) for v in ticked] == [stored[1], stored[0]]
+
+        _write_sql("DELETE FROM oc_recognize_face_clusters WHERE id < 0;")
+        form["people[]"], form["group[]"] = [json.dumps(stored[1])], []
+        _post(feed_user, "/apps/rueckschau/settings", form)
+        page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
+        ticked = re.findall(r'name="people\[\]" value="([^"]+)" checked', page)
+        assert [json.loads(html.unescape(v)) for v in ticked] == [stored[1]]
+    finally:
+        _write_sql(
+            "DELETE FROM oc_recognize_face_detections WHERE id < 0; "
+            "DELETE FROM oc_recognize_face_clusters WHERE id < 0; "
+            f"DELETE FROM oc_preferences WHERE userid = '{FEED_USER}' "
+            "AND appid = 'rueckschau' AND configkey IN ('scopes', 'people');"
+        )
+
+
 def test_cards_have_different_covers(feed, feed_user, tmp_path):
     """A card shows its best photo that no earlier card shows."""
     a, b = feed["a"], feed["b"]
@@ -792,6 +870,7 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     assert FEED_USER in _occ("rueckschau:users").split()
     page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
     assert 'value="30"' in page
+    assert '<option value="people" selected>' in page
     assert re.search(r'name="on" value="1"\s+checked', page) is not None
     try:
         _occ("app:enable", "rueckschau", "--groups", "admin")
@@ -801,10 +880,10 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     assert FEED_USER in _occ("rueckschau:users").split()
 
     defaults = {
-        "name[]": ["year", "trips", "places"],
-        "by[]": ["year", "trip", "place"],
-        "min_photos[]": ["1", "20", "20"],
-        "share[]": ["10", "25", "25"],
+        "name[]": ["year", "trips", "places", "people"],
+        "by[]": ["year", "trip", "place", "people"],
+        "min_photos[]": ["1", "20", "20", "20"],
+        "share[]": ["10", "25", "25", "10"],
     }
     _post(feed_user, "/apps/rueckschau/settings", {"on": "1", **defaults})
     assert json.loads(_occ("rueckschau:user", FEED_USER)) == {}

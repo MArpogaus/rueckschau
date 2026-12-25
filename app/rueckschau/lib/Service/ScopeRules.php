@@ -6,13 +6,15 @@ namespace OCA\Rueckschau\Service;
 
 class ScopeRules {
 	public const FIELDS = ['name', 'by', 'min_photos', 'share'];
-	public const BYS = ['year', 'trip', 'place'];
+	public const BYS = ['year', 'trip', 'place', 'people'];
 	public const MAX_SCOPES = 50;
+	public const MAX_GROUPS = 100;
 	public const MAX_NAME = 32;
 	public const DEFAULT = [
 		['name' => 'year', 'by' => 'year', 'min_photos' => 1, 'share' => 10],
 		['name' => 'trips', 'by' => 'trip', 'min_photos' => 20, 'share' => 25],
 		['name' => 'places', 'by' => 'place', 'min_photos' => 20, 'share' => 25],
+		['name' => 'people', 'by' => 'people', 'min_photos' => 20, 'share' => 10],
 	];
 
 	/**
@@ -21,21 +23,25 @@ class ScopeRules {
 	 * @return array<string, string> the errors by place: a key, or scopes.<row>
 	 */
 	public static function check(mixed $content): array {
-		if ($content === []) {
-			return [];
+		if (!is_array($content) || array_diff(array_keys($content), ['scopes', 'people']) !== []) {
+			return ['file' => 'the scopes file takes only the keys scopes and people'];
 		}
-		if (!is_array($content) || array_keys($content) !== ['scopes']) {
-			return ['file' => 'the scopes file must hold only the key scopes'];
+		$scopes = $content['scopes'] ?? self::DEFAULT;
+		$people = $content['people'] ?? [];
+		$errors = self::scopes($scopes) + self::people($people);
+		if ($errors === [] && $people !== [] && !in_array('people', array_column($scopes, 'by'), true)) {
+			return ['people' => 'people need a row per people: add one above'];
 		}
-		return self::scopes($content['scopes']);
+		return $errors;
 	}
 
 	/**
 	 * Build the scopes file from the fields of the settings form. A row with
 	 * an empty name is left out. A number field keeps its text when it is
-	 * not a number, so that the check names it.
+	 * not a number, so that the check names it. A group is the JSON list of
+	 * its names. The names of a new group come as one list.
 	 *
-	 * @param array<string, mixed> $form name, by, min_photos and share as lists
+	 * @param array<string, mixed> $form name, by, min_photos, share, people and group as lists
 	 * @return array<string, mixed>
 	 */
 	public static function fromForm(array $form): array {
@@ -55,7 +61,39 @@ class ScopeRules {
 			}
 			$scopes[] = $scope;
 		}
-		return ['scopes' => $scopes];
+		$groups = array_map(static fn (mixed $group): mixed => json_decode(is_string($group) ? $group : '', true), $column('people'));
+		$groups[] = $column('group');
+		$people = [];
+		foreach (array_filter($groups, static fn (mixed $group): bool => $group !== []) as $group) {
+			$people[self::groupKey($group)] ??= $group;
+		}
+		return ['scopes' => $scopes, 'people' => array_values($people)];
+	}
+
+	private static function groupKey(mixed $group): string {
+		if (is_array($group)) {
+			sort($group, SORT_STRING);
+		}
+		return (string)json_encode($group);
+	}
+
+	/**
+	 * @return array<string, string>
+	 */
+	private static function people(mixed $people): array {
+		if (!is_array($people) || !array_is_list($people) || count($people) > self::MAX_GROUPS) {
+			return ['people' => 'a list of at most ' . self::MAX_GROUPS . ' people and groups'];
+		}
+		foreach ($people as $group) {
+			$names = is_array($group) && array_is_list($group) ? array_filter($group, static fn (mixed $name): bool => is_string($name) && $name !== '') : [];
+			if ($names === [] || $names !== $group || array_unique($names) !== $names) {
+				return ['people' => 'a group needs different names'];
+			}
+		}
+		if (count(array_unique(array_map(self::groupKey(...), $people))) !== count($people)) {
+			return ['people' => 'two groups hold the same people'];
+		}
+		return [];
 	}
 
 	/**
@@ -92,7 +130,7 @@ class ScopeRules {
 			$keys !== $want => 'a scope needs exactly the keys ' . implode(', ', self::FIELDS),
 			!is_string($scope['name']) || !preg_match('/^[a-z0-9_-]+$/D', $scope['name']) => 'the name takes only a-z, 0-9, _ and -',
 			strlen($scope['name']) > self::MAX_NAME => 'the name has at most ' . self::MAX_NAME . ' characters',
-			!in_array($scope['by'], self::BYS, true) => 'the grouping must be year, trip or place',
+			!in_array($scope['by'], self::BYS, true) => 'the grouping must be year, trip, place or people',
 			!is_int($scope['min_photos']) || $scope['min_photos'] < 1 => 'the minimum of photos must be 1 or more',
 			!is_int($scope['share']) || $scope['share'] < 1 || $scope['share'] > 100 => 'the share must be in 1..100',
 			default => null,

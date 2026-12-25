@@ -70,8 +70,25 @@ def test_form_rows_become_scopes(runner):
     )
     [content] = _call(runner, "form", [form])
     trips = {"name": "trips", "by": "trip", "min_photos": 20, "share": 40}
-    assert content == {"scopes": [trips]}
+    assert content == {"scopes": [trips], "people": []}
     assert _call(runner, "check", [content]) == [[]]
+
+
+def test_ticked_people_become_groups(runner):
+    """The ticked names of a new group are one group; a second equal group goes."""
+    rows = [("p", "people", 1, 10)]
+    ada, both = ["Ada"], ["Ada", "Bo, B"]
+    ticked = [json.dumps(ada), json.dumps(both)]
+    for new, want in (
+        ([], [ada, both]),
+        (["Cy"], [ada, both, ["Cy"]]),
+        (["Bo, B", "Ada"], [ada, both]),
+    ):
+        [content] = _call(runner, "form", [_form(rows, people=ticked, group=new)])
+        assert content["people"] == want
+        assert _call(runner, "check", [content]) == [[]]
+    [content] = _call(runner, "form", [_form(rows, people=["Ada"])])
+    assert "people" in _call(runner, "check", [content])[0]
 
 
 @pytest.mark.parametrize(

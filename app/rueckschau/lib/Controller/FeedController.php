@@ -60,7 +60,7 @@ class FeedController extends Controller {
 			$best = array_keys($views[$result['id']]['best']);
 			$cover = current(array_diff($best, $covers)) ?: ($best[0] ?? null);
 			$covers[] = $cover;
-			$years[$result['year']][] = [
+			$years[$result['by'] === 'people' ? 'People' : $result['year']][] = [
 				'title' => FeedFiles::title($result),
 				'dates' => FeedFiles::dates($result),
 				'thumb' => $cover === null ? '' : $this->thumb($cover),
@@ -82,7 +82,7 @@ class FeedController extends Controller {
 			'hidden' => $hidden,
 			'gone' => ['count' => count($gone), 'url' => $this->urls->linkToRoute('rueckschau.feed.index', ['hidden' => 1])],
 			'years' => $years,
-			'headings' => array_unique(array_column($results, 'by')) !== ['year'],
+			'headings' => !in_array(array_unique(array_column($results, 'by')), [['year'], ['people']], true),
 			'settings' => $this->urls->linkToRoute('settings.PersonalSettings.index', ['section' => 'rueckschau']),
 		]);
 	}
@@ -148,7 +148,7 @@ class FeedController extends Controller {
 			'view' => $view,
 			'views' => array_map(static fn (string $v): array => [
 				'name' => $v, 'count' => count($views[$v]), 'url' => $link($v),
-			], FeedFiles::VIEWS),
+			], array_diff(FeedFiles::VIEWS, $found['by'] === 'people' ? ['delete'] : [])),
 			'days' => $days,
 			'reasons' => FileActions::WHY,
 			'more' => count($left) > count($ids) ? $link($view, ['after' => $places[end($ids)]]) : '',

@@ -36,9 +36,23 @@ class Personal implements ISettings {
 			is_array($scope) ? array_intersect_key($scope + $blank, $blank) : $blank,
 		);
 		$scopes = is_array($draft['scopes']) ? array_values($draft['scopes']) : [];
+		if (!in_array('people', array_column($scopes, 'by'), true)) {
+			$scopes[] = ScopeRules::DEFAULT[3];
+		}
+		$chosen = array_values(array_filter($draft['people'], is_array(...)));
+		$photos = $this->settings->people($userId);
+		$names = array_unique([...array_map('strval', array_keys($photos)), ...array_merge(...$chosen)]);
+		$group = static fn (array $people): array => [
+			'names' => implode(', ', $people),
+			'value' => json_encode($people),
+			'on' => in_array($people, $chosen, true),
+			'photos' => count($people) === 1 ? $photos[$people[0]] ?? 0 : null,
+		];
 		return new TemplateResponse('rueckschau', 'personal', [
+			'people' => array_map(static fn (string $name): array => $group([$name]), array_values($names)),
+			'groups' => array_map($group, array_values(array_filter($chosen, static fn (array $people): bool => count($people) > 1))),
 			'on' => $draft['on'],
-			'rows' => array_map($row, $scopes) ?: [$blank],
+			'rows' => array_map($row, $scopes),
 			'errors' => $draft['errors'],
 			'saved' => $draft['saved'] ?? false,
 			'bys' => ScopeRules::BYS,
@@ -57,12 +71,14 @@ class Personal implements ISettings {
 	}
 
 	/**
-	 * @return array{on: bool, scopes: list<array<string, mixed>>, errors: array<string, string>}
+	 * @return array{on: bool, scopes: list<array<string, mixed>>, people: list<list<string>>, errors: array<string, string>}
 	 */
 	private function stored(string $userId): array {
+		$file = $this->settings->file($userId);
 		return [
 			'on' => $this->settings->on($userId),
-			'scopes' => $this->settings->file($userId)['scopes'] ?? ScopeRules::DEFAULT,
+			'scopes' => $file['scopes'] ?? ScopeRules::DEFAULT,
+			'people' => $file['people'] ?? [],
 			'errors' => [],
 		];
 	}

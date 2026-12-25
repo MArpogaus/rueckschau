@@ -28,7 +28,8 @@ class FeedService {
 	}
 
 	/**
-	 * The results of the user by year, newest first. The keys album and
+	 * The results of the user by year, newest first, then the people with the
+	 * most photos first. The keys album and
 	 * album_name hold the album that the user saved the result to, null without one.
 	 *
 	 * @param bool $hidden only the results that the user hid, else only the others
@@ -51,7 +52,7 @@ class FeedService {
 				$found[] = $result + ['album' => $name === null ? null : $album, 'album_name' => $name];
 			}
 		}
-		$order = static fn (array $result): array => [$result['year'], -(int)array_search($result['by'], ScopeRules::BYS, true), $result['end'], $result['start']];
+		$order = static fn (array $result): array => $result['by'] === 'people' ? [0, $result['photos'], '', ''] : [$result['year'], -(int)array_search($result['by'], ScopeRules::BYS, true), $result['end'], $result['start']];
 		usort($found, static fn (array $a, array $b): int => $order($b) <=> $order($a) ?: $a['id'] <=> $b['id']);
 		return $found;
 	}

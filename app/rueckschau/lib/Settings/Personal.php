@@ -7,39 +7,31 @@ namespace OCA\Rueckschau\Settings;
 use OCA\Rueckschau\Service\FeedSettings;
 use OCA\Rueckschau\Service\ScopeRules;
 use OCP\AppFramework\Http\TemplateResponse;
-use OCP\ISession;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
 use OCP\Settings\ISettings;
 
 class Personal implements ISettings {
-	public const DRAFT = 'rueckschau-draft';
-
 	public function __construct(
 		private FeedSettings $settings,
 		private IUserSession $session,
-		private ISession $store,
 		private IURLGenerator $urls,
 	) {
 	}
 
 	public function getForm(): TemplateResponse {
 		$userId = $this->session->getUser()->getUID();
-		$draft = $this->store->get(self::DRAFT);
-		$this->store->remove(self::DRAFT);
-		if (!is_array($draft)) {
-			$draft = $this->stored($userId);
-		}
+		$stored = $this->stored($userId);
 		$blank = array_fill_keys(ScopeRules::FIELDS, '');
 		$row = static fn (mixed $scope): array => array_map(
 			static fn (mixed $value): string => is_scalar($value) ? (string)$value : '',
 			is_array($scope) ? array_intersect_key($scope + $blank, $blank) : $blank,
 		);
-		$scopes = is_array($draft['scopes']) ? array_values($draft['scopes']) : [];
+		$scopes = array_values($stored['scopes']);
 		if (!in_array('people', array_column($scopes, 'by'), true)) {
 			$scopes[] = ScopeRules::DEFAULT[3];
 		}
-		$chosen = array_values(array_filter($draft['people'], is_array(...)));
+		$chosen = array_values(array_filter($stored['people'], is_array(...)));
 		$photos = $this->settings->people($userId);
 		$names = array_unique([...array_map('strval', array_keys($photos)), ...array_merge(...$chosen)]);
 		$group = static fn (array $people): array => [
@@ -51,10 +43,8 @@ class Personal implements ISettings {
 		return new TemplateResponse('rueckschau', 'personal', [
 			'people' => array_map(static fn (string $name): array => $group([$name]), array_values($names)),
 			'groups' => array_map($group, array_values(array_filter($chosen, static fn (array $people): bool => count($people) > 1))),
-			'on' => $draft['on'],
+			'on' => $stored['on'],
 			'rows' => array_map($row, $scopes),
-			'errors' => $draft['errors'],
-			'saved' => $draft['saved'] ?? false,
 			'bys' => ScopeRules::BYS,
 			'max_name' => ScopeRules::MAX_NAME,
 			'action' => $this->urls->linkToRoute('rueckschau.settings.save'),
@@ -71,7 +61,7 @@ class Personal implements ISettings {
 	}
 
 	/**
-	 * @return array{on: bool, scopes: list<array<string, mixed>>, people: list<list<string>>, errors: array<string, string>}
+	 * @return array{on: bool, scopes: list<array<string, mixed>>, people: list<list<string>>}
 	 */
 	private function stored(string $userId): array {
 		$file = $this->settings->file($userId);
@@ -79,7 +69,6 @@ class Personal implements ISettings {
 			'on' => $this->settings->on($userId),
 			'scopes' => $file['scopes'] ?? ScopeRules::DEFAULT,
 			'people' => $file['people'] ?? [],
-			'errors' => [],
 		];
 	}
 }

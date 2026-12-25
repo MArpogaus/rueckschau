@@ -157,6 +157,7 @@ def _ids(page):
     return [q["fileId"][0] for q in _previews(page)]
 
 
+SETTINGS = "/apps/rueckschau/settings"
 FEED_USER = "zz-feed-test"
 FEED_FILES = ("a", "b", "c", "d", "e", "f")
 FOREIGN = 2_000_000_000
@@ -205,6 +206,12 @@ def _post(feed_user, path, data=None, headers=None):
     assert error.code == 303, (path, data, error.code, error.read()[:300])
     target = urllib.parse.urlparse(error.headers["Location"])
     return urllib.parse.unquote(target.path), urllib.parse.parse_qs(target.query)
+
+
+def _save(feed_user, data):
+    """Post the settings form; return the status and the errors by place."""
+    status, body = _feed_http(feed_user, SETTINGS, data, csrf=True)
+    return status, json.loads(body)["errors"]
 
 
 def _decisions():
@@ -774,11 +781,11 @@ def test_settings_offer_the_named_people(feed, feed_user):
         found = re.findall(r"([^>]+) <small>(\d+)</small></label>", page)
         assert found == [("Ada &lt;A&gt;", "2"), ("Bo", "1")]
 
-        _post(feed_user, "/apps/rueckschau/settings", {**form, "by[]": ["year"]})
+        assert _save(feed_user, {**form, "by[]": ["year"]})[0] == 422
         assert json.loads(_occ("rueckschau:user", FEED_USER)) == {}
 
         form["group[]"] = ["Ada <A>", "Bo"]
-        _post(feed_user, "/apps/rueckschau/settings", form)
+        assert _save(feed_user, form) == (200, [])
         stored = json.loads(_occ("rueckschau:user", FEED_USER))["people"]
         assert stored == [["Ada <A>"], ["Ada <A>", "Bo"]]
         page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
@@ -787,7 +794,7 @@ def test_settings_offer_the_named_people(feed, feed_user):
 
         _write_sql("DELETE FROM oc_recognize_face_clusters WHERE id < 0;")
         form["people[]"], form["group[]"] = [json.dumps(stored[1])], []
-        _post(feed_user, "/apps/rueckschau/settings", form)
+        assert _save(feed_user, form) == (200, [])
         page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
         ticked = re.findall(r'name="people\[\]" value="([^"]+)" checked', page)
         assert [json.loads(html.unescape(v)) for v in ticked] == [stored[1]]
@@ -831,6 +838,7 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     """The form stores nothing with an error and the checked rows without one."""
     page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
     assert 'value="trips"' in page
+    assert 'name="requesttoken"' in page
     rule = "Rückschau needs 3 years with at least 50 favorites each."
     assert rule in page
     assert re.search(r'name="on" value="1"\s+checked', page) is None
@@ -839,19 +847,18 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
         "min_photos[]": ["1", "20"],
         "share[]": ["30", "40"],
     }
-    target, _ = _post(
-        feed_user,
-        "/apps/rueckschau/settings",
-        {"on": "1", "name[]": ["year", "Bad"], **rows},
-    )
-    assert target.endswith("/settings/user/rueckschau")
+    assert _feed_http(feed_user, SETTINGS, {"name[]": ["year"], **rows})[0] == 412
+    status, errors = _save(feed_user, {"on": "1", "name[]": ["year", "Bad"], **rows})
+    assert status == 422
+    assert errors == {"scopes.1": "the name takes only a-z, 0-9, _ and -"}
     assert json.loads(_occ("rueckschau:user", FEED_USER)) == {}
     assert FEED_USER not in _occ("rueckschau:users").split()
+    page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
+    assert 'value="Bad"' not in page
 
-    _post(
-        feed_user,
-        "/apps/rueckschau/settings",
-        {"on": "1", "name[]": ["year", "trips", ""], **rows},
+    assert _save(feed_user, {"on": "1", "name[]": ["year", "trips", ""], **rows}) == (
+        200,
+        [],
     )
     assert json.loads(_occ("rueckschau:user", FEED_USER)) == {
         "scopes": [
@@ -887,7 +894,7 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
         "min_photos[]": ["1", "20", "20", "20"],
         "share[]": ["10", "25", "25", "10"],
     }
-    _post(feed_user, "/apps/rueckschau/settings", {"on": "1", **defaults})
+    assert _save(feed_user, {"on": "1", **defaults}) == (200, [])
     assert json.loads(_occ("rueckschau:user", FEED_USER)) == {}
     big = {
         "name[]": ["year"],
@@ -895,17 +902,14 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
         "min_photos[]": ["1000000"],
         "share[]": ["30"],
     }
-    _post(feed_user, "/apps/rueckschau/settings", {"on": "1", **big})
+    assert _save(feed_user, {"on": "1", **big}) == (200, [])
     stored = json.loads(_occ("rueckschau:user", FEED_USER))["scopes"]
     assert [s["min_photos"] for s in stored] == [1000000]
-    _post(
-        feed_user,
-        "/apps/rueckschau/settings",
-        {"on": "1", **big, "name[]": ["a" * 33]},
-    )
+    status, errors = _save(feed_user, {"on": "1", **big, "name[]": ["a" * 33]})
+    assert (status, list(errors)) == (422, ["scopes.0"])
     assert json.loads(_occ("rueckschau:user", FEED_USER))["scopes"] == stored
 
-    _post(feed_user, "/apps/rueckschau/settings", {"name[]": ["year"], **rows})
+    assert _save(feed_user, {"name[]": ["year"], **rows}) == (200, [])
     assert FEED_USER not in _occ("rueckschau:users").split()
 
 

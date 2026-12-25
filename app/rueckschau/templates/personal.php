@@ -4,15 +4,11 @@ declare(strict_types=1);
 
 style('rueckschau', 'admin');
 script('rueckschau', 'personal');
-$errors = $_['errors'];
 ?>
 <div id="rueckschau" class="section">
 	<h2>Rückschau</h2>
-	<?php if ($_['saved']): ?>
-		<p class="notice" role="status">Saved.<?php if ($_['on']): ?> The next night uses these settings.<?php endif; ?></p>
-	<?php elseif ($errors !== []): ?>
-		<p class="notice error" role="alert">Nothing is saved. Fix the marked entries.</p>
-	<?php endif; ?>
+	<div data-saved role="status"></div>
+	<div data-failed role="alert"></div>
 	<form method="post" action="<?php p($_['action']); ?>">
 		<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 		<p>
@@ -28,8 +24,7 @@ $errors = $_['errors'];
 			<p>A scene is a group of similar photos. A collection picks one photo from each of its best scenes: at least 10 picks when it has 10 scenes, and at most 500. For a trip, the best photo of each day goes before a second one of the same day. For people, the years take turns.</p>
 			<p>A row with an empty name is left out. When you rename a row, the collections that you hid under the old name come back. The saved ones lose the link to their album. To remove a collection of people, untick it below.</p>
 		</details>
-		<?php if (isset($errors['scopes'])): ?><p class="error"><?php p($errors['scopes']); ?></p><?php endif; ?>
-		<?php foreach ($_['rows'] as $row => $scope): ?>
+			<?php foreach ($_['rows'] as $scope): ?>
 			<fieldset>
 				<label>Name
 					<input type="text" name="name[]" value="<?php p($scope['name']); ?>" pattern="[a-z0-9_\-]+" maxlength="<?php p($_['max_name']); ?>" title="Only a-z, 0-9, _ and -, at most <?php p($_['max_name']); ?> characters">
@@ -48,12 +43,10 @@ $errors = $_['errors'];
 					<input type="number" name="share[]" value="<?php p($scope['share']); ?>" min="1" max="100">
 				</label>
 				<button type="button" data-remove>Remove</button>
-				<?php if (isset($errors["scopes.$row"])): ?><p class="error"><?php p($errors["scopes.$row"]); ?></p><?php endif; ?>
 			</fieldset>
 		<?php endforeach; ?>
 		<p><button type="button" data-add>Add a row</button></p>
-		<h3>People</h3>
-		<?php if (isset($errors['people'])): ?><p class="error"><?php p(ucfirst($errors['people'])); ?>.</p><?php endif; ?>
+		<h3 id="rueckschau-people">People</h3>
 		<?php if ($_['people'] === []): ?>
 			<p>Name people in Memories first. Then you can choose them here.</p>
 		<?php else: ?>

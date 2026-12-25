@@ -152,14 +152,6 @@ class FileActions {
 	}
 
 	/**
-	 * Clean a text for an album name: no control characters, no slash and
-	 * single spaces.
-	 */
-	public static function cleanName(string $text): string {
-		return trim(preg_replace('/[\x00-\x1f\x7f\/\s]+/u', ' ', $text) ?? '');
-	}
-
-	/**
 	 * Delete each candidate that passes deleteVerdicts through Nextcloud, so
 	 * that the trash app and the listeners of other apps see the delete. The
 	 * trash app deletes a file for good when its move fails or another app

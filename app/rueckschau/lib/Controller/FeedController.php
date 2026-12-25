@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Controller;
 
-use OCA\Rueckschau\Service\FileActions;
-use OCA\Rueckschau\Service\ScopeRules;
+use OCA\Rueckschau\Service\Albums;
 use OCA\Rueckschau\Service\FeedException;
 use OCA\Rueckschau\Service\FeedFiles;
 use OCA\Rueckschau\Service\FeedService;
 use OCA\Rueckschau\Service\FeedSettings;
+use OCA\Rueckschau\Service\FileActions;
+use OCA\Rueckschau\Service\ScopeRules;
 use OCA\Viewer\Event\LoadViewer;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
@@ -32,6 +33,8 @@ class FeedController extends Controller {
 		string $appName,
 		IRequest $request,
 		private FeedService $feed,
+		private Albums $albums,
+		private FileActions $actions,
 		private FeedSettings $settings,
 		private IURLGenerator $urls,
 		private IUserSession $session,
@@ -110,7 +113,7 @@ class FeedController extends Controller {
 		$ids = array_slice(array_keys($left), 0, self::PHOTOS);
 		$favorites = array_flip($this->feed->favorites($userId));
 		$candidates = $view === 'delete' ? array_intersect_key($views['delete'], array_flip($ids)) : [];
-		$verdicts = $this->feed->deleteVerdicts($userId, $candidates);
+		$verdicts = $this->actions->deleteVerdicts($userId, $candidates);
 		$details = $this->feed->details($userId, [...$ids, ...array_column($candidates, 'keeper')]);
 		if (class_exists(LoadViewer::class)) {
 			$this->events->dispatchTyped(new LoadViewer());
@@ -133,7 +136,7 @@ class FeedController extends Controller {
 				'keeper' => isset($candidates[$id]) ? $this->photo($candidates[$id]['keeper'], $details) : null,
 			];
 		}
-		$names = $this->feed->albumNames($userId);
+		$names = $this->albums->names($userId);
 		$album = $act === 'album' && in_array($album, $names, true) ? $album : null;
 		$saved = $found['album_name'];
 		return new TemplateResponse('rueckschau', 'result', [
@@ -143,7 +146,7 @@ class FeedController extends Controller {
 			'open' => $found['open'],
 			'saved' => $saved,
 			'savedUrl' => $saved === null ? '' : $this->memories($userId, $saved),
-			'new' => $saved === null ? 0 : count($this->feed->newPicks($userId, $found['album'], array_keys($views['picks']))),
+			'new' => $saved === null ? 0 : count($this->albums->newPicks($userId, $found['album'], array_keys($views['picks']))),
 			'albums' => $names,
 			'view' => $view,
 			'views' => array_map(static fn (string $v): array => [
@@ -183,7 +186,7 @@ class FeedController extends Controller {
 			$stay = array_keys($done['refused']);
 			$query = ['act' => $action, 'done' => $done['done'], 'why' => array_count_values($done['refused'])]
 				+ array_filter(['deleted' => $done['deleted'] ?? 0, 'known' => $done['known'] ?? 0])
-				+ ($action === 'album' ? ['album' => FeedService::albumName($album)] : []);
+				+ ($action === 'album' ? ['album' => Albums::name($album)] : []);
 		} catch (FeedException $e) {
 			$query = ['error' => $e->why];
 		}
@@ -237,7 +240,7 @@ class FeedController extends Controller {
 	}
 
 	private function memories(string $userId, string $album): string {
-		return $this->feed->memories($userId) ? $this->urls->linkToRoute('memories.Page.albums', ['id' => "$userId/$album"]) : '';
+		return $this->albums->memories($userId) ? $this->urls->linkToRoute('memories.Page.albums', ['id' => "$userId/$album"]) : '';
 	}
 
 	private function back(array $query): RedirectResponse {

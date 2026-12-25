@@ -165,7 +165,7 @@ ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
 The first run indexes all years of all users, 45 minutes each night.
 The last quarter of the hour is for the feeds. A photo joins the feed
 once it has its index row. Until a year has all rows, its results show
-"Still growing", and the user cannot save or hide them. While the budget has
+"Still growing", and the user can save but not hide them. While the budget has
 time left, the feed of a user runs its taste check when the check is
 due. Else the check waits for the next night. The run deletes the state
 of each user who turned the feed off.

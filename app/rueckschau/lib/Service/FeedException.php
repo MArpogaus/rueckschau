@@ -16,7 +16,7 @@ class FeedException extends RuntimeException {
 		'trash_runs' => 'your last move to the trash was still running, so this click did nothing',
 		'action' => 'the action is unknown',
 		'gone' => 'this collection changed or is no longer in Rückschau',
-		'open' => 'this collection still grows, so you can save, hide or extend it later',
+		'open' => 'this collection still grows, so you can hide it later',
 	];
 
 	public function __construct(

@@ -89,7 +89,7 @@ $state = match (true) {
 							<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 							<button type="submit" name="action" value="show" aria-label="Show <?php p($card['title']); ?>, <?php p($card['dates']); ?> again">Show again</button>
 						</form>
-					<?php elseif (!$card['open']): ?>
+					<?php else: ?>
 						<details class="menu">
 							<summary aria-label="More for <?php p($card['title']); ?>, <?php p($card['dates']); ?>"><?php $icon('more'); ?></summary>
 							<form method="post" action="<?php p($card['action']); ?>">
@@ -100,7 +100,7 @@ $state = match (true) {
 								<?php else: ?>
 									<button type="submit" name="action" value="unlink" class="quiet">Unlink album</button>
 								<?php endif; ?>
-								<button type="submit" name="action" value="hide" class="quiet">Hide collection</button>
+								<?php if (!$card['open']): ?><button type="submit" name="action" value="hide" class="quiet">Hide collection</button><?php endif; ?>
 							</form>
 						</details>
 					<?php endif; ?>

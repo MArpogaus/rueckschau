@@ -218,7 +218,9 @@ class FeedService {
 		if ($result === null) {
 			return false;
 		}
-		self::closed($result);
+		if ($result['open']) {
+			throw new FeedException('open');
+		}
 		return $this->decisions->add($userId, Decisions::HIDDEN_RESULT, [$id]) === 1;
 	}
 
@@ -264,7 +266,6 @@ class FeedService {
 		if ($result === null || $result['album'] !== null) {
 			return false;
 		}
-		self::closed($result);
 		$picks = $this->picks($userId, $id);
 		$own = $this->actions->ownFiles($userId, $picks);
 		if ($own === []) {
@@ -295,7 +296,6 @@ class FeedService {
 		if ($result === null || $result['album'] === null) {
 			return null;
 		}
-		self::closed($result);
 		$picks = $this->picks($userId, $id);
 		$added = $this->actions->addToAlbum($userId, $result['album'], $this->newPicks($userId, $result['album'], $picks));
 		$this->offer($userId, $result['album'], $picks);
@@ -353,18 +353,6 @@ class FeedService {
 			return $names;
 		} catch (FeedException) {
 			return [];
-		}
-	}
-
-	/**
-	 * An open result takes no save and no hide: its period has not ended, or the index lacks photos of its year.
-	 *
-	 * @param array<string, mixed> $result
-	 * @throws FeedException
-	 */
-	private static function closed(array $result): void {
-		if ($result['open']) {
-			throw new FeedException('open');
 		}
 	}
 

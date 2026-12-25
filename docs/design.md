@@ -348,9 +348,9 @@ photo counts with its reason.
 
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user
-cannot save, hide or extend it, and the app refuses each, since a later night
-still adds photos. The actions on its photos work. A hidden result leaves
-the feed. The filter "Hidden" lists these results, and "Show again" brings one back.
+can save it and later add its new picks, but the app refuses to hide it.
+The actions on its photos work. A hidden result leaves the feed. The filter
+"Hidden" lists these results, and "Show again" brings one back.
 
 A saved result becomes a new album of the Photos app with the picks that
 the user owns and did not hide. The album name is the title of the result.

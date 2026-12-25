@@ -186,11 +186,13 @@ the containers. A log alert rule reports a failed
 
 ### 2.4 Trash
 
-The view `delete` of the feed (2.5) is the only path to the trash.
+The page "Clean up" (2.5) is the only path to the trash.
 `FileActions::trash` is the write path. It checks each id again
 when the user clicks:
 
-- The id is a delete candidate of the view.
+- The id is a candidate of the scene that the user clicked: the view
+  `delete` of the library names the keeper of the click for it.
+- The feed files are those of the page. After a newer run, nothing goes.
 - The file exists in the files of the user, and the user owns it.
 - The file is not a favorite of any user, also not of a user who sees it
   through a share. After a database error, nothing goes.
@@ -248,7 +250,7 @@ The trash retention of the host (`trashbin_retention_obligation`) also
 removes trashed files after its time. With the default retention,
 Nextcloud also removes the oldest trashed files when the trash needs
 space, at any age. With a quota, the trash can fill half of the free
-space of the user. The view says so. A delete for good adds a warning
+space of the user. The page says so. A delete for good adds a warning
 with the file id to the log of Nextcloud.
 
 ### 2.5 Feed for each user
@@ -351,21 +353,44 @@ blurred on a dense screen. A click opens the photo in the Viewer app,
 which also loads the next photos at its end. The page gives the Viewer
 no permission to edit or delete, since the trash checks of 2.4 must
 run. Without the Viewer, the click opens the Files app.
-A keeper can stand beside more than one candidate. The Viewer tells the
-photos of its list apart by name and source, so both end with the
-position of the photo.
 
-The view `delete` has the name "Weak shots" and shows each candidate
-beside its keeper. People have no such view: their weak shots are in the
-other results. A candidate that must stay shows the reason and
-has a locked checkbox. "Select all" also loads the rest of the view and
+"Select all" also loads the rest of the view and
 selects each new photo. An empty selection or an action on photos stops it.
 The user can select photos and then add them to the favorites, add them to
-an album by name or hide them. On the view `delete`, the user can also move
-them to the trash. An album takes only the files that the user owns, as an
-album of the Photos app does. The page sends the ids in parts of 50, so a
-large selection meets no limit of PHP or the proxy. Hidden and trashed
-photos leave the page. Each refused photo counts with its reason.
+an album by name or hide them. An album takes only the files that the user
+owns, as an album of the Photos app does. The page sends the ids in parts
+of 50, so a large selection meets no limit of PHP or the proxy. Hidden and
+trashed photos leave the page. Each refused photo counts with its reason.
+
+The section "Whole library" stands first on the page `/feed`. It shows the
+result `library:all` of the engine as two cards:
+
+- "Best of everything" opens the views `picks` and `best` like those of
+  the other results.
+- "Clean up" opens the page `/cleanup`. It shows the view `delete` by
+  scene: the candidates of one keeper beside this keeper. The largest
+  scene comes first. No other result has this view.
+
+A scene of the page "Clean up" has one button for the trash and one to
+keep all. The page checks each candidate, and the user unchecks the ones
+to keep. A candidate that must stay shows the reason and has a locked
+checkbox. A scene without a photo that can go does not show, and no
+candidate in a protected folder does. One call handles one scene and
+names its keeper and the time of the feed files. So an old page or a
+fault of the script moves no photo of another scene.
+
+After a click, the keeper and the kept candidates get the decision
+`photo-hidden` for the view `delete`. So they never come back as weak
+shots, also when a later run names another keeper. The scene becomes one
+line with an undo. The undo restores the files with the trash app, which
+gives a file another name when a new file has the old one. It also
+removes the new decisions.
+
+The user can narrow the library to folders. The user value `folders`
+holds them, and an empty list means all files. It applies when a page
+opens and needs no new run. The picks are then the first 500 photos of
+the view `best` in these folders. A folder that does not exist gives an
+error, and the app stores nothing.
 
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user
@@ -435,11 +460,11 @@ Style of the pages:
 
 - The photos have the most space. A page has at most one primary button,
   and red marks only the move to the trash.
-- The view `delete` opens with no selection, and the button names the
-  number of photos.
+- The page "Clean up" opens with each candidate checked. The button of a
+  scene names the number of photos, and an undo follows each click.
 - Rules in long texts stay closed until the user opens them. The words
   are those of the user: a result is a "collection", a motive is a
-  "scene", and the view `delete` is "Weak shots".
+  "scene", and a delete candidate is a "weak shot".
 - Colors come only from the variables of Nextcloud, so each theme works.
   A color never carries a meaning alone: an icon or a word is with it.
 - A control is 36 pixels high, and 44 on a touch screen. On a phone, the
@@ -458,7 +483,8 @@ Style of the pages:
   user with own files and feed files. They check the order, the views,
   each action, the CSRF check and the settings form. Deleting the user
   deletes its decisions.
-- Trash on the dev stack (`test/test_app.py`): a trashed candidate is
+- Trash on the dev stack (`test/test_app.py`): a click moves only the shots
+  of its scene, and an undo replaces no file. A trashed candidate is
   in the trash and restores, and the next feed files show it again. A
   favorite stays, and so does a candidate
   in a protected folder or in an album. Photos of one name, Live Photos
@@ -471,9 +497,9 @@ Style of the pages:
 - Pure logic with the php command and stand-ins for the types of
   Nextcloud: the reader of `photos.tsv` (`test/test_feed_files.py`) and
   the protected folders (`test/test_folders.py`). They run in CI.
-- The settings form in a browser (`test/test_personal_js.py`): the
-  template and `personal.js` with a mocked answer. The test skips
-  without Playwright.
+- The settings form and the page "Clean up" in a browser
+  (`test/test_personal_js.py`, `test/test_library_js.py`): the templates
+  and the scripts with a mocked answer. The tests skip without Playwright.
 - CI compares the golden files with the files of the engine tag in
   `test/golden/ENGINE`.
 - `export.sql` against the dev stack, per NC major.

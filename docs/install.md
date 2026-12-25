@@ -154,16 +154,16 @@ The next nights build the index again.
 
 ## Trash
 
-The view `delete` of the feed moves the checked photos to the trash of
-the user, and the user can restore them. The trash app must be on for
-the user. If it is off, the page says so at each photo, and nothing goes. The view keeps a photo
-that is in an album or larger than the trash takes. When the trash app
+The page "Clean up" moves the weak shots that the user checked to the
+trash of the user. An undo restores them. The trash app must be on for
+the user, else nothing goes. A photo stays when it is a favorite, is in an
+album or is larger than the trash takes. When the trash app
 deletes a photo for good, for example because its move failed, the
 page says so.
 
 Set the protected folders in the administration settings of the app,
 one folder per line, relative to the files of the user, for example
-`/Documents`. The view "Weak shots" never moves a file in these
+`/Documents`. The page "Clean up" never moves a file in these
 folders or below them to the trash. The line `/` protects all photos,
 and so does a line with `.` or `..` as a folder. The list is empty by
 default. Set it before the users see the feed.

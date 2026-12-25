@@ -7,8 +7,9 @@
 The Nextcloud side of photosieve. The engine
 [photosieve](https://github.com/MArpogaus/photosieve) makes a feed of
 results for each user. A result holds the best photos of a year, a trip,
-a place or some people, and the weak shots. This repository connects
-the engine to a Nextcloud server.
+a place or some people. The whole library has its best photos and the
+weak shots of each scene. This repository connects the engine to a
+Nextcloud server.
 
 - `sql/export.sql` exports the photo manifest of one Nextcloud user in a
   read-only session.
@@ -20,7 +21,7 @@ the engine to a Nextcloud server.
 - `app/rueckschau` is the Nextcloud app. The page "Rückschau" shows each
   user the feed of the nightly run: the results of the scopes of the
   user. The user saves a result as album, hides it, or acts on single
-  photos. The personal settings hold the scopes of the user. The
+  photos. The page "Clean up" moves weak shots to the trash. The personal settings hold the scopes of the user. The
   administration settings show the state of the last run and hold the
   protected folders.
 - `test/golden/columns.txt` lists the manifest columns, a copy of the

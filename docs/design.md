@@ -340,8 +340,8 @@ position of the photo.
 
 The view `delete` has the name "Weak shots" and shows each candidate
 beside its keeper. A candidate that must stay shows the reason and
-has a locked checkbox. "Select all" first loads the rest of the view.
-An empty selection or an action on photos stops it.
+has a locked checkbox. "Select all" also loads the rest of the view and
+selects each new photo. An empty selection or an action on photos stops it.
 The user can select photos and then add them to the favorites, add them to
 an album by name or hide them. On the view `delete`, the user can also move
 them to the trash. An album takes only the files that the user owns, as an

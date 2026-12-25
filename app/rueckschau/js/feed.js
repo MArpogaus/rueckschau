@@ -61,6 +61,9 @@ const more = () => {
 		return Promise.resolve()
 	}
 	loading ??= page(next.querySelector('a').href).then((found) => {
+		if (root().querySelector('[data-all]').disabled) {
+			found.querySelectorAll('.grid input:not(:disabled)').forEach((box) => { box.checked = true })
+		}
 		found.querySelectorAll('#photos section').forEach((section) => {
 			const last = all('#photos section').pop()
 			if (last?.dataset.day === section.dataset.day) {
@@ -81,14 +84,14 @@ const extend = () => more().catch(() => complain('More photos could not load. Us
 
 const select = async (button) => {
 	button.disabled = true
+	boxes().forEach((box) => { box.checked = true })
 	count()
 	try {
 		while (button.disabled && root().querySelector('.more')) {
 			await more()
 		}
-		button.disabled && boxes().forEach((box) => { box.checked = true })
 	} catch {
-		complain('Some photos could not load, so nothing new is selected. Try again.')
+		complain('Some photos could not load. Only the loaded ones are selected.')
 	} finally {
 		button.disabled = false
 		count()

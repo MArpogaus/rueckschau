@@ -374,7 +374,7 @@ def _stage_feed(tmp_path, results, rows, taken=None):
                 pair = (str(fileid), str(keeper[0]))
                 last = [keeper[0], *(etags.get(i, "") for i in pair)]
             at = TAKEN.format(*divmod(rank, 60)) if taken is None else taken[rank]
-            cells = [result, view, rank, fileid, 0.5, *last, at]
+            cells = [result, view, rank, fileid, *last, at]
             lines.append("\t".join(str(cell) for cell in cells) + "\n")
     (tmp_path / "results.json").write_text(json.dumps({"results": results}))
     columns = (REPO / "test" / "golden" / "feed_columns.txt").read_text().split()

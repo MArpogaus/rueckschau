@@ -26,13 +26,11 @@ def _executable(path, body):
 def run(tmp_path):
     """Return a function that runs a copy of rueckschau-run.sh with stand-ins.
 
-    The state holds a params.yaml, and the user list holds ``anna`` unless
-    ``FEED_USERS`` says otherwise.
+    The user list holds ``anna`` unless ``FEED_USERS`` says otherwise.
     """
     bin_dir, state = tmp_path / "bin", tmp_path / "state"
     bin_dir.mkdir()
     state.mkdir()
-    (state / "params.yaml").write_text("years: [2024]\n")
     shutil.copy(REPO / "host" / "rueckschau-run.sh", bin_dir / "rueckschau-run.sh")
     log = tmp_path / "bridge.log"
     _executable(
@@ -312,7 +310,7 @@ def test_feed_runs_each_user_in_an_own_state(run):
     for uid in ("anna", "bob"):
         home = state / "users" / uid
         assert (home / "scopes.yaml").read_text() == file + "\n"
-        assert (home / "params.yaml").read_text() == "years: [2024]\n"
+        assert not (home / "params.yaml").exists()
         assert (home / "export" / "manifest.tsv").read_text() == "1\tx\n2\tx\n"
     exports = [c for c in run.podman_calls() if c.startswith("exec -i")]
     assert [re.findall(r"-v (uid=\S+)", c) for c in exports] == [
@@ -321,11 +319,11 @@ def test_feed_runs_each_user_in_an_own_state(run):
     ]
     verbs = [a[a.index("img") + 1 :] for a in _engine_calls(run)]
     assert verbs[1:] == [["feed", "--check"]] * 2
-    assert verbs[0][1:3] == ["--all-years", "--deadline"]
+    assert verbs[0][:2] == ["index", "--deadline"]
     union = state / "union"
     assert f"{union}:/state:Z" in _engine_calls(run)[0]
     assert (union / "export" / "manifest.tsv").read_text() == "1\tx\n2\tx\n"
-    assert (union / "params.yaml").read_text() == "years: [2024]\n"
+    assert [p.name for p in union.iterdir()] == ["export"]
     for uid, call in zip(("anna", "bob"), _engine_calls(run)[1:], strict=True):
         assert f"{state}/users/{uid}:/state:Z" in call
     assert all(f"{state}/index:/index:Z" in call for call in _engine_calls(run))
@@ -364,7 +362,7 @@ def test_spent_budget_runs_the_feed_without_the_check(run):
     assert proc.returncode == 0, proc.stderr
     verbs = [a[a.index("img") + 1 :] for a in _engine_calls(run)]
     assert [v[0] for v in verbs] == ["index", "feed"]
-    assert verbs[0][3] == "60"
+    assert verbs[0][2] == "60"
     assert verbs[1] == ["feed"]
     assert calls[-1] == "status done 1 user in 0 min"
 
@@ -464,14 +462,6 @@ def test_user_list_failure_fails_the_run(run):
     assert proc.returncode == 2
     assert "cannot list the users of the feed" in proc.stderr
     assert calls == ["status running", "status failed"]
-
-
-def test_feed_needs_params(run):
-    """Without params.yaml in the state the feed run stops."""
-    (run.state / "params.yaml").unlink()
-    proc, _, state = run()
-    assert proc.returncode == 2
-    assert f"{state}/params.yaml is missing" in proc.stderr
 
 
 FEED_HEADER = (

@@ -22,7 +22,7 @@ TAKEN = "2020-05-01 10:00:0{}"
 
 def _row(result, view, rank, fileid, keeper="0", taken=None, etags=("", "")):
     taken = taken or TAKEN.format(rank)
-    cells = [result, view, rank, fileid, "0.5", keeper, *etags, taken]
+    cells = [result, view, rank, fileid, keeper, *etags, taken]
     return dict(zip(COLUMNS, map(str, cells), strict=True))
 
 

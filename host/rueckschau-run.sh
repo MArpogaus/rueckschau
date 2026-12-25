@@ -67,7 +67,7 @@ start() {
 	job=
 	return "$rc"
 }
-contract=11
+contract=12
 exec {answer}> >(head -c 16 >"$state/contract.txt")
 reader=$!
 start contract "$image" contract </dev/null >&"$answer" || true
@@ -121,7 +121,6 @@ engine_in() {
 export_user() {
 	local uid=$1 dir=$state/users/$1
 	mkdir -p "$dir"
-	cp "$state/params.yaml" "$dir/params.yaml" || return 1
 	occ rueckschau:user -- "$uid" >"$dir/scopes.yaml.tmp" || return 1
 	mv "$dir/scopes.yaml.tmp" "$dir/scopes.yaml" || return 1
 	export_files "$uid" "$dir"
@@ -144,15 +143,13 @@ oldest_check() {
 index_users() {
 	local union=$state/union left
 	mkdir -p "$union/export"
-	cp "$state/params.yaml" "$union/params.yaml" || return 1
 	awk -F '\t' '!seen[$1]++' "$@" /dev/null >"$union/export/manifest.tsv" || return 1
 	[[ -s $union/export/manifest.tsv ]] || return 0
 	left=$((budget - budget / 4 - SECONDS))
 	((left >= 60)) || left=60
-	engine_in "$union" index --all-years --deadline "$left"
+	engine_in "$union" index --deadline "$left"
 }
 
-[[ -f $state/params.yaml ]] || die "$state/params.yaml is missing"
 list=$(occ rueckschau:users) || die "cannot list the users of the feed"
 users=()
 [[ -z $list ]] || mapfile -t users <<<"$list"

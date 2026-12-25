@@ -25,7 +25,7 @@ instanceid=$(config instanceid)
 [[ $instanceid =~ ^[a-z0-9]+$ ]] || die "bad instanceid"
 dir="$data/appdata_$instanceid/rueckschau"
 feed_max=268435456
-feed_header=$'result\tview\trank\tfileid\tscore\tkeeper\tetag\tkeeper_etag\ttaken'
+feed_header=$'result\tview\trank\tfileid\tkeeper\tetag\tkeeper_etag\ttaken'
 
 stage() {
 	www sh -c 'umask 027 && mkdir -p "$1" && tmp=$(mktemp "$1/$2.XXXXXX") && cat >"$tmp" && echo "$tmp"' sh "$1" "$2"

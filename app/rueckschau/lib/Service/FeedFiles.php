@@ -6,7 +6,7 @@ namespace OCA\Rueckschau\Service;
 
 class FeedFiles {
 	public const VIEWS = ['picks', 'best', 'delete'];
-	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper', 'etag', 'keeper_etag', 'taken'];
+	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'keeper', 'etag', 'keeper_etag', 'taken'];
 	private const TAKEN = '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D';
 	public const RESULT_ID = '/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D';
 
@@ -43,7 +43,7 @@ class FeedFiles {
 		$found = array_fill_keys($ids, array_fill_keys($views, []));
 		$this->scan($userId, $ids, static function (array $cells) use (&$found): void {
 			if (isset($found[$cells[0]][$cells[1]])) {
-				$found[$cells[0]][$cells[1]][(int)$cells[2]] = [(int)$cells[3], ['taken' => $cells[8], 'keeper' => (int)$cells[5], 'etag' => $cells[6], 'keeper_etag' => $cells[7]]];
+				$found[$cells[0]][$cells[1]][(int)$cells[2]] = [(int)$cells[3], ['taken' => $cells[7], 'keeper' => (int)$cells[4], 'etag' => $cells[5], 'keeper_etag' => $cells[6]]];
 			}
 		});
 		foreach ($found as &$byView) {
@@ -82,7 +82,7 @@ class FeedFiles {
 					continue;
 				}
 				$cells = explode("\t", rtrim($line, "\n"));
-				if (count($cells) === count(self::PHOTO_COLUMNS) && ctype_digit($cells[2]) && ctype_digit($cells[3]) && ctype_digit($cells[5]) && preg_match(self::TAKEN, $cells[8])) {
+				if (count($cells) === count(self::PHOTO_COLUMNS) && ctype_digit($cells[2]) && ctype_digit($cells[3]) && ctype_digit($cells[4]) && preg_match(self::TAKEN, $cells[7])) {
 					$take($cells);
 				}
 			}

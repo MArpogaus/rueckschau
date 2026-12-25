@@ -340,13 +340,14 @@ position of the photo.
 
 The view `delete` has the name "Weak shots" and shows each candidate
 beside its keeper. A candidate that must stay shows the reason and
-has a locked checkbox. The user can select photos and then add them to the
-favorites, add them to an album by name or hide them. On the view
-`delete`, the user can also move them to the trash. An album takes only
-the files that the user owns, as an album of the Photos app does. The
-page sends the ids in parts of 50, so a large selection meets no limit
-of PHP or the proxy. Hidden and trashed photos leave the page. Each refused
-photo counts with its reason.
+has a locked checkbox. "Select all" first loads the rest of the view.
+The user can select photos and then add them to the favorites, add them to
+an album by name or hide them. On the view `delete`, the user can also move
+them to the trash. An album takes only the files that the user owns, as an
+album of the Photos app does. The page sends the ids in parts of 50, so a
+large selection meets no limit of PHP or the proxy. Hidden and trashed
+photos leave the page. Each refused photo
+counts with its reason.
 
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user

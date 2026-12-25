@@ -89,7 +89,7 @@ $stayed = array_sum($_['refused']);
 	</div>
 	<div class="hint">
 		<p><?php p($hint[$_['view']]); ?></p>
-		<?php if ($_['open']): ?><p>New photos can still come. After you save the picks, you can add new ones here.</p><?php endif; ?>
+		<?php if ($_['open'] && $_['saved'] === null): ?><p>New photos can still come. After you save the picks, you can add new ones here.</p><?php endif; ?>
 		<?php if ($_['saved'] !== null && $_['new'] === 0): ?><p>The album has all these picks, except the ones that you took out.</p><?php endif; ?>
 		<?php if ($weak): ?>
 			<details>

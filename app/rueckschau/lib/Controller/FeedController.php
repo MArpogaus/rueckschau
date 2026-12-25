@@ -53,7 +53,7 @@ class FeedController extends Controller {
 		if ($scope !== '') {
 			$results = array_values(array_filter($results, static fn (array $result): bool => $result['scope'] === $scope));
 		}
-		$views = $this->feed->views($userId, array_column($results, 'id'));
+		$views = $this->feed->views($userId, array_column($results, 'id'), ['best']);
 		$years = [];
 		$covers = [];
 		foreach ($results as $result) {
@@ -102,14 +102,14 @@ class FeedController extends Controller {
 		}
 		$views = $this->feed->views($userId, [$result])[$result];
 		$places = [];
-		foreach ($views[$view] as $id => $taken) {
-			$places[$id] = sprintf('%s.%020d', $taken, $id);
+		foreach ($views[$view] as $id => $row) {
+			$places[$id] = sprintf('%s.%020d', $row['taken'], $id);
 		}
 		asort($places, SORT_STRING);
 		$left = array_filter($places, static fn (string $place): bool => strcmp($place, $after) > 0);
 		$ids = array_slice(array_keys($left), 0, self::PHOTOS);
 		$favorites = array_flip($this->feed->favorites($userId));
-		$candidates = $view === 'delete' ? $this->feed->candidates($userId, $result, $ids) : [];
+		$candidates = $view === 'delete' ? array_intersect_key($views['delete'], array_flip($ids)) : [];
 		$verdicts = $this->feed->deleteVerdicts($userId, $candidates);
 		$details = $this->feed->details($userId, [...$ids, ...array_column($candidates, 'keeper')]);
 		if (class_exists(LoadViewer::class)) {
@@ -124,7 +124,7 @@ class FeedController extends Controller {
 		}
 		$days = [];
 		foreach ($ids as $id) {
-			$taken = date_create($views[$view][$id]);
+			$taken = date_create($views[$view][$id]['taken']);
 			$days[$taken->format('Y-m-d')][] = [
 				...$this->photo($id, $details),
 				'taken' => $taken->format('j F Y, H:i'),

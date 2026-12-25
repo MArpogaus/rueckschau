@@ -91,24 +91,25 @@ class FeedService {
 
 	/**
 	 * @param string[] $ids
-	 * @return array<string, array<string, array<int, string>>> by result id, then view: the local time of each photo that the user did not hide, by file id in rank order
+	 * @param string[] $views
+	 * @return array<string, array<string, array<int, array{taken: string, keeper: int, etag: string, keeper_etag: string}>>> by result id, then view: the rows that the user did not hide, by file id in rank order
 	 */
-	public function views(string $userId, array $ids): array {
+	public function views(string $userId, array $ids, array $views = FeedFiles::VIEWS): array {
 		$hidden = $this->decisions->of($userId, Decisions::HIDDEN_PHOTO);
 		$trashed = $this->decisions->of($userId, Decisions::TRASHED_PHOTO);
 		$time = $this->files->time($userId);
-		return array_map(static fn (array $views): array => array_combine(
-			array_keys($views),
+		return array_map(static fn (array $byView): array => array_combine(
+			array_keys($byView),
 			array_map(
 				static fn (string $view, array $files): array => array_filter(
 					$files,
 					static fn (int $fileId): bool => !array_key_exists("$view:$fileId", $hidden) && !array_key_exists("$time:$fileId", $trashed),
 					ARRAY_FILTER_USE_KEY,
 				),
-				array_keys($views),
-				$views,
+				array_keys($byView),
+				$byView,
 			),
-		), $this->files->views($userId, $ids));
+		), $this->files->rows($userId, $ids, $views));
 	}
 
 	/**
@@ -120,15 +121,7 @@ class FeedService {
 	}
 
 	/**
-	 * @param int[] $ids delete candidates of the result
-	 * @return array<int, array{keeper: int, etag: string, keeper_etag: string}> by file id; an id without a valid keeper is missing
-	 */
-	public function candidates(string $userId, string $id, array $ids): array {
-		return array_intersect_key($this->files->candidates($userId, $id), array_flip($ids));
-	}
-
-	/**
-	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id, from candidates
+	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id, the rows of the view delete
 	 * @return array<int, ?string> by file id: null when the file may go to the trash, else a key of WHY
 	 */
 	public function deleteVerdicts(string $userId, array $candidates): array {
@@ -150,14 +143,15 @@ class FeedService {
 			throw new FeedException('gone');
 		}
 		$ids = array_values(array_unique($ids));
-		$members = array_values(array_intersect($ids, array_keys($this->views($userId, [$id])[$id][$view] ?? [])));
+		$rows = $this->views($userId, [$id])[$id];
+		$members = array_values(array_intersect($ids, array_keys($rows[$view] ?? [])));
 		$refused = array_fill_keys(array_diff($ids, $members), 'not_member');
 		if ($action === 'trash') {
 			if ($view !== 'delete') {
 				throw new FeedException('trash_view');
 			}
 			$time = $this->files->time($userId);
-			$done = $this->actions->trash($userId, $members, $this->candidates($userId, $id, $members));
+			$done = $this->actions->trash($userId, $members, array_intersect_key($rows[$view], array_flip($members)));
 			$this->addTrashed($userId, $time, [...$done['trashed'], ...$done['deleted']]);
 			return ['done' => count($done['trashed']), 'deleted' => count($done['deleted']), 'refused' => $refused + $done['refused']];
 		}
@@ -327,7 +321,7 @@ class FeedService {
 	 * @return int[]
 	 */
 	private function picks(string $userId, string $id): array {
-		return array_keys($this->views($userId, [$id])[$id]['picks']);
+		return array_keys($this->views($userId, [$id], ['picks'])[$id]['picks']);
 	}
 
 	/**

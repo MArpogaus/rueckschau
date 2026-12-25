@@ -12,12 +12,11 @@ import os
 import subprocess
 
 import pytest
-from conftest import MANIFEST_COLUMNS, REPO, psql
+from conftest import MANIFEST_COLUMNS, PODMAN, REPO, psql
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUECKSCHAU_DEVSTACK") != "1", reason="needs RUECKSCHAU_DEVSTACK=1"
 )
-PODMAN = os.environ.get("RUECKSCHAU_PODMAN", "podman")
 APP = os.environ.get("RUECKSCHAU_APP_CONTAINER", "nextcloud-app")
 DB = os.environ.get("RUECKSCHAU_DB_CONTAINER", "nextcloud-db")
 USER = os.environ.get("RUECKSCHAU_TEST_USER", "admin")

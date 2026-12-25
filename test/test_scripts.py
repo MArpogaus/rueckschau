@@ -14,50 +14,7 @@ import pytest
 from conftest import REPO
 
 CONTRACT = (REPO / "test" / "golden" / "contract.txt").read_text().strip()
-
-PODMAN = """#!/bin/bash
-echo "$*" >>"$CALLS"
-if [[ $1 == stop ]]; then
-	[[ -f $CALLS.pid ]] || exit 1
-	[[ -f $CALLS.stopped ]] || kill "$(cat "$CALLS.pid")"
-	touch "$CALLS.stopped"; exit 0
-fi
-if [[ $1 == exec && $2 == -u ]]; then
-	case "$*" in
-	*rueckschau:users*) printf '%s' "${FEED_USERS-}"; exit "${USERS_RC-0}" ;;
-	*"rueckschau:user "*)
-		[[ ${*: -1} != "${USER_FAIL-}" ]] || exit 1
-		printf '%s\\n' "${USER_FILE-"{}"}"; exit 0 ;;
-	esac
-	echo abc123; exit 0
-fi
-if [[ $1 == exec ]]; then
-	cat >"$CALLS.sql"; sleep "${EXPORT_SLEEP-0}"
-	[[ -n ${EXPORT_EMPTY-} ]] || printf '1\\tx\\n2\\tx\\n'
-	exit "$EXPORT_RC"
-fi
-if [[ ${*: -1} == contract ]]; then
-	[[ $ENGINE == contract-block ]] && { echo $$ >"$CALLS.pid"; exec sleep 60; }
-	[[ $ENGINE == contract-flood ]] && { yes 1 | head -c 100000000; exit 0; }
-	[[ ${CONTRACT-1} == fail ]] && exit 1
-	echo "${CONTRACT-1}"; exit 0
-fi
-st=$STATE
-for a in "$@"; do [[ $a != *:/state:Z ]] || st=${a%:/state:Z}; done
-case $ENGINE in
-block) echo $$ >"$CALLS.pid"; exec sleep 60 ;;
-late) sleep 1; echo $$ >"$CALLS.pid"; exec sleep 60 ;;
-link) ln -s /etc/hostname "$st/link"; exit 0 ;;
-feed-link) [[ $st == */union ]] || { ln -s /etc/hostname "$st/link"; exit 0; } ;;
-fifo) mkfifo "$st/fifo"; exit 0 ;;
-esac
-[[ -z ${FEED_FAIL-} || $st != */"$FEED_FAIL" ]] || exit 1
-if [[ " $* " == *" img feed "* ]]; then
-	mkdir -p "$st/feed"; echo '{"results": []}' >"$st/feed/results.json"
-	echo header >"$st/feed/photos.tsv"
-fi
-exit 0
-"""
+STUBS = REPO / "test" / "stubs"
 
 
 def _executable(path, body):
@@ -84,7 +41,7 @@ def run(tmp_path):
         f'cat "$3" "$4" >{log}.feed\nexit "${{FEED_RC:-0}}"\n',
     )
     (bin_dir / "rueckschau-export.sql").write_text("SELECT 1;\n")
-    _executable(bin_dir / "podman", PODMAN)
+    shutil.copy(STUBS / "podman-run.sh", bin_dir / "podman")
     calls_log = tmp_path / "podman.log"
 
     def _env(engine, export_rc=0, contract=CONTRACT, extra=None):
@@ -316,7 +273,7 @@ def test_export_follows_no_planted_link(run, tmp_path):
 )
 def test_status_verb_writes_the_status_file(tmp_path, state, detail):
     """The status verb replaces status-feed.json with state, time and detail."""
-    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    shutil.copy(STUBS / "podman-bridge.sh", tmp_path / "podman")
     env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
            "DATADIR": str(tmp_path / "data")}  # fmt: skip
     cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "status", state, detail]
@@ -334,24 +291,13 @@ def test_status_verb_writes_the_status_file(tmp_path, state, detail):
 )
 def test_status_verb_refuses_bad_values(tmp_path, args):
     """A state other than running, done or failed, or a bad detail, writes nothing."""
-    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    shutil.copy(STUBS / "podman-bridge.sh", tmp_path / "podman")
     env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
            "DATADIR": str(tmp_path / "data")}  # fmt: skip
     cmd = [str(REPO / "host" / "rueckschau-bridge.sh"), "status", *args]
     proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
     assert proc.returncode == 2
     assert not (tmp_path / "data").exists()
-
-
-PODMAN_BRIDGE = """#!/bin/bash
-if [[ $6 == php ]]; then
-	case $9 in datadirectory) echo "$DATADIR" ;; instanceid) echo abc123 ;; esac
-	exit 0
-fi
-[[ -z ${FAIL_MV:-} || $8 != *"mv -f"* ]] || exit 1
-shift 5
-exec "$@"
-"""
 
 
 def _feed(run, users="anna\nbob\n", **extra):
@@ -538,7 +484,7 @@ FEED_JSON = '{"results": []}'
 @pytest.fixture
 def feed_verb(tmp_path):
     """Return a function that runs the feed verb with a local stand-in podman."""
-    _executable(tmp_path / "podman", PODMAN_BRIDGE)
+    shutil.copy(STUBS / "podman-bridge.sh", tmp_path / "podman")
     env = {**os.environ, "RUECKSCHAU_PODMAN": str(tmp_path / "podman"),
            "DATADIR": str(tmp_path / "data")}  # fmt: skip
     users = tmp_path / "data" / "appdata_abc123" / "rueckschau" / "users"

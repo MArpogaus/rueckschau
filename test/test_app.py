@@ -22,12 +22,11 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import REPO, psql, www
+from conftest import PODMAN, REPO, psql, www
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUECKSCHAU_DEVSTACK") != "1", reason="needs RUECKSCHAU_DEVSTACK=1"
 )
-PODMAN = os.environ.get("RUECKSCHAU_PODMAN", "podman")
 APP = os.environ.get("RUECKSCHAU_APP_CONTAINER", "nextcloud-app")
 URL = os.environ.get("RUECKSCHAU_URL", "http://localhost").rstrip("/")
 USER = os.environ.get("RUECKSCHAU_TEST_USER", "admin")
@@ -51,6 +50,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _basic(user: str, password: str) -> dict:
+    auth = base64.b64encode(f"{user}:{password}".encode()).decode()
+    return {"Authorization": f"Basic {auth}"}
+
+
 def _http(
     path: str,
     data: dict | bytes | None = None,
@@ -63,8 +67,7 @@ def _http(
     password = password or os.environ.get("RUECKSCHAU_TEST_PASSWORD")
     if not password:
         pytest.fail("set RUECKSCHAU_TEST_PASSWORD for the admin of the stack")
-    auth = base64.b64encode(f"{user}:{password}".encode()).decode()
-    headers = {"Authorization": f"Basic {auth}", **(headers or {})}
+    headers = {**_basic(user, password), **(headers or {})}
     if csrf:
         headers["OCS-APIRequest"] = "true"
     body = data
@@ -163,6 +166,9 @@ FEED_FILES = ("a", "b", "c", "d", "e", "f")
 FOREIGN = 2_000_000_000
 TRIP_ID = "trips:1999-05-01"
 TAKEN = "1999-05-01 10:{:02}:{:02}"
+YEAR = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
+        "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
+        "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
 
 
 def _write_sql(sql):
@@ -185,13 +191,13 @@ def _post(feed_user, path, data=None, headers=None):
     feed_user holds the password, and the user name when it is not FEED_USER.
     """
     name = feed_user.get("user", FEED_USER)
-    auth = base64.b64encode(f"{name}:{feed_user['password']}".encode()).decode()
     request = urllib.request.Request(
         URL + path,
         data=None
         if data is None
         else urllib.parse.urlencode(data, doseq=True).encode(),
-        headers={"Authorization": f"Basic {auth}", "OCS-APIRequest": "true"}
+        headers=_basic(name, feed_user["password"])
+        | {"OCS-APIRequest": "true"}
         | (headers or {}),
     )
     if data is not None and path.endswith(("/picks", "/best", "/delete")):
@@ -316,24 +322,9 @@ def feed(feed_user, tmp_path):
         f"(SELECT id FROM oc_vcategory WHERE uid = '{FEED_USER}');"
     )
     a, b, c, d, e, f = (feed_user["ids"][n] for n in FEED_FILES)
-    result = {
-        "scope": "year",
-        "by": "year",
-        "year": 1999,
-        "favorites": 0,
-        "score": "quality",
-    }
     results = [
-        result
-        | {
-            "id": "year:1999",
-            "key": "1999",
-            "start": "1999-01-02",
-            "end": "1999-12-30",
-            "photos": 6,
-            "views": {"picks": 3, "best": 4, "delete": 3},
-        },
-        result
+        YEAR | {"photos": 6, "views": {"picks": 3, "best": 4, "delete": 3}},
+        YEAR
         | {
             "id": TRIP_ID,
             "scope": "trips",
@@ -342,11 +333,10 @@ def feed(feed_user, tmp_path):
             "start": "1999-05-01",
             "end": "1999-05-03",
             "place": "Test<ville>",
-            "photos": 2,
             "views": {"picks": 1, "best": 1, "delete": 1},
         },
-        result | {"id": "Bad Id", "key": "x", "start": "", "end": "", "photos": 1},
-        result | {"id": "y" * 120 + ":1", "key": "zz-long", "start": "", "end": ""},
+        YEAR | {"id": "Bad Id", "key": "x", "start": "", "end": "", "photos": 1},
+        YEAR | {"id": "y" * 120 + ":1", "key": "zz-long", "start": "", "end": ""},
     ]
     rows = [
         ("year:1999", "picks", [a, b, FOREIGN]),
@@ -443,12 +433,9 @@ def test_a_long_view_goes_on_after_its_last_photo(feed, feed_user, tmp_path):
 
     The order is the date, also when the best photo is the latest.
     """
-    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
-              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
-              "photos": 125, "favorites": 0, "score": "quality"}  # fmt: skip
     ids = [FOREIGN + i for i in range(125)]
     rows = [("year:1999", "best", ids)]
-    _stage_feed(tmp_path, [result], rows)
+    _stage_feed(tmp_path, [YEAR | {"photos": 125}], rows)
     page = _feed_http(feed_user, VIEW.format("best"))[1]
     assert _ids(page) == [str(i) for i in ids[:120]]
     assert "Best 125" in _text(page)
@@ -464,14 +451,9 @@ def test_a_long_view_goes_on_after_its_last_photo(feed, feed_user, tmp_path):
 
 def test_views_order_by_date_and_the_cover_by_rank(feed, feed_user, tmp_path):
     """The best photo is the cover, and an earlier photo stands before it."""
-    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
-              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
-              "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
     a, b = feed["a"], feed["b"]
     rows = [("year:1999", "best", [a, b])]
-    _stage_feed(
-        tmp_path, [result], rows, ("1999-05-02 10:00:00", "1999-05-01 10:00:00")
-    )
+    _stage_feed(tmp_path, [YEAR], rows, ("1999-05-02 10:00:00", "1999-05-01 10:00:00"))
     page = _feed_http(feed_user, VIEW.format("best"))[1]
     assert _ids(page) == [str(b), str(a)]
     assert page.index(">1 May 1999<") < page.index(">2 May 1999<")
@@ -516,9 +498,9 @@ def test_feed_records_only_the_favorites_that_it_makes(feed, feed_user):
     assert _feed_http(feed_user, picks)[1].count('class="favorite"') == 2
 
 
-def test_photo_actions_keep_to_the_view(feed, feed_user):
-    """Favorite takes the readable ids, an album the own ones, hide each member."""
-    a, b, d = feed["a"], feed["b"], feed["d"]
+def test_favorite_takes_the_readable_ids_of_the_view(feed, feed_user):
+    """A favorite refuses an id of a file that is not readable or not in the view."""
+    a, d = feed["a"], feed["d"]
     picks = VIEW.format("picks")
     target, query = _post(
         feed_user, picks, {"action": "favorite", "ids[]": [a, FOREIGN, d]}
@@ -529,6 +511,11 @@ def test_photo_actions_keep_to_the_view(feed, feed_user):
     assert query["why[not_member]"] == ["1"]
     assert _feed_http(feed_user, picks)[1].count('class="favorite"') == 1
 
+
+def test_album_takes_the_own_ids_of_the_view(feed, feed_user):
+    """An album takes the own files, names a known album and needs a name."""
+    a, b = feed["a"], feed["b"]
+    picks = VIEW.format("picks")
     query = _post(
         feed_user, picks, {"action": "album", "album": "zz feed/album", "ids[]": [a, b]}
     )[1]
@@ -560,12 +547,17 @@ def test_photo_actions_keep_to_the_view(feed, feed_user):
         in _feed_http(feed_user, f"{picks}?error=album_name")[1]
     )
 
+
+def test_hide_takes_each_member_and_trash_needs_the_view_delete(feed, feed_user):
+    """A hide goes by view, so the photo stays in the others; a trash needs delete."""
+    a, b = feed["a"], feed["b"]
+    picks = VIEW.format("picks")
     assert _post(feed_user, picks, {"action": "hide", "ids[]": [b]})[1]["done"] == ["1"]
     page = _feed_http(feed_user, picks)[1]
     assert _ids(page) == [str(a), str(FOREIGN)]
     assert "Picks 2" in _text(page)
     assert str(b) in _ids(_feed_http(feed_user, VIEW.format("best"))[1])
-    assert _decisions() == [f"favorite-feed\t{a}\t", f"photo-hidden\tpicks:{b}\t"]
+    assert _decisions() == [f"photo-hidden\tpicks:{b}\t"]
     query = _post(feed_user, picks, {"action": "trash", "ids[]": [a]})[1]
     assert query["error"] == ["trash_view"]
 
@@ -653,16 +645,13 @@ def test_a_saved_result_stays_linked_to_its_album(feed, feed_user):
 def test_new_picks_go_to_the_linked_album_on_a_click(feed, feed_user, tmp_path):
     """The click adds each new pick once and removes no photo."""
     a, b, c, d = (feed[n] for n in "abcd")
-    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
-              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
-              "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
     assert _post(feed_user, YEAR_PAGE, {"action": "add"})[1] == {"error": ["gone"]}
-    _stage_feed(tmp_path, [result], [("year:1999", "picks", [a, b, FOREIGN])])
+    _stage_feed(tmp_path, [YEAR], [("year:1999", "picks", [a, b, FOREIGN])])
     _post(feed_user, YEAR_PAGE, {"action": "save"})
     assert 'value="add"' not in _feed_http(feed_user, VIEW.format("picks"))[1]
     album = _album_id("Year 1999")
     _write_sql(f"DELETE FROM oc_photos_albums_files WHERE file_id = {b};")
-    _stage_feed(tmp_path, [result], [("year:1999", "picks", [b, c, d])])
+    _stage_feed(tmp_path, [YEAR], [("year:1999", "picks", [b, c, d])])
     assert "Add 2 new picks" in _feed_http(feed_user, VIEW.format("picks"))[1]
     target, query = _post(feed_user, YEAR_PAGE, {"action": "add"})
     assert target.endswith("/feed/year:1999/picks")
@@ -693,9 +682,8 @@ def test_a_trip_with_an_earlier_photo_keeps_its_decision(feed, feed_user, tmp_pa
     """The id moves with the first date; another trip takes no decision."""
     ids = ("trips:1999-04-29", "trips:1999-07-01")
     trips = [
-        {"id": rid, "scope": "trips", "by": "trip", "year": 1999, "key": rid[6:],
-         "start": rid[6:], "end": end, "place": f"Town {rid[6:]}", "photos": 2,
-         "favorites": 0, "score": "quality"}
+        YEAR | {"id": rid, "scope": "trips", "by": "trip", "key": rid[6:],
+                "start": rid[6:], "end": end, "place": f"Town {rid[6:]}"}
         for rid, end in zip(ids, ("1999-05-03", "1999-07-04"), strict=True)
     ]  # fmt: skip
     _post(feed_user, f"{FEED_PAGE}/{TRIP_ID}", {"action": "save"})
@@ -710,9 +698,8 @@ def test_a_trip_with_an_earlier_photo_keeps_its_decision(feed, feed_user, tmp_pa
 
 def test_results_are_grouped_by_year(feed, feed_user, tmp_path):
     """In a year, the year comes first, then the trips, then the places."""
-    base = {"photos": 2, "favorites": 0, "score": "quality"}
     results = [
-        base | {"id": f"{scope}:{key}", "scope": scope, "by": by, "year": year,
+        YEAR | {"id": f"{scope}:{key}", "scope": scope, "by": by, "year": year,
                 "key": key, "start": start, "end": end, "place": place}
         for scope, by, year, key, start, end, place in (
             ("places", "place", 1999, "1999-ab", "1999-01-01", "1999-12-31", "Rom"),
@@ -812,9 +799,8 @@ def test_cards_have_different_covers(feed, feed_user, tmp_path):
     a, b = feed["a"], feed["b"]
     ids = ("trips:1999-04-29", "trips:1999-07-01", "trips:1999-09-01")
     trips = [
-        {"id": rid, "scope": "trips", "by": "trip", "year": 1999, "key": rid[6:],
-         "start": rid[6:], "end": rid[6:], "place": "Oslo", "photos": 2,
-         "favorites": 0, "score": "quality"}
+        YEAR | {"id": rid, "scope": "trips", "by": "trip", "key": rid[6:],
+                "start": rid[6:], "end": rid[6:], "place": "Oslo"}
         for rid in ids
     ]  # fmt: skip
     _stage_feed(tmp_path, trips, [(rid, "best", [a, b]) for rid in ids])
@@ -826,9 +812,9 @@ def test_cards_have_different_covers(feed, feed_user, tmp_path):
 def test_the_album_of_a_growing_trip_has_its_year(feed, feed_user, tmp_path):
     """The dates of a growing trip can change, so the name leaves them out."""
     rid = "trips:1999-04-29"
-    trip = {"id": rid, "scope": "trips", "by": "trip", "year": 1999, "key": rid[6:],
-            "start": rid[6:], "end": "1999-05-03", "place": "Oslo", "photos": 2,
-            "favorites": 0, "score": "quality", "open": True}  # fmt: skip
+    trip = YEAR | {"id": rid, "scope": "trips", "by": "trip", "key": rid[6:],
+                   "start": rid[6:], "end": "1999-05-03", "place": "Oslo",
+                   "open": True}  # fmt: skip
     _stage_feed(tmp_path, [trip], [(rid, "picks", [feed["a"]])])
     _post(feed_user, f"{FEED_PAGE}/{rid}", {"action": "save"})
     assert _feed_albums() == {"Oslo 1999": [feed["a"]]}
@@ -926,14 +912,11 @@ def test_shared_photo_stays_out_of_albums_and_the_trash(feed, feed_user, tmp_pat
         assert status == 200, body
         shared = int(json.loads(body)["ocs"]["data"]["file_source"])
         a = feed["a"]
-        result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
-                  "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
-                  "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
         rows = [
             ("year:1999", "picks", [shared, a]),
             ("year:1999", "delete", [shared], a),
         ]
-        _stage_feed(tmp_path, [result], rows)
+        _stage_feed(tmp_path, [YEAR], rows)
         picks = VIEW.format("picks")
         album = {"action": "album", "album": "zz shared"}
         query = _post(feed_user, picks, {**album, "ids[]": [shared]})[1]
@@ -956,11 +939,8 @@ def test_shared_photo_stays_out_of_albums_and_the_trash(feed, feed_user, tmp_pat
 def test_view_skips_a_row_with_a_bad_keeper(feed, feed_user, tmp_path):
     """A row of photos.tsv whose keeper is no number drops out of its view."""
     a, b = feed["a"], feed["b"]
-    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
-              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
-              "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
     rows = [("year:1999", "picks", [a], "x"), ("year:1999", "best", [b])]
-    _stage_feed(tmp_path, [result], rows)
+    _stage_feed(tmp_path, [YEAR], rows)
     page = _feed_http(feed_user, VIEW.format("picks"))[1]
     assert _ids(page) == []
     assert "Picks 0" in _text(page)
@@ -970,10 +950,7 @@ def test_view_skips_a_row_with_a_bad_keeper(feed, feed_user, tmp_path):
 def test_an_open_result_takes_a_save_but_no_hide(feed, feed_user, tmp_path):
     """A result that still gets photos can be saved and extended."""
     a, b = feed["a"], feed["b"]
-    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
-              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
-              "photos": 2, "favorites": 0, "score": "quality",
-              "open": True}  # fmt: skip
+    result = YEAR | {"open": True}
     _stage_feed(tmp_path, [result], [("year:1999", "picks", [a])])
     page = _feed_http(feed_user, "/apps/rueckschau/feed")[1]
     assert "Still growing" in page
@@ -1019,11 +996,8 @@ def _stage_delete(tmp_path, ids, keeper, *more):
 
     Each pair of ``more`` adds such a row to the view.
     """
-    result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
-              "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
-              "photos": 2, "favorites": 0, "score": "quality"}  # fmt: skip
     rows = [("year:1999", "delete", *pair) for pair in ((ids, keeper), *more)]
-    _stage_feed(tmp_path, [result], rows)
+    _stage_feed(tmp_path, [YEAR], rows)
 
 
 def test_trash_keeps_photos_that_are_each_others_keeper(feed, feed_user, tmp_path):

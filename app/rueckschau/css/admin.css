@@ -42,7 +42,7 @@
 
 #rueckschau .people {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(12em, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(9em, 1fr));
 	gap: 0 16px;
 	max-width: 900px;
 }

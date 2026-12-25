@@ -748,18 +748,19 @@ def test_people_come_after_the_years(feed, feed_user, tmp_path):
 
 def test_settings_offer_the_named_people(feed, feed_user):
     """The form lists each named person once and stores people and groups."""
-    names = ("Ada <A>", "Bo", "Ada <A>", "")
-    faces = ((0, "a"), (1, "a"), (2, "b"), (2, "a"), (3, "a"))
+    names = ("Ada <A>", "Bo", "Ada <A>", "", "Eve")
+    owners = [FEED_USER] * 4 + ["other"]
+    faces = ((0, "a"), (1, "a"), (2, "b"), (2, "a"), (3, "a"), (4, "a"))
     _write_sql(
         "".join(
             "INSERT INTO oc_recognize_face_clusters (id, title, user_id) "
-            f"VALUES ({-901 - i}, '{name}', '{FEED_USER}'); "
+            f"VALUES ({-901 - i}, '{name}', '{owners[i]}'); "
             for i, name in enumerate(names)
         )
         + "".join(
             "INSERT INTO oc_recognize_face_detections "
             "(id, user_id, file_id, x, y, height, width, cluster_id, face_vector) "
-            f"VALUES ({-901 - i}, '{FEED_USER}', {feed[photo]}, 0, 0, 0, 0, "
+            f"VALUES ({-901 - i}, '{owners[cluster]}', {feed[photo]}, 0, 0, 0, 0, "
             f"{-901 - cluster}, '[]'); "
             for i, (cluster, photo) in enumerate(faces)
         )
@@ -783,6 +784,13 @@ def test_settings_offer_the_named_people(feed, feed_user):
         page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
         ticked = re.findall(r'name="people\[\]" value="([^"]+)" checked', page)
         assert [json.loads(html.unescape(v)) for v in ticked] == [stored[1], stored[0]]
+
+        _write_sql("DELETE FROM oc_recognize_face_clusters WHERE id < 0;")
+        form["people[]"], form["group[]"] = [json.dumps(stored[1])], []
+        _post(feed_user, "/apps/rueckschau/settings", form)
+        page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
+        ticked = re.findall(r'name="people\[\]" value="([^"]+)" checked', page)
+        assert [json.loads(html.unescape(v)) for v in ticked] == [stored[1]]
     finally:
         _write_sql(
             "DELETE FROM oc_recognize_face_detections WHERE id < 0; "

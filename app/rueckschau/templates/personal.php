@@ -21,12 +21,12 @@ $errors = $_['errors'];
 		</p>
 		<p><a href="<?php p($_['feed']); ?>">Open Rückschau</a></p>
 		<h3>What to make</h3>
-		<p>Each row makes one collection per year, trip, place, or person and group that you tick below.</p>
+		<p>Each row makes one collection per year, trip or place. The row per people makes one per person and group that you tick below.</p>
 		<details>
 			<summary>How this works</summary>
 			<p>A place is a town with its surroundings. When you go away for a night or to more than one place, the photos are a trip. Everyday places, with photos in at least 6 of 12 months, are never part of a trip. All other photos with a position belong to their place.</p>
 			<p>A scene is a group of similar photos. A collection picks one photo from each of its best scenes: at least 10 picks when it has 10 scenes, and at most 500. For a trip, the best photo of each day goes before a second one of the same day. For people, the years take turns.</p>
-			<p>A row with an empty name is left out. When you rename a row, the collections that you hid under the old name come back. The saved ones lose the link to their album.</p>
+			<p>A row with an empty name is left out. When you rename a row, the collections that you hid under the old name come back. The saved ones lose the link to their album. To remove a collection of people, untick it below.</p>
 		</details>
 		<?php if (isset($errors['scopes'])): ?><p class="error"><?php p($errors['scopes']); ?></p><?php endif; ?>
 		<?php foreach ($_['rows'] as $row => $scope): ?>
@@ -57,8 +57,8 @@ $errors = $_['errors'];
 		<?php if ($_['people'] === []): ?>
 			<p>Name people in Memories first. Then you can choose them here.</p>
 		<?php else: ?>
-			<p>Tick who gets a collection over all years. The number counts the photos that show the person.</p>
-			<ul class="people">
+			<p>Tick who gets a collection over all years. The number counts the photos that show the person. Below the fewest photos of the row per people, a person or group gets no collection.</p>
+			<ul class="people" role="group" aria-label="People and groups">
 				<?php foreach ([...$_['groups'], ...$_['people']] as $i => $group): ?>
 					<li>
 						<input id="rueckschau-people-<?php p($i); ?>" class="checkbox" type="checkbox" name="people[]" value="<?php p($group['value']); ?>"<?php if ($group['on']): ?> checked<?php endif; ?>>
@@ -67,9 +67,9 @@ $errors = $_['errors'];
 				<?php endforeach; ?>
 			</ul>
 			<details>
-				<summary>Add a group</summary>
+				<summary>New group</summary>
 				<p>Tick everyone who must be in the photo, then save. The group holds the photos that show all of them together.</p>
-				<ul class="people">
+				<ul class="people" role="group" aria-label="People of the new group">
 					<?php foreach ($_['people'] as $i => $group): ?>
 						<li>
 							<input id="rueckschau-group-<?php p($i); ?>" class="checkbox" type="checkbox" name="group[]" value="<?php p($group['names']); ?>">

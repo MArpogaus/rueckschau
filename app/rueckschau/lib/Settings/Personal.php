@@ -38,7 +38,7 @@ class Personal implements ISettings {
 		$scopes = is_array($draft['scopes']) ? array_values($draft['scopes']) : [];
 		$chosen = array_values(array_filter($draft['people'], is_array(...)));
 		$photos = $this->settings->people($userId);
-		$names = array_unique([...array_map('strval', array_keys($photos)), ...array_merge(...array_filter($chosen, static fn (array $group): bool => count($group) === 1))]);
+		$names = array_unique([...array_map('strval', array_keys($photos)), ...array_merge(...$chosen)]);
 		$group = static fn (array $people): array => [
 			'names' => implode(', ', $people),
 			'value' => json_encode($people),
@@ -72,9 +72,13 @@ class Personal implements ISettings {
 	 */
 	private function stored(string $userId): array {
 		$file = $this->settings->file($userId);
+		$scopes = $file['scopes'] ?? ScopeRules::DEFAULT;
+		if (!in_array('people', array_column($scopes, 'by'), true)) {
+			$scopes[] = ScopeRules::DEFAULT[3];
+		}
 		return [
 			'on' => $this->settings->on($userId),
-			'scopes' => $file['scopes'] ?? ScopeRules::DEFAULT,
+			'scopes' => $scopes,
 			'people' => $file['people'] ?? [],
 			'errors' => [],
 		];

@@ -53,7 +53,8 @@ engine's `docs/design.md`, section 3.1. Install steps: `docs/install.md`.
   `oc_rueckschau_decisions` gives the manifest. `datetaken` is local
   time, `epoch` is UTC. Memories filters `orphan = 0`.
 - F4: Recognize keeps face boxes in `oc_recognize_face_detections`. The
-  user names the groups of faces (`oc_recognize_face_clusters`).
+  user names the groups of faces in Memories
+  (`oc_recognize_face_clusters`).
 
 ## 2. Architecture
 
@@ -110,7 +111,8 @@ fileid`. `preview` is the F1 path relative to the preview root (extension from t
 mimetype), empty when missing. `own` is `t` for a file in the home
 storage of the user and `f` for a shared file. `place` is the local name of
 the town, because the engine makes the id of a place from it. `country` is
-in the language of the user, else in English. Filters: `home::<uid>`, `files/%`,
+in the language of the user, else in English. `people` is the JSON list of
+the names in the photo, `[]` without one. Filters: `home::<uid>`, `files/%`,
 `isvideo = 0`, `orphan = 0`. The export also takes the files below a
 share with the user (2.5).
 The script writes to a `.tmp` file and moves it; `set -euo pipefail`.
@@ -266,15 +268,15 @@ the template scopes, and the form shows them. `test/golden/scopes.json`
 is a copy of the engine file with the cases that both checks share.
 
 Below the rows, the form lists the people that the user named in
-Recognize, with the number of their photos. A tick makes a collection of
-the person over all years. "Add a group" makes a collection of the photos
+Memories, with the number of their photos. A tick makes a collection of
+the person over all years. "New group" makes a collection of the photos
 that show each of some people. The app stores the groups as the JSON list
 `people`. It keeps names, not the ids of Recognize, so a new scan of all
 faces keeps the collections. A person with a new name needs a new tick. A
 name that Recognize no longer has stays in the list with 0 photos until the
 user removes its tick. The export writes the names in each photo to the
-column `people`. People need a row with the grouping people, and the form
-says so.
+column `people`. People need a row with the grouping people. The form
+adds this row when the stored rows lack it.
 
 Run: the timer `rueckschau-feed.timer` starts `rueckschau-feed.service`
 each night at 03:30. `rueckschau-run.sh` checks the contract (2.3).

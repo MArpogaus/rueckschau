@@ -72,7 +72,7 @@ class ScopeRules {
 
 	private static function groupKey(mixed $group): string {
 		if (is_array($group)) {
-			sort($group);
+			sort($group, SORT_STRING);
 		}
 		return (string)json_encode($group);
 	}

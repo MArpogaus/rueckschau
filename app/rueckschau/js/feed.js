@@ -220,7 +220,9 @@ document.addEventListener('DOMContentLoaded', () => {
 })
 
 document.addEventListener('change', (event) => {
-	event.target.matches('#rueckschau-photos .grid input') && count()
+	if (event.target.matches('#rueckschau-photos .grid input')) {
+		boxes(':checked').length > 0 ? count() : clear()
+	}
 })
 
 document.addEventListener('submit', (event) => {

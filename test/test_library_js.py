@@ -34,7 +34,7 @@ VARS = {
     "time": 77,
     "scenes": [_scene(10, [11, 12, 13], [14]), _scene(20, [21, 22])],
     "first": True,
-    "more": "",
+    "more": "/cleanup?after=x",
     "reasons": {"favorite": "favorite"},
     "folders": [],
     "narrow": "/folders",
@@ -97,6 +97,8 @@ def test_a_click_sends_only_the_shots_of_its_scene(page):
     first.locator("[data-trash]").click()
     assert page.evaluate("document.activeElement.textContent") == "day 20"
     page.locator("[data-keeper='20'] [value=keep]").click()
+    focus = "document.activeElement.textContent"
+    assert page.evaluate(focus) == "Show the next scenes"
     page.wait_for_function("document.querySelectorAll('.notice > button').length === 2")
     assert page.posts == [
         ("/cleanup", {"time": 77, "keeper": 10, "trash": [11, 13], "keep": [12]}),

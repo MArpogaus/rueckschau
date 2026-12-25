@@ -67,7 +67,7 @@ const act = (scene, action) => {
 	scene.inert = true
 	const rest = [...place().querySelectorAll('.scene')]
 	const next = rest.slice(rest.indexOf(scene) + 1).find((other) => !other.inert)
-	const target = next?.querySelector('h2') ?? document.querySelector('.next a, .top a')
+	const target = next?.querySelector('h2') ?? document.querySelector('.next a') ?? document.querySelector('.top a')
 	target.focus({ preventScroll: true })
 	queue = queue.then(async () => {
 		const done = await attempt(scene.getAttribute('action'), body)

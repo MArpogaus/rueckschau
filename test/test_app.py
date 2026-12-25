@@ -652,10 +652,6 @@ def test_new_picks_go_to_the_linked_album_on_a_click(feed, feed_user, tmp_path):
     _post(feed_user, YEAR_PAGE, {"action": "save"})
     assert 'value="add"' not in _feed_http(feed_user, VIEW.format("picks"))[1]
     album = _album_id("Year 1999")
-    grown = [("year:1999", "picks", [a, b, c])]
-    _stage_feed(tmp_path, [{**result, "open": True}], grown)
-    assert _post(feed_user, YEAR_PAGE, {"action": "add"})[1] == {"error": ["open"]}
-    assert _feed_albums() == {"Year 1999": sorted([a, b])}
     _write_sql(f"DELETE FROM oc_photos_albums_files WHERE file_id = {b};")
     _stage_feed(tmp_path, [result], [("year:1999", "picks", [b, c, d])])
     assert "Add 2 new picks" in _feed_http(feed_user, VIEW.format("picks"))[1]
@@ -722,6 +718,33 @@ def test_results_are_grouped_by_year(feed, feed_user, tmp_path):
     assert titles == ["1999", "Year 1999", "Oslo", "Rom 1999", "1998", "Year 1998"]
     page = _feed_http(feed_user, f"{FEED_PAGE}?scope=year")[1]
     assert re.findall(r"<h[23]>([^<]+)</h[23]>", page) == ["Year 1999", "Year 1998"]
+
+
+def test_cards_have_different_covers(feed, feed_user, tmp_path):
+    """A card shows its best photo that no earlier card shows."""
+    a, b = feed["a"], feed["b"]
+    ids = ("trips:1999-04-29", "trips:1999-07-01", "trips:1999-09-01")
+    trips = [
+        {"id": rid, "scope": "trips", "by": "trip", "year": 1999, "key": rid[6:],
+         "start": rid[6:], "end": rid[6:], "place": "Oslo", "photos": 2,
+         "favorites": 0, "score": "quality"}
+        for rid in ids
+    ]  # fmt: skip
+    _stage_feed(tmp_path, trips, [(rid, "best", [a, b]) for rid in ids])
+    page = _feed_http(feed_user, FEED_PAGE)[1]
+    covers = re.findall(r"<img[^>]*fileId=(\d+)", page)
+    assert covers == [str(a), str(b), str(a)]
+
+
+def test_the_album_of_a_growing_trip_has_its_year(feed, feed_user, tmp_path):
+    """The dates of a growing trip can change, so the name leaves them out."""
+    rid = "trips:1999-04-29"
+    trip = {"id": rid, "scope": "trips", "by": "trip", "year": 1999, "key": rid[6:],
+            "start": rid[6:], "end": "1999-05-03", "place": "Oslo", "photos": 2,
+            "favorites": 0, "score": "quality", "open": True}  # fmt: skip
+    _stage_feed(tmp_path, [trip], [(rid, "picks", [feed["a"]])])
+    _post(feed_user, f"{FEED_PAGE}/{rid}", {"action": "save"})
+    assert _feed_albums() == {"Oslo 1999": [feed["a"]]}
 
 
 def test_settings_form_checks_and_stores_the_scopes(feed_user):
@@ -857,9 +880,9 @@ def test_view_skips_a_row_with_a_bad_keeper(feed, feed_user, tmp_path):
     assert _ids(_feed_http(feed_user, VIEW.format("best"))[1]) == [str(b)]
 
 
-def test_an_open_result_takes_no_save_and_no_hide(feed, feed_user, tmp_path):
-    """A result that still gets photos says so; photo actions work."""
-    a = feed["a"]
+def test_an_open_result_takes_a_save_but_no_hide(feed, feed_user, tmp_path):
+    """A result that still gets photos can be saved and extended."""
+    a, b = feed["a"], feed["b"]
     result = {"id": "year:1999", "scope": "year", "by": "year", "year": 1999,
               "key": "1999", "start": "1999-01-02", "end": "1999-12-30",
               "photos": 2, "favorites": 0, "score": "quality",
@@ -867,23 +890,28 @@ def test_an_open_result_takes_no_save_and_no_hide(feed, feed_user, tmp_path):
     _stage_feed(tmp_path, [result], [("year:1999", "picks", [a])])
     page = _feed_http(feed_user, "/apps/rueckschau/feed")[1]
     assert "Still growing" in page
-    assert 'value="save"' not in page
+    assert 'value="save"' in page
     assert 'value="hide"' not in page
     picks = _feed_http(feed_user, VIEW.format("picks"))[1]
     assert "Still growing" in picks
-    assert "Save picks as album" not in picks
-    for action in ("save", "hide"):
-        query = _post(feed_user, "/apps/rueckschau/feed/year:1999", {"action": action})
-        assert query[1]["error"] == ["open"]
-    assert "Year 1999" not in _feed_albums()
-    assert "<h3>Year 1999</h3>" in _feed_http(feed_user, "/apps/rueckschau/feed")[1]
+    assert "Save picks as album" in picks
+    assert "Hide collection" not in picks
+    assert _post(feed_user, YEAR_PAGE, {"action": "hide"})[1] == {"error": ["open"]}
+    assert "<h3>Year 1999</h3>" in _feed_http(feed_user, FEED_PAGE)[1]
+    assert _post(feed_user, YEAR_PAGE, {"action": "save"})[1] == {
+        "saved": ["year:1999"]
+    }
+    assert _feed_albums() == {"Year 1999": [a]}
+    _stage_feed(tmp_path, [result], [("year:1999", "picks", [a, b])])
+    assert _post(feed_user, YEAR_PAGE, {"action": "add"})[1]["done"] == ["1"]
+    assert _feed_albums() == {"Year 1999": sorted([a, b])}
     query = _post(feed_user, VIEW.format("picks"), {"action": "favorite", "ids[]": [a]})
     assert query[1]["done"] == ["1"]
     result["open"] = False
     _stage_feed(tmp_path, [result], [("year:1999", "picks", [a])])
     page = _feed_http(feed_user, "/apps/rueckschau/feed")[1]
     assert "Still growing" not in page
-    assert 'value="save"' in page
+    assert 'value="hide"' in page
 
 
 def _own_file(feed_user, name):

@@ -24,8 +24,8 @@ const count = () => {
 	all('[data-count]').forEach((node) => { node.textContent = `${number} selected` })
 	all('[data-number]').forEach((node) => { node.textContent = ` ${number}` })
 	all('[data-all]').forEach((node) => {
-		node.textContent = `Select all ${boxes().length}`
-		node.hidden = number === boxes().length
+		node.textContent = node.disabled ? `Loading, ${boxes().length} so far` : 'Select all'
+		node.hidden = number === boxes().length && !root().querySelector('.more')
 	})
 }
 
@@ -61,6 +61,9 @@ const more = () => {
 		return Promise.resolve()
 	}
 	loading ??= page(next.querySelector('a').href).then((found) => {
+		if (root().querySelector('[data-all]').disabled) {
+			found.querySelectorAll('.grid input:not(:disabled)').forEach((box) => { box.checked = true })
+		}
 		found.querySelectorAll('#photos section').forEach((section) => {
 			const last = all('#photos section').pop()
 			if (last?.dataset.day === section.dataset.day) {
@@ -78,6 +81,28 @@ const more = () => {
 }
 
 const extend = () => more().catch(() => complain('More photos could not load. Use the button at the end to try again.'))
+
+const select = async (button) => {
+	button.disabled = true
+	boxes().forEach((box) => { box.checked = true })
+	count()
+	try {
+		while (button.disabled && root().querySelector('.more')) {
+			await more()
+		}
+	} catch {
+		complain('Some photos could not load. Only the loaded ones are selected.')
+	} finally {
+		button.disabled = false
+		count()
+	}
+}
+
+const clear = () => {
+	all('[data-all]').forEach((button) => { button.disabled = false })
+	boxes(':checked').forEach((box) => { box.checked = false })
+	count()
+}
 
 let observer = null
 
@@ -125,6 +150,7 @@ const send = async (form, action) => {
 	const total = { act: action, done: 0, deleted: 0, known: 0 }
 	const why = {}
 	const album = root().querySelector('[name=album]').value
+	all('[data-all]').forEach((button) => { button.disabled = false })
 	const buttons = all('.bar button')
 	buttons.forEach((button) => { button.disabled = true })
 	try {
@@ -177,7 +203,10 @@ const send = async (form, action) => {
 		toast([...found.querySelectorAll('.notices > *')])
 		root().querySelector('.tabs').replaceWith(found.querySelector('.tabs'))
 		const empty = found.querySelector('.state')
-		empty && root().querySelector('#photos').replaceWith(empty)
+		if (empty) {
+			root().querySelector('.more')?.remove()
+			root().querySelector('#photos').replaceWith(empty)
+		}
 	} catch {
 		complain('Nextcloud did not answer. Reload the page to see what is done.')
 	} finally {
@@ -194,7 +223,9 @@ document.addEventListener('DOMContentLoaded', () => {
 })
 
 document.addEventListener('change', (event) => {
-	event.target.matches('#rueckschau-photos .grid input') && count()
+	if (event.target.matches('#rueckschau-photos .grid input')) {
+		boxes(':checked').length > 0 ? count() : clear()
+	}
 })
 
 document.addEventListener('submit', (event) => {
@@ -216,11 +247,9 @@ document.addEventListener('click', (event) => {
 		return
 	}
 	all('details.menu[open]').forEach((menu) => { menu.open = menu.contains(event.target) })
-	const button = event.target.closest('[data-all], [data-none]')
-	if (button) {
-		boxes().forEach((box) => { box.checked = button.hasAttribute('data-all') })
-		count()
-	}
+	const button = event.target.closest('[data-all]')
+	button && select(button)
+	event.target.closest('[data-none]') && clear()
 	if (event.target.closest('.more a')) {
 		event.preventDefault()
 		extend()
@@ -247,8 +276,7 @@ document.addEventListener('keydown', (event) => {
 	if (menu) {
 		menu.open = false
 		menu.querySelector('summary').focus()
-	} else if (boxes(':checked').length > 0) {
-		boxes(':checked').forEach((box) => { box.checked = false })
-		count()
+	} else {
+		clear()
 	}
 })

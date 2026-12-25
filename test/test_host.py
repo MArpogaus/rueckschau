@@ -1,4 +1,4 @@
-"""Host side against a Nextcloud stack: export.sql and inventory.sql.
+"""Host side against a Nextcloud stack: export.sql.
 
 Runs only with ``RUECKSCHAU_DEVSTACK=1`` and a running stack. The containers
 and the user come from ``RUECKSCHAU_PODMAN`` (podman), ``RUECKSCHAU_APP_CONTAINER``
@@ -280,32 +280,3 @@ def test_export_marks_the_favorites_made_in_the_feed(manifest, tmp_path):
     rows = {int(r["fileid"]): (r["favorite"], r["feed_favorite"]) for r in _rows(path)}
     assert [rows[a], rows[b], rows[c]] == [("t", "t"), ("t", "f"), ("f", "f")]
     assert {r[1] for i, r in rows.items() if i not in (a, b, c)} == {"f"}
-
-
-def test_inventory_counts_gps_and_places(manifest):
-    """with_gps counts photos with a position, with_place those with a place."""
-    rows = _rows(manifest / "export" / "manifest.tsv")
-    year = {int(r["fileid"]): int(r["year"]) for r in rows}
-    town, country = list(year)[:2]
-    ids = ",".join(map(str, year))
-    setup = _places(town, country) + (
-        f"UPDATE oc_memories SET lat = NULL, lon = NULL WHERE fileid IN ({ids});"
-        f"UPDATE oc_memories SET lat = 41.15, lon = -8.61 WHERE fileid = {town};"
-    )
-    inventory = [
-        line.split("\t")
-        for line in _rolled_back(setup, "inventory.sql").splitlines()
-        if line[:4].isdigit()
-    ]
-    gps, place = {}, {}
-    for row in inventory[: len(set(year.values()))]:
-        gps[int(row[0])], place[int(row[0])] = int(row[-2]), int(row[-1])
-    want_place = {y: [year[town], year[country]].count(y) for y in place}
-    assert gps == {y: int(y == year[town]) for y in gps}
-    assert place == want_place
-
-
-def test_inventory_runs():
-    """inventory.sql runs for the test user."""
-    out = psql((REPO / "sql" / "inventory.sql").read_text(), "-v", f"uid={USER}")
-    assert "Photos of the user per year" in out

@@ -80,30 +80,14 @@ for f in rueckschau-run.sh rueckschau-bridge.sh; do
 run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" "$NCHOME/bin/rueckschau-export.sql"
 ```
 
-## Inventory
+## Previews
 
-The inventory query prints photos, favorites and preview coverage per
-year of one user. It runs in a read-only database session.
+The engine skips photos without a 1024 preview, and a favorite without a
+preview loses its label. Backfill the previews of one folder before a run:
 
 ```sh
-run0 cat "$SRC/sql/inventory.sql" |
-  ncu podman exec -i -u postgres -e PGOPTIONS="-c default_transaction_read_only=on" nextcloud-db \
-  psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$NC_USER"
+ncu podman exec -u www-data nextcloud-app php occ preview:generate-all --path="/<user>/files/<folder>"
 ```
-
-- A favorite is a photo that the user likes. A year with at least 50
-  favorites that the user made outside the feed is a book year. The
-  engine learns the taste of the user from the book years.
-- `no_exif_date` counts photos without an EXIF capture date, for example
-  photos saved from messengers. Memories dates them by the file time,
-  which can be years off.
-- `with_gps` counts photos with a position; the places and trips need them.
-  `with_place` counts photos with a Memories place.
-- `no_1024` counts photos without a 1024 preview. The engine skips them,
-  and a favorite without a preview loses its label. `no_1024_gb` is the
-  size of the originals that a backfill reads.
-- Backfill the previews of one folder before a run:
-  `ncu podman exec -u www-data nextcloud-app php occ preview:generate-all --path="/<user>/files/<folder>"`.
 
 ## App
 

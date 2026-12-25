@@ -11,8 +11,7 @@ a place or some people, and the weak shots. This repository connects
 the engine to a Nextcloud server.
 
 - `sql/export.sql` exports the photo manifest of one Nextcloud user in a
-  read-only session. `sql/inventory.sql` counts photos, favorites and
-  previews per year.
+  read-only session.
 - `host/rueckschau-run.sh` runs each night. It exports the manifest of
   each user with the feed on and runs the engine image.
   `host/rueckschau-bridge.sh` copies the status and the feed files into

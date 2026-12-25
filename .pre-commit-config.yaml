@@ -95,6 +95,11 @@ repos:
     stages: [commit-msg]
 - repo: local
   hooks:
+  - entry: bash -c 'for file in "$@"; do php -l "$file" || exit 1; done' php-lint
+    files: \.php$
+    id: php-lint
+    language: system
+    name: php -l
   - entry: (?i)^(co-authored-by|assisted-by|generated-by|claude-session):|generated with
     id: no-agent-attribution
     language: pygrep

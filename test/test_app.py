@@ -872,6 +872,7 @@ def test_settings_form_checks_and_stores_the_scopes(feed_user):
     assert FEED_USER in _occ("rueckschau:users").split()
     page = _feed_http(feed_user, "/settings/user/rueckschau")[1]
     assert 'value="30"' in page
+    assert '<option value="people" selected>' in page
     assert re.search(r'name="on" value="1"\s+checked', page) is not None
     try:
         _occ("app:enable", "rueckschau", "--groups", "admin")

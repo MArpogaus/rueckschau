@@ -74,8 +74,8 @@ user: page Rückschau -> results -> save, hide, favorites, albums, trash
 ### 2.1 The app and its bridge
 
 - The app (`app/rueckschau`) has an admin settings section, a personal
-  settings section and the feed pages (2.5), with plain HTML forms and
-  no JavaScript build. It reads `status-feed.json` and the feed files
+  settings section and the feed pages (2.5). It uses plain HTML and plain
+  JavaScript, with no build. It reads `status-feed.json` and the feed files
   of each user from `<datadirectory>/appdata_<instanceid>/rueckschau`.
   The app writes no file there that a host script reads.
 - The admin section shows the status of the last run and the protected
@@ -202,7 +202,9 @@ when the user clicks:
   protects all files. So does an entry that is empty or no text, and an
   entry with `.` or `..` as a folder. A value that is no JSON list also
   protects all files. The admin page then shows `/`. It also names each folder
-  that no user has, since a typing error protects nothing.
+  that no user has, since a typing error protects nothing. The class
+  `Folders` reads the value. When the app cannot read it, the check
+  fails and nothing goes to the trash.
 - The keeper file of the candidate exists. The engine gives each
   candidate a keeper with at least as many pixels.
 - The keeper is no candidate of the same click. So no engine fault takes
@@ -258,10 +260,13 @@ Settings: the section "Rückschau" of the personal settings holds a
 switch and a form with one row per scope. A row has a name, a grouping (year, trip, place or people), a
 minimum of photos and a share in percent. "Add a row" adds an
 empty row, and "Remove" takes a row away. A row with an empty name
-does not count. The app
-checks each value with the rules of the engine (`ScopeRules`) and shows
-each error next to its row. A failed check stores nothing, and the form
-keeps the entered values. The app stores the switch (`feed`, `1` for
+does not count. The page
+sends the form with `fetch`. The app checks each value with the rules of
+the engine (`ScopeRules`). A failed check stores nothing and answers with
+the errors by row. The page shows each error next to its row and keeps
+all entered values. A message tells the user what happened, and a screen
+reader announces it. When the user ticks a new group, the page loads again
+after the save, so that the group shows in the list. The app stores the switch (`feed`, `1` for
 on) and the JSON list `scopes` as user values of the app. The app stores `scopes` only when they differ
 from the scopes of the engine template. A user without own scopes gets
 the template scopes, and the form shows them. `test/golden/scopes.json`
@@ -282,18 +287,15 @@ Run: the timer `rueckschau-feed.timer` starts `rueckschau-feed.service`
 each night at 03:30. `rueckschau-run.sh` checks the contract (2.3).
 `occ rueckschau:users` lists the enabled users with the switch on and
 the app enabled for them. The script first deletes `users/<uid>/` of each
-other user in the state. For each listed user, the script copies
-`params.yaml` of the state into `users/<uid>/`. `occ rueckschau:user
+other user in the state. For each listed user, `occ rueckschau:user
 <uid>` prints the user values as JSON, and the script writes them to
 `users/<uid>/scopes.yaml`. The export (2.2) writes
 `users/<uid>/export/manifest.tsv`. The column `feed_favorite` marks a
 favorite that the user made in the feed: the action "favorite" records
-each photo that was no favorite before (decision `favorite-feed`). With
-the user file, the engine
-ignores the `window` of `params.yaml`. Thus a
-value of the host user does not apply to other users. Then the engine runs:
+each photo that was no favorite before (decision `favorite-feed`). Then
+the engine runs:
 
-1. Once: `index --all-years` on `union/`, whose manifest joins the
+1. Once: `index` on `union/`, whose manifest joins the
    manifests of all users, each file once. The budget of a run is one
    hour (`RUECKSCHAU_FEED_BUDGET`, seconds). The index ends after 3
    quarters of it, counted from the start of the run, but it gets at
@@ -466,6 +468,14 @@ Style of the pages:
 - Scope rules (`test/test_scopes.py`): the app agrees with the engine
   on each case of `test/golden/scopes.json`. The default scopes are
   the template of the engine.
+- Pure logic with the php command and stand-ins for the types of
+  Nextcloud: the reader of `photos.tsv` (`test/test_feed_files.py`) and
+  the protected folders (`test/test_folders.py`). They run in CI.
+- The settings form in a browser (`test/test_personal_js.py`): the
+  template and `personal.js` with a mocked answer. The test skips
+  without Playwright.
+- CI compares the golden files with the files of the engine tag in
+  `test/golden/ENGINE`.
 - `export.sql` against the dev stack, per NC major.
 - The alias test checks that the aliases of `sql/export.sql` equal
   `test/golden/columns.txt`, the copy of the engine file.

@@ -49,20 +49,14 @@ run0 -u nextcloud btrfs subvolume create "$NCHOME/data/photosieve"
 run0 -u nextcloud chmod 0700 "$NCHOME/data/photosieve"
 ```
 
-## Parameters
+## Image
 
-Copy the parameter template of the engine out of the image into the
-state directory. The first command also pulls the image, about 850 MB,
-without progress output.
+Pull the engine image once. It has about 850 MB, and podman prints no
+progress.
 
 ```sh
-ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
-  > ~/data/photosieve/params.yaml' sh "$IMAGE"
+ncu podman pull "$IMAGE"
 ```
-
-The section "Parameters" of the engine
-[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
-explains each key.
 
 ## Host scripts
 

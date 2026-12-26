@@ -262,7 +262,7 @@ export const collection = async (id) => {
 		if (chosen.length) {
 			const done = (work, text) => async () => {
 				if (await act(work, text)) {
-					state.selected.clear()
+					chosen.forEach((id) => state.selected.delete(id))
 					draw()
 				}
 			}

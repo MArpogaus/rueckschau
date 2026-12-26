@@ -24,7 +24,8 @@ uv run --no-sync pytest
 The tests of the PHP rules need `php`; without it they skip.
 `test/test_personal_js.py` also needs Playwright and a Chromium. Its
 docstring says how to set them. `test/test_app.py` needs a Nextcloud stack
-with the app enabled; its docstring lists the variables. CI runs the tests on
+with the app enabled; its docstring lists the variables. CI runs neither of
+these two files, so run both before a release. CI runs all other tests on
 Python 3.12, 3.13 and 3.14. The hook `php-lint` runs `php -l` on the app, so
 `php` must be on the path when you commit.
 

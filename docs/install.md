@@ -187,7 +187,8 @@ example `30, 365`, if you want to review the trash later.
 
 Fetch and check out the new release tag in `$SRC` and set `IMAGE` to its engine digest.
 Write the digest to `RUECKSCHAU_IMAGE` in `/etc/rueckschau.env`. Then repeat the
-sections "Engine folder", "Image", "Host script", "App" and "Units".
+sections "Engine folder", "Image", "Host script", "App" and "Units". Copy the model
+only when it is new, and keep your own lines in `config.yaml`.
 
 ## Variables
 

@@ -20,7 +20,7 @@ table() {
 
 case $step in
 check)
-	mkdir -p "$folder"
+	rm -f "$folder"/{old,groups,new,doubts}.tsv
 	table "select id, file_id, x, y, width, height, cluster_id, threshold from oc_recognize_face_detections where user_id = :'user' order by id" >"$folder/old.tsv"
 	table "select id, nullif(title, '') as title from oc_recognize_face_clusters where user_id = :'user' order by id" >"$folder/groups.tsv"
 	"$here/faces.py" "$folder/old.tsv" "$folder/groups.tsv" "$folder/faces.tsv" "$folder/new.part" "$folder/doubts.tsv"

@@ -45,7 +45,7 @@ To run without it, delete the lines in `config.yaml`. Then Rückschau shows
 collections, but the step for the faces fails and the unit ends with an error.
 
 ```sh
-run0 -u nextcloud mkdir -p "$NCHOME/data/photosieve"
+run0 install -d -o nextcloud -m 0755 "$NCHOME/data/photosieve"
 run0 install -o nextcloud -m 0644 "$SRC/host/config.yaml" "$NCHOME/data/photosieve/config.yaml"
 run0 install -o nextcloud -m 0644 w600k_r50.onnx "$NCHOME/data/photosieve/w600k_r50.onnx"
 ```
@@ -187,7 +187,7 @@ example `30, 365`, if you want to review the trash later.
 
 Fetch and check out the new release tag in `$SRC` and set `IMAGE` to its engine digest.
 Write the digest to `RUECKSCHAU_IMAGE` in `/etc/rueckschau.env`. Then repeat the
-sections "Image", "Host script", "App" and "Units".
+sections "Engine folder", "Image", "Host script", "App" and "Units".
 
 ## Variables
 

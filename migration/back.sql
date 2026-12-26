@@ -1,4 +1,5 @@
 begin;
+select 1 / (count(*) = 0)::int as same_user from rueckschau_old_faces where user_id <> :'user';
 delete from oc_recognize_face_detections where user_id = :'user';
 insert into oc_recognize_face_detections select * from rueckschau_old_faces;
 delete from oc_recognize_face_clusters where user_id = :'user';

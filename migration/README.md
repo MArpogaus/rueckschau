@@ -4,20 +4,33 @@ These files move the people of one user from the old face model of Recognize
 to the vectors of photosieve. They run one time per user and are not part of
 the app. The people keep their names, their groups and their covers.
 
+Run the commands on the host as `core`, with `ncu` from `docs/install.md`. The
+script needs `python3` on the host.
+
 ## Before you start
 
-1. A nightly run with Rückschau on for the user must be complete. It writes
+1. The nights must have graded all photos of the user. The last night writes
    `faces.tsv` with the named people of Recognize.
-2. Stop the worker and the cron of Nextcloud, so Recognize adds no faces.
-3. Copy `faces.tsv` of the user from the app data into a new folder with
-   `podman unshare cp`. Only the web server can read the app data.
+2. Stop the worker and the cron of Nextcloud, so Recognize adds no faces:
 
-## Steps
+   ```sh
+   ncu systemctl --user stop nextcloud-recognize.service nextcloud-cron.service
+   ```
 
-Run the script as the user of the containers.
+3. Copy the scripts and `faces.tsv` of the user into a new folder. Only the
+   web server can read the app data, so `podman unshare` makes the copy.
+
+   ```sh
+   run0 install -d -o nextcloud "$NCHOME/move"
+   run0 install -o nextcloud -m 0755 "$SRC"/migration/{move.sh,faces.py} "$NCHOME/move/"
+   run0 install -o nextcloud -m 0644 "$SRC"/migration/{switch,back}.sql "$NCHOME/move/"
+   ncu podman unshare sh -c "cp $NCHOME/data/data/appdata_*/rueckschau/<user>/faces.tsv $NCHOME/move/"
+   ```
+
+## Move
 
 ```sh
-./move.sh check USER FOLDER
+ncu "$NCHOME/move/move.sh" check <user> "$NCHOME/move"
 ```
 
 This step changes nothing. It prints how many faces each reason has. The
@@ -26,20 +39,35 @@ line `lost with a name` counts the named faces that would lose their person.
 name another one.
 
 ```sh
-./move.sh switch USER FOLDER
+ncu "$NCHOME/move/move.sh" switch <user> "$NCHOME/move"
 ```
 
-This step replaces the faces in one transaction and keeps the old rows in the
-tables `rueckschau_old_faces`, `rueckschau_old_groups` and `rueckschau_old_covers`. Move one user at a
-time: drop these tables and `rueckschau_new_faces` before the next user. After
-that, the way back is gone. Then turn on the
-provider mode of Recognize, as `docs/install.md` says. Start the worker and
-the cron again.
+This step replaces the faces in one transaction. The tables
+`rueckschau_old_faces`, `rueckschau_old_groups` and `rueckschau_old_covers`
+keep the old rows. Then set `taskprocessing.enabled` to `true`, as
+`docs/install.md` says, and start the containers again:
 
 ```sh
-./move.sh back USER FOLDER
+ncu systemctl --user start nextcloud-cron.service nextcloud-recognize.service
 ```
 
-This step restores the old faces and covers. Set `taskprocessing.enabled` to
-`false` and restart the worker after it. The old model must then crawl the
-photos that came after the switch: `occ recognize:recrawl`.
+Move one user at a time. Drop these tables and `rueckschau_new_faces` before
+the next user. After that, the way back is gone.
+
+## Way back
+
+1. Stop the worker and the cron as above.
+2. Set `taskprocessing.enabled` to `false`.
+3. Restore the old faces, groups and covers. This step also takes back each
+   name that the user gave after the move.
+
+   ```sh
+   ncu "$NCHOME/move/move.sh" back <user> "$NCHOME/move"
+   ```
+
+4. Start the containers again. The old model must then search the photos that
+   came after the move:
+
+   ```sh
+   ncu podman exec -u www-data nextcloud-app php occ recognize:recrawl
+   ```

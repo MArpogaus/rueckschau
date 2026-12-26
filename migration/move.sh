@@ -23,7 +23,8 @@ check)
 	mkdir -p "$folder"
 	table "select id, file_id, x, y, width, height, cluster_id, threshold from oc_recognize_face_detections where user_id = :'user' order by id" >"$folder/old.tsv"
 	table "select id, nullif(title, '') as title from oc_recognize_face_clusters where user_id = :'user' order by id" >"$folder/groups.tsv"
-	"$here/faces.py" "$folder/old.tsv" "$folder/groups.tsv" "$folder/faces.tsv" "$folder/new.tsv" "$folder/doubts.tsv"
+	"$here/faces.py" "$folder/old.tsv" "$folder/groups.tsv" "$folder/faces.tsv" "$folder/new.part" "$folder/doubts.tsv"
+	mv "$folder/new.part" "$folder/new.tsv"
 	;;
 switch)
 	[[ -s $folder/new.tsv ]] || {

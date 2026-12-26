@@ -43,14 +43,14 @@ class Folders {
 	}
 
 	/**
-	 * @return string[] the folders that the views of the library show to the user, empty for all
+	 * @return string[] the folders of the page Clean up, empty for all
 	 */
 	public function chosen(string $userId): array {
 		return array_values(array_filter($this->userConfig->getValueArray($userId, 'rueckschau', self::CHOSEN), 'is_string'));
 	}
 
 	/**
-	 * Choose the folders of the views of the library. An empty text or the
+	 * Choose the folders of the page Clean up. An empty text or the
 	 * line / means all folders. A line that names no folder of the user is an
 	 * error, and then nothing is stored.
 	 *

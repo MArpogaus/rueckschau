@@ -308,16 +308,21 @@ export const collection = async (id) => {
 	const toAlbum = async (ids) => {
 		const names = await get('albums')
 		const input = h('input', { type: 'text', list: 'rueckschau-albums', maxlength: 64, required: true, value: state.data.title, 'aria-label': 'Name of the album' })
+		const failed = h('p', { role: 'alert' })
 		const dialog = h('dialog.ask', { close: () => dialog.remove() }, h('form', {
-			method: 'dialog',
-			submit: async () => {
-				await act(async () => {
+			submit: async (event) => {
+				event.preventDefault()
+				try {
 					const { added } = await post('albums', { name: input.value, ids })
 					state.selected.clear()
-					dialog.returnValue = String(added)
-				}, () => Number(dialog.returnValue) ? `${count(Number(dialog.returnValue), 'photo')} added to “${input.value}”.` : `Already in “${input.value}”.`)
+					dialog.close()
+					draw()
+					say(added ? `${count(added, 'photo')} added to “${input.value}”.` : `Already in “${input.value}”.`)
+				} catch (error) {
+					failed.textContent = error.message
+				}
 			},
-		}, h('h2', {}, `Add ${count(ids.length, 'photo')} to an album`), input, h('datalist', { id: 'rueckschau-albums' }, names.map((name) => h('option', { value: name }))),
+		}, h('h2', {}, `Add ${count(ids.length, 'photo')} to an album`), input, h('datalist', { id: 'rueckschau-albums' }, names.map((name) => h('option', { value: name }))), failed,
 		h('div.buttons', {}, button('.quiet', null, 'Cancel', () => dialog.close()), h('button.primary', { type: 'submit' }, 'Add'))))
 		node.append(dialog)
 		dialog.showModal()

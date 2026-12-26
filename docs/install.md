@@ -135,7 +135,8 @@ other photos follow in the next nights.
 This step is optional. Recognize then takes its faces from the engine, and
 Rückschau passes the object tags back to the model of Recognize. Turn it on
 only on a server where Recognize has no named people yet. The new faces do
-not match groups of the old model. Each user who wants faces must turn
+not match groups of the old model. For a user with named people, do the
+steps in [migration/README.md](../migration/README.md) together with the switch. Each user who wants faces must turn
 Rückschau on first. Photos of other users get no faces.
 
 ```sh

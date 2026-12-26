@@ -258,8 +258,9 @@ def test_an_import_without_grades_changes_nothing(account, photos):
     rows = f"SELECT count(*) FROM oc_rueckschau_photos WHERE user_id = '{USER}';"
     before = psql(rows)
     _occ("rueckschau:export", USER)
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(subprocess.CalledProcessError) as failed:
         _occ("rueckschau:import", USER)
+    assert "grades.tsv" in failed.value.stdout + failed.value.stderr
     assert psql(rows) == before != "0"
 
 
@@ -390,6 +391,20 @@ def test_a_photo_in_a_shared_folder_stays(account, photos):
     assert _stays(account, copy, "files/zz/open/s.jpg") == "shared"
     account.copies(copy, beside)
     assert account.trash(beside)["trashed"] == [beside]
+
+
+def test_a_copy_goes_when_the_better_file_is_in_the_top_folder(account, photos):
+    path = f"/remote.php/dav/files/{USER}/top.jpg"
+    assert account.http(path, b"top", method="PUT")[0] in {201, 204}
+    keeper = int(
+        psql(
+            "SELECT f.fileid FROM oc_filecache f JOIN oc_storages s ON s.numeric_id = "
+            f"f.storage WHERE s.id = 'home::{USER}' AND f.path = 'files/top.jpg';"
+        )
+    )
+    copy = account.file("top.jpg", "top")
+    account.copies(keeper, copy)
+    assert account.trash(copy)["trashed"] == [copy]
 
 
 def test_a_photo_in_an_album_of_another_user_stays(account, pair):

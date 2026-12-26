@@ -116,9 +116,10 @@ class FileActions {
 	 * @param array<int, list<string>> $open who can open a folder, by its id
 	 */
 	private function shared(Folder $home, File $file, File $keeper, array &$open): bool {
+		$open[$home->getId()] = [$home->getOwner()->getUID()];
 		$folders = array_map(static fn (File $one): Folder => $one->getParent(), [$file, $keeper]);
 		foreach ($folders as $folder) {
-			$open[$folder->getId()] ??= $folder->getId() === $home->getId() ? [] : $this->readers($folder, true);
+			$open[$folder->getId()] ??= $this->readers($folder, true);
 		}
 		return count($this->readers($file, false)) > 1 || array_diff($open[$folders[0]->getId()], $open[$folders[1]->getId()]) !== [];
 	}

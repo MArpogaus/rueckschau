@@ -23,7 +23,7 @@ script('rueckschau', 'personal');
 			<p>A row with an empty name is left out. When you rename a row, the collections that you hid under the old name come back. The saved ones lose the link to their album. To remove a collection of people, untick it below.</p>
 		</details>
 		<?php foreach ($_['rows'] as $scope): ?>
-			<fieldset>
+			<fieldset aria-label="Collection <?php p($scope['name']); ?>">
 				<label>Name
 					<input type="text" name="name[]" value="<?php p($scope['name']); ?>" pattern="[a-z0-9_\-]+" maxlength="<?php p($_['max_name']); ?>" title="Only a-z, 0-9, _ and -, at most <?php p($_['max_name']); ?> characters">
 				</label>
@@ -40,7 +40,7 @@ script('rueckschau', 'personal');
 				<label>Picks (% of motifs)
 					<input type="number" name="share[]" value="<?php p($scope['share']); ?>" min="1" max="100">
 				</label>
-				<button type="button" data-remove>Remove</button>
+				<button type="button" data-remove aria-label="Remove the collection <?php p($scope['name']); ?>">Remove</button>
 			</fieldset>
 		<?php endforeach; ?>
 		<p><button type="button" data-add>Add a row</button></p>

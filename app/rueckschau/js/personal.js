@@ -76,6 +76,8 @@ document.addEventListener('click', (event) => {
 	if (event.target.closest('#rueckschau [data-add]')) {
 		const blank = last.cloneNode(true)
 		empty(blank)
+		blank.setAttribute('aria-label', 'New collection')
+		blank.querySelector('[data-remove]').setAttribute('aria-label', 'Remove the new collection')
 		last.after(blank)
 		blank.querySelector('input').focus()
 	} else if (row && rows().length > 1) {

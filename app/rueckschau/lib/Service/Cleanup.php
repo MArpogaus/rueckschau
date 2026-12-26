@@ -154,6 +154,7 @@ class Cleanup {
 	private function copies(string $userId, array $photos): array {
 		$found = [];
 		$copies = array_filter(array_column($photos, 'duplicate', 'fileid'), static fn (?int $keeper): bool => isset($photos[$keeper ?? 0]));
+		$copies = array_filter($copies, static fn (int $id): bool => !$photos[$id]['mine'], ARRAY_FILTER_USE_KEY);
 		$files = $this->folders->files($userId, [...array_keys($copies), ...$copies]);
 		foreach (array_intersect_key($copies, $files) as $id => $keeper) {
 			$pixels = static fn (int $photo): int => $photos[$photo]['width'] * $photos[$photo]['height'];

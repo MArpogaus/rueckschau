@@ -42,7 +42,7 @@ photos first.
 | Place | Holds |
 |---|---|
 | `rueckschau_photos` | one row per user and photo: groups and grades of the last night |
-| `rueckschau_decisions` | what the user decided: my picks, rejected and seen photos, confirmed dates, kept scenes, hidden and saved collections, photos in the trash |
+| `rueckschau_decisions` | what the user decided: my picks, rejected and seen photos, confirmed dates, kept scenes, hidden and saved collections, photos offered for a saved album, photos in the trash |
 | user settings | collections to make, people, chosen folders, taste, uncertain photos |
 
 The app computes collections and picks when a page opens. So a decision
@@ -81,9 +81,9 @@ album until the user confirms it.
   each shot with the best one. A flaw is a sharpness more than 30 points lower, or an exposure below
   60 and more than 20 points lower. Eyes at least 20 points lower count too.
 
-`FileActions` checks each file again before it moves. A file stays when it
-has a share, is in an album or a protected folder, or is a favorite of
-someone. It also
+`FileActions` checks each file again before it moves. A file stays when it is
+in an album or a protected folder, or is a favorite of someone. It stays
+when it has a share, or when somebody can open only this copy. It also
 stays when it changed since the last night, or when its better photo is
 gone. The trash deletes a file for good when it is larger than the trash
 takes, so such a file stays too. When a copy is a favorite, the file that
@@ -123,4 +123,6 @@ because no interface offers the data:
 - It uses the album class of Photos and the trash manager of the trash app.
 - It uses the built-in object model of Recognize.
 
-It never writes to a table of another app.
+The app writes no SQL to a table of another app. It changes albums, tags,
+favorites and the trash only through the classes of Nextcloud and its apps.
+The scripts in `migration/` are the one exception.

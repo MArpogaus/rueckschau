@@ -22,12 +22,10 @@ const empty = () => document.querySelector('#rueckschau').dataset.on
 	? 'Your first collections come tonight. With many photos it can take several nights.'
 	: 'Rückschau is off. Turn it on in the settings to get your best photos each night.'
 
-let copies = null
-
 const clean = () => {
 	const node = h('a.clean', { href: '#/cleanup' }, h('div', {}, h('h3', {}, 'Clean up'), h('small', {}, 'Copies and flawed shots. The best file always stays.')), h('span.button', {}, 'Open'))
-	copies.then((found) => {
-		node.querySelector('h3').textContent = found.copies ? `${count(found.copies, 'duplicate')} to clean up` : 'No duplicates left'
+	get('cleanup').then((found) => {
+		node.querySelector('h3').textContent = found.copies ? count(found.copies, 'duplicate') : 'No duplicates left'
 	}).catch(() => {})
 	return node
 }
@@ -70,7 +68,6 @@ const draw = (all, only) => {
  * replaces them when the answer of the server differs.
  */
 export const home = async (only) => {
-	copies = get('cleanup')
 	const load = async () => { known = await get('collections') }
 	const old = known
 	if (old === null) {

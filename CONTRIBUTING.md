@@ -49,5 +49,7 @@ pre-commit run --all-files
 - Commit messages follow
   [Conventional Commits](https://www.conventionalcommits.org/). Keep the
   subject under 68 characters and body lines under 80 characters.
+- The notes of a release name the digest of the engine image that it works
+  with.
 - A release is `cz bump` on `dev` (annotated tag `v<version>`), then
   `git merge --no-ff dev` on `main`. Commitizen writes the changelog.

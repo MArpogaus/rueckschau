@@ -135,13 +135,17 @@ const folders = (chosen) => {
 export const cleanup = async (tab = 'copies') => {
 	const counts = await get('cleanup')
 	const tabs = h('div.tabs', { role: 'group', 'aria-label': 'View' })
-	const body = h('div')
+	let body = h('div')
 	const views = { copies: ['Duplicates', copies], shots: ['Similar shots', similar] }
 	let current = views[tab] ? tab : 'copies'
 	const refresh = async () => { Object.assign(counts, await get('cleanup').catch(() => ({}))); draw() }
 	const draw = () => tabs.replaceChildren(...Object.entries(views).map(([name, [text]]) => button('', null, `${text} ${counts[name].toLocaleString('en')}`, () => {
 		current = name
 		draw()
+		const old = body
+		body = h('div')
+		old.replaceWith(body)
+		wait(body)
 		views[name][1](body, refresh).catch((error) => say(error.message))
 	}, { 'aria-pressed': String(name === current) })))
 	draw()

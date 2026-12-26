@@ -144,18 +144,6 @@ class Library {
 	}
 
 	/**
-	 * The suggestion and the shown shots of one motif, after a decision.
-	 *
-	 * @param int[] $ids the shots of the motif in the collection
-	 * @return array{shots: list<int>, suggested: ?int, shown: list<int>}|null
-	 */
-	public function motif(string $userId, array $ids): ?array {
-		$photos = $this->marked($userId, $this->photos->some($userId, $ids));
-		$motifs = Selection::motifs($photos);
-		return $motifs === [] ? null : reset($motifs);
-	}
-
-	/**
 	 * Mark the picks of all collections as seen.
 	 */
 	public function seeAll(string $userId): void {

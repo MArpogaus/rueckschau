@@ -61,7 +61,7 @@ class Collection {
 	}
 
 	isPick(motif) {
-		return this.picks.has(motif.id) || motif.shown.some((id) => this.photo(id).mine)
+		return this.picks.has(motif.id)
 	}
 
 	list(tab = this.tab, uncertain = this.uncertain) {
@@ -106,28 +106,10 @@ class Collection {
 		}
 	}
 
-	/**
-	 * The page changes one motif by itself. It asks for the whole collection
-	 * when other motifs or the new picks for the album can change too.
-	 */
 	async send(what, on, ids) {
-		if (!ids.length) {
-			return
-		}
-		const motifs = new Set(ids.map((id) => this.motifOf.get(id)))
-		const motif = motifs.size === 1 ? [...motifs][0] : null
-		const answer = await post('decide', { what, on, ids, shots: motif?.shots ?? [] })
-		for (const id of answer.done) {
-			const photo = this.photo(id)
-			photo[FLAG[what]] = on
-			if (on && AGAINST[what]) {
-				photo[AGAINST[what]] = false
-			}
-		}
-		if (motifs.size > 1 || what === 'like' || this.data.album) {
+		if (ids.length) {
+			await post('decide', { what, on, ids })
 			await this.reload()
-		} else if (motif) {
-			Object.assign(motif, answer.motif)
 		}
 	}
 

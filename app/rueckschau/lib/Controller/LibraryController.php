@@ -63,19 +63,17 @@ class LibraryController extends Api {
 	}
 
 	/**
-	 * Decide on photos and return the motif of the photos as it is now.
+	 * Decide on photos and return the ids of the photos that belong to the user.
 	 *
 	 * @param string $what one of Judgement::KINDS
 	 * @param bool $on false takes the decision back
 	 * @param int[] $ids
-	 * @param int[] $shots all shots of the motif in the collection, empty when the page needs no motif
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/api/decide')]
 	#[NoAdminRequired]
-	public function decide(string $what, bool $on = true, array $ids = [], array $shots = [], string $id = ''): JSONResponse {
-		return $this->answer(function () use ($what, $on, $ids, $shots, $id): array {
-			$done = $this->judgement->decide($this->userId(), $what, $on, self::whole($ids), $id);
-			return ['done' => $done, 'motif' => $shots === [] ? null : $this->library->motif($this->userId(), self::whole($shots))];
+	public function decide(string $what, bool $on = true, array $ids = [], string $id = ''): JSONResponse {
+		return $this->answer(function () use ($what, $on, $ids, $id): array {
+			return ['done' => $this->judgement->decide($this->userId(), $what, $on, self::whole($ids), $id)];
 		});
 	}
 

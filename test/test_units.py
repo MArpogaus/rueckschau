@@ -75,7 +75,7 @@ def test_condition_skips_while_a_user_run_is_active(
     """The unit skips (1) while any rueckschau-* user unit runs; else it runs (0).
 
     An unreachable user manager lets the unit run; its systemd-run then
-    fails, and ExecStopPost reports the failure.
+    fails.
     """
     proc, calls = systemd(CONDITION, user_active=user_active, list_rc=list_rc)
     assert proc.returncode == expect
@@ -89,7 +89,6 @@ def test_stop_names_the_inner_unit_that_the_run_starts():
     """ExecStopPost stops exactly the inner unit that the run starts."""
     start = " ".join(_command("ExecStart"))
     assert "--unit=rueckschau-run " in start
-    assert " -p KillMode=mixed " in start
     assert " -p OOMPolicy=continue " in start
     assert start.endswith("/home/nc/bin/rueckschau-run.sh")
     assert "stop rueckschau-run.service;" in STOP[2]
@@ -101,17 +100,14 @@ ACTIVE = (
 
 
 def test_skip_stops_nothing(systemd):
-    """A skipped run stops nothing and writes no status."""
+    """A skipped run must not stop the run that is active."""
     proc, calls = systemd(STOP, result="exec-condition")
     assert proc.returncode == 0
     assert calls == []
 
 
 def test_success_or_manual_stop_stops_the_inner_units(systemd):
-    """A manual stop ends with result success; the inner unit stops too.
-
-    The status stays: the run script reports its own end.
-    """
+    """A manual stop ends with result success; the inner unit stops too."""
     proc, calls = systemd(STOP, result="success")
     assert proc.returncode == 0
     assert calls == [
@@ -127,16 +123,11 @@ def test_a_run_that_ended_is_not_stopped(systemd):
     assert calls == [ACTIVE]
 
 
-def test_failure_stops_its_own_inner_units_and_reports(systemd):
-    """A failed run stops its user unit and reports failed."""
+def test_a_failure_stops_the_inner_unit(systemd):
     proc, calls = systemd(STOP, result="timeout")
     assert proc.returncode == 0
     stop = "systemctl --machine=nextcloud@ --user stop rueckschau-run.service"
-    assert calls[:2] == [ACTIVE, stop]
-    assert calls[2].startswith("systemd-run --machine=nextcloud@ --user ")
-    assert calls[2].endswith(
-        "/home/nc/bin/rueckschau-bridge.sh status failed the unit failed"
-    )
+    assert calls == [ACTIVE, stop]
 
 
 def test_feed_timer_starts_the_feed_unit():

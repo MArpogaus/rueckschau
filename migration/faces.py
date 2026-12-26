@@ -3,7 +3,7 @@
 
 usage: faces.py OLD GROUPS NEW OUT DOUBTS
 
-OLD and GROUPS come from ``old.sql``. NEW is the ``faces.tsv`` that photosieve
+``move.sh check`` writes OLD and GROUPS. NEW is the ``faces.tsv`` that photosieve
 wrote with the named faces of the same user. OUT is the table for ``switch.sql``.
 DOUBTS lists the faces that keep their person although similar faces name another
 one. The command prints only counts.
@@ -74,7 +74,7 @@ def decide(row, before, groups):
     """Return the group and its reason; an empty group is for Recognize."""
     if before and int(before["cluster_id"] or -1) > 0:
         return before["cluster_id"], "place"
-    if before and float(before["threshold"]) > 0:
+    if before and float(before["threshold"] or 0) > 0:
         return "", "removed"
     if row["source"] in {"scene", "alike"} and row["person"] in groups:
         return groups[row["person"]], row["source"]
@@ -87,7 +87,7 @@ def main(old_path, groups_path, new_path, out_path, doubts_path):
     groups, titles = {}, {}
     with Path(groups_path).open(encoding="utf-8") as table:
         for line in list(table)[1:]:
-            group, title = line.rstrip("\n").split("\t")
+            group, title = line.rstrip("\n").split("\t", 1)
             titles[group] = title
             groups.setdefault(title, group)
     groups.pop("", None)
@@ -118,7 +118,9 @@ def main(old_path, groups_path, new_path, out_path, doubts_path):
             out.write("\t".join(map(str, cells)) + "\n")
     lost = [row for at, row in enumerate(old) if at not in kept and row["cluster_id"]]
     lost = [row for row in lost if int(row["cluster_id"]) > 0]
-    count["lost with a name"] = sum(titles[row["cluster_id"]] != "" for row in lost)
+    count["lost with a name"] = sum(
+        titles.get(row["cluster_id"], "") != "" for row in lost
+    )
     count["lost without a name"] = len(lost) - count["lost with a name"]
     total = sum(titles.get(row["cluster_id"], "") != "" for row in old)
     print(f"old faces: {len(old)}, with a name: {total}")

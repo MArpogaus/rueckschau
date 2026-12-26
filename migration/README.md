@@ -29,7 +29,9 @@ name another one.
 ```
 
 This step replaces the faces in one transaction and keeps the old rows in the
-tables `rueckschau_old_faces` and `rueckschau_old_covers`. Then turn on the
+tables `rueckschau_old_faces` and `rueckschau_old_covers`. Move one user at a
+time: drop these tables and `rueckschau_new_faces` before the next user. After
+that, the way back is gone. Then turn on the
 provider mode of Recognize, as `docs/install.md` says. Start the worker and
 the cron again.
 

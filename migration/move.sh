@@ -11,7 +11,7 @@ here=$(dirname "$(readlink -f "$0")")
 
 sql() {
 	"${RUECKSCHAU_PODMAN:-podman}" exec -i "${RUECKSCHAU_DB_CONTAINER:-nextcloud-db}" \
-		psql -U nextcloud -d nextcloud -qX -v ON_ERROR_STOP=1 -v user="$user" "$@"
+		psql -U nextcloud -d nextcloud -qX -v ON_ERROR_STOP=1 -v user="$user"
 }
 
 table() {
@@ -26,9 +26,19 @@ check)
 	"$here/faces.py" "$folder/old.tsv" "$folder/groups.tsv" "$folder/faces.tsv" "$folder/new.tsv" "$folder/doubts.tsv"
 	;;
 switch)
-	sql <<<"create table rueckschau_new_faces (file_id bigint, x float, y float, width float, height float, cluster_id bigint, old_id bigint, reason text, sure float, vector text)"
-	sql -c "copy rueckschau_new_faces from stdin with (null '')" <"$folder/new.tsv"
-	sql <"$here/switch.sql"
+	[[ -s $folder/new.tsv ]] || {
+		echo "run check first: $folder/new.tsv is missing or empty" >&2
+		exit 2
+	}
+	{
+		echo "begin;"
+		echo "create table rueckschau_new_faces (file_id bigint, x float, y float, width float, height float, cluster_id bigint, old_id bigint, reason text, sure float, vector text);"
+		echo "copy rueckschau_new_faces from stdin with (null '');"
+		cat "$folder/new.tsv"
+		printf '%s\n' '\.'
+		cat "$here/switch.sql"
+		echo "commit;"
+	} | sql
 	;;
 back) sql <"$here/back.sql" ;;
 *) exit 2 ;;

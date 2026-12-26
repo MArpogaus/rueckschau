@@ -1,4 +1,3 @@
-begin;
 create table rueckschau_old_faces as
     select * from oc_recognize_face_detections where user_id = :'user';
 create table rueckschau_old_covers as
@@ -16,4 +15,3 @@ update oc_memories_covers c set objectid = n.id
 delete from oc_memories_covers c
     where c.uid = :'user' and c.clustertype = 'recognize'
     and not exists (select from rueckschau_new_faces n where n.id = c.objectid);
-commit;

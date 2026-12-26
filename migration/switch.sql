@@ -2,6 +2,8 @@ create table rueckschau_old_faces as
     select * from oc_recognize_face_detections where user_id = :'user';
 create table rueckschau_old_covers as
     select * from oc_memories_covers where uid = :'user' and clustertype = 'recognize';
+create table rueckschau_old_groups as
+    select * from oc_recognize_face_clusters where user_id = :'user';
 delete from oc_recognize_face_detections where user_id = :'user';
 alter table rueckschau_new_faces
     add id bigint default nextval('oc_recognize_face_detections_id_seq');

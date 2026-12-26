@@ -39,9 +39,9 @@ export const view = async (state, ids, start, actions, closed) => {
 		}
 		busy = true
 		const photo = current()
-		await work(photo)
+		const done = await work(photo)
 		busy = false
-		if (next && photo.rejected && current() === photo) {
+		if (done && next && photo.rejected && current() === photo) {
 			const instead = state.motifOf.get(photo.fileid)?.shown.find((id) => !slides.some((one) => one.id === id))
 			if (instead && state.tab !== 'all') {
 				slides.splice(pswp.currIndex + 1, 0, slide(instead))

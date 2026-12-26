@@ -9,7 +9,8 @@ the app. The people keep their names, their groups and their covers.
 1. A nightly run with Rückschau on for the user must be complete. It writes
    `faces.tsv` with the named people of Recognize.
 2. Stop the worker and the cron of Nextcloud, so Recognize adds no faces.
-3. Copy `faces.tsv` of the user from the app data into a new folder.
+3. Copy `faces.tsv` of the user from the app data into a new folder with
+   `podman unshare cp`. Only the web server can read the app data.
 
 ## Steps
 

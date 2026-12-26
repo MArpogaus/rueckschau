@@ -16,12 +16,13 @@ user who turned Rückschau on, the script runs these steps:
 | `photosieve extract` | engine | `photos.tsv`, `previews/` | `store.sqlite` |
 | `photosieve fit` | engine | `store.sqlite` | `taste.json`, only when it helps |
 | `photosieve rate` | engine | `store.sqlite` | `grades.tsv` |
-| `photosieve people` | engine | `store.sqlite`, `named.tsv` | `faces.tsv` |
 | `occ rueckschau:import` | Nextcloud | `grades.tsv` | table `rueckschau_photos` |
+| `photosieve people` | engine | `store.sqlite`, `named.tsv` | `faces.tsv` |
 
 At the end, `occ rueckschau:faces` answers the open face tasks of
-Recognize. A failed step ends the night of that user only. The app then
-keeps the old grades.
+Recognize. A failed step ends the night of that user only. When it
+fails before the import, the app keeps the old grades. The script skips a
+user without photos.
 
 The files are in `appdata_<id>/rueckschau/<user>` of the data directory.
 The engine container runs as the web server user, without network, without

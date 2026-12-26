@@ -38,13 +38,13 @@ photosieve() {
 night() {
 	local uid=$1 dir="$data/appdata_$instance/rueckschau/$1" taste=()
 	[[ $uid =~ ^[A-Za-z0-9_.@-]+$ && $uid != . && $uid != .. ]] || return 1
-	occ rueckschau:export --limit "${RUECKSCHAU_LIMIT:-3000}" -- "$uid" || return 1
+	occ rueckschau:export --limit "${RUECKSCHAU_LIMIT:-3000}" -- "$uid" || return $(($? == 3 ? 0 : 1))
 	photosieve "$dir" extract || return 1
 	photosieve "$dir" fit --out /work/taste.json || return 1
 	"$podman" unshare test ! -f "$dir/taste.json" || taste=(--taste /work/taste.json)
 	photosieve "$dir" rate "${taste[@]}" --out /work/grades.tsv || return 1
-	photosieve "$dir" people --known /work/named.tsv --out /work/faces.tsv || return 1
-	occ rueckschau:import -- "$uid"
+	occ rueckschau:import -- "$uid" || return 1
+	photosieve "$dir" people --known /work/named.tsv --out /work/faces.tsv
 }
 
 list=$(occ rueckschau:users) || die "cannot list the users"

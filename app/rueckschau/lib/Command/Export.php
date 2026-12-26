@@ -13,6 +13,8 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class Export extends Command {
+	private const NO_PHOTOS = 3;
+
 	public function __construct(
 		private Exchange $exchange,
 		private IUserManager $users,
@@ -35,6 +37,6 @@ class Export extends Command {
 		}
 		$count = $this->exchange->export($user, (int)$input->getOption('limit'));
 		$output->writeln("{$count['photos']} photos, {$count['previews']} new previews, {$count['faces']} named faces");
-		return self::SUCCESS;
+		return $count['photos'] ? self::SUCCESS : self::NO_PHOTOS;
 	}
 }

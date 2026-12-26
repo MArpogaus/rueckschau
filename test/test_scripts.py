@@ -11,6 +11,7 @@ PODMAN = """#!/bin/bash
 echo "$*" >>"$CALLS"
 case "$*" in
 *config:system:get*) echo abc123 ;;
+*rueckschau:export*" -- empty") exit 3 ;;
 *rueckschau:users*) printf '%s' "$USERS" ;;
 unshare*)
 	shift
@@ -67,9 +68,16 @@ def _steps(calls, user):
 def test_each_user_goes_through_all_steps(run):
     code, calls, _ = run()
     assert code == 0
-    steps = ["export", "extract", "fit", "rate", "people", "import"]
+    steps = ["export", "extract", "fit", "rate", "import", "people"]
     assert _steps(calls, "ada") == _steps(calls, "bob") == steps
     assert calls[-1].endswith("occ rueckschau:faces")
+
+
+def test_a_user_without_photos_is_no_error(run):
+    code, calls, _ = run(users="empty\nbob\n")
+    assert code == 0
+    assert _steps(calls, "empty") == ["export"]
+    assert _steps(calls, "bob")[-1] == "people"
 
 
 def test_the_engine_has_no_network_and_sees_one_user(run):
@@ -98,7 +106,7 @@ def test_a_taste_that_wins_goes_into_the_grades(run):
     assert ["--taste" in call for call in rates] == [True, False]
 
 
-@pytest.mark.parametrize("step", ["export", "extract", "fit", "rate", "people"])
+@pytest.mark.parametrize("step", ["export", "extract", "fit", "rate"])
 def test_a_failed_step_keeps_the_old_grades_and_the_other_users(run, step):
     code, calls, errors = run(fail=f"{step} ")
     assert code == 1
@@ -106,6 +114,12 @@ def test_a_failed_step_keeps_the_old_grades_and_the_other_users(run, step):
     assert _steps(calls, "bob")[0] == "export"
     assert "ada" in errors
     assert calls[-1].endswith("occ rueckschau:faces")
+
+
+def test_the_grades_do_not_wait_for_the_faces(run):
+    code, calls, _ = run(fail="people ")
+    assert code == 1
+    assert "import" in _steps(calls, "ada")
 
 
 @pytest.mark.parametrize("user", ["../ada", "a b", "..", "a;b"])

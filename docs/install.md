@@ -41,8 +41,8 @@ The engine reads its configuration and the model for faces from one folder.
 Copy `host/config.yaml` into it. Download `w600k_r50.onnx` of the model pack
 `buffalo_l` from [InsightFace](https://github.com/deepinsight/insightface)
 and put it next to the file. Its license allows only non-commercial use.
-To run without it, delete the lines in `config.yaml`. Then the engine finds
-faces but cannot tell them apart.
+To run without it, delete the lines in `config.yaml`. Then Rückschau shows
+collections, but the step for the faces fails and the unit ends with an error.
 
 ```sh
 run0 -u nextcloud mkdir -p "$NCHOME/data/photosieve"
@@ -136,8 +136,13 @@ This step is optional. Recognize then takes its faces from the engine, and
 Rückschau passes the object tags back to the model of Recognize. Turn it on
 only on a server where Recognize has no named people yet. The new faces do
 not match groups of the old model. For a user with named people, do the
-steps in [migration/README.md](../migration/README.md) together with the switch. Each user who wants faces must turn
-Rückschau on first. Photos of other users get no faces.
+steps in [migration/README.md](../migration/README.md) together with the switch.
+Each user who wants faces must turn Rückschau on first. Photos of other users
+get no faces.
+
+Wait until the nights took all photos. A task waits three days for a photo
+without grades, then the photo stays without faces. `occ recognize:recrawl`
+asks for such photos again.
 
 ```sh
 ncu podman exec -u www-data nextcloud-app php occ config:app:set recognize taskprocessing.enabled --value=true --type=string

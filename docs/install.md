@@ -5,11 +5,9 @@ host. This is the one install guide of the Nextcloud side. Run the
 commands on the host as `core`. They assume the service user `nextcloud`.
 Test each command on the test VM first.
 
-Nextcloud needs the Memories app, installed and indexed: the
-`oc_memories` tables hold the photos. It also needs the Photos app for
-the albums and the Recognize app for the faces. Without the tables of
-Recognize, the export fails. The host needs `python3` for the bridge
-script.
+Nextcloud needs the Memories app, installed and indexed, and the Photos app
+for the albums. The Recognize app gives the names of people. Without it,
+there are no collections of people.
 
 The engine runs from a container image of the repository
 [photosieve](https://github.com/MArpogaus/photosieve).
@@ -38,15 +36,23 @@ git clone https://github.com/MArpogaus/rueckschau "$SRC"
 git -C "$SRC" checkout <tag>
 ```
 
-## State directory
+## Engine folder
 
-Create the state directory as a Btrfs subvolume, so that it stays out of
-snapshots and backups. The engine writes its index and the results there.
+The engine reads its configuration and the model for faces from one folder.
+Copy `host/config.yaml` into it. Download `w600k_r50.onnx` of the model pack
+`buffalo_l` from [InsightFace](https://github.com/deepinsight/insightface)
+and put it next to the file. Its license allows only non-commercial use.
+To run without it, delete the lines in `config.yaml`. Then the engine finds
+faces but cannot tell them apart.
 
 ```sh
-run0 -u nextcloud btrfs subvolume create "$NCHOME/data/photosieve"
-run0 -u nextcloud chmod 0700 "$NCHOME/data/photosieve"
+run0 -u nextcloud mkdir -p "$NCHOME/data/photosieve"
+run0 install -o nextcloud -m 0644 "$SRC/host/config.yaml" "$NCHOME/data/photosieve/config.yaml"
+run0 install -o nextcloud -m 0644 w600k_r50.onnx "$NCHOME/data/photosieve/w600k_r50.onnx"
 ```
+
+The grades and the stored values of each user are in the app data of
+Nextcloud, about 5 KB per photo.
 
 ## Image
 
@@ -57,29 +63,15 @@ progress.
 ncu podman pull "$IMAGE"
 ```
 
-## Host scripts
+## Host script
 
-Create `bin` in the home of the service user, then copy the scripts and
-the export query into it.
-The run script reads `rueckschau-export.sql` from the folder of the
-script. Each copy replaces its file in one step, so a running script
-keeps its old copy.
+Copy the script into `bin` of the service user. The copy replaces the file in
+one step, so a running script keeps its old copy.
 
 ```sh
 run0 -u nextcloud mkdir -p "$NCHOME/bin"
-for f in rueckschau-run.sh rueckschau-bridge.sh; do
-  run0 install -o nextcloud -m 0755 "$SRC/host/$f" "$NCHOME/bin/$f.new" &&
-  run0 mv -f "$NCHOME/bin/$f.new" "$NCHOME/bin/$f"; done
-run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" "$NCHOME/bin/rueckschau-export.sql"
-```
-
-## Previews
-
-The engine skips photos without a 1024 preview, and a favorite without a
-preview loses its label. Backfill the previews of one folder before a run:
-
-```sh
-ncu podman exec -u www-data nextcloud-app php occ preview:generate-all --path="/<user>/files/<folder>"
+run0 install -o nextcloud -m 0755 "$SRC/host/rueckschau-run.sh" "$NCHOME/bin/rueckschau-run.sh.new" &&
+run0 mv -f "$NCHOME/bin/rueckschau-run.sh.new" "$NCHOME/bin/rueckschau-run.sh"
 ```
 
 ## App
@@ -93,7 +85,7 @@ ncu podman exec -u www-data nextcloud-app php occ upgrade
 ncu podman exec -u www-data nextcloud-app php occ app:enable rueckschau
 ```
 
-A page shows up to 120 previews at once. A proxy with a request limit must
+A page loads up to 50 previews per second. A proxy with a request limit must
 let them through. For BunkerWeb, allow `100r/s` for `/core/preview` and set
 `LIMIT_CONN_MAX_HTTP2: 300` for the site. A lower limit shows empty tiles.
 
@@ -126,37 +118,36 @@ To start a run now, for example after the install:
 run0 systemctl start --no-block rueckschau-feed.service
 ```
 
-## Feed
+## First nights
 
-The run makes the results of each user who turns the feed on
-(`docs/design.md` 2.5). Each user turns the feed on in the personal
-settings, section "Rückschau". The same section holds the scopes of the
-user. `occ rueckschau:users` lists the users with the
-feed on, and `occ rueckschau:user` prints the scopes file of a user.
+Each user turns Rückschau on in the personal settings. The command lists
+these users:
 
 ```sh
 ncu podman exec -u www-data nextcloud-app php occ rueckschau:users
-ncu podman exec -u www-data nextcloud-app php occ rueckschau:user <user>
 ```
 
-The first run indexes all years of all users, 45 minutes each night.
-The last quarter of the hour is for the feeds. A photo joins the feed
-once it has its index row. Until a year has all rows, its results show
-"Still growing", and the user can save but not hide them. While the budget has
-time left, the feed of a user runs its taste check when the check is
-due. Else the check waits for the next night. The run deletes the state
-of each user who turned the feed off.
+A run takes up to 3,000 new photos of each user, the newest first. The
+other photos follow in the next nights. A deleted store or a deleted folder
+in the app data heals itself in the same way.
 
-A lost index would empty the feeds. In that case the engine stops with
-an error, the app keeps the last feed, and the status names the user.
-The next nights build the index again.
+## Faces for Recognize
+
+This step is optional. Recognize then takes its faces from the engine, and
+Rückschau passes the object tags back to the model of Recognize. Turn it on
+only on a server where Recognize has no named people yet. The new faces do
+not match groups of the old model.
+
+```sh
+ncu podman exec -u www-data nextcloud-app php occ config:app:set recognize taskprocessing.enabled --value=true --type=boolean
+```
 
 ## Trash
 
-The page "Clean up" moves the weak shots that the user checked to the
-trash of the user. An undo restores them. The trash app must be on for
-the user, else nothing goes. A photo stays when it is a favorite, is in an
-album or is larger than the trash takes. When the trash app
+The page "Clean up" moves the files that the user checked to the trash of
+the user. An undo restores them. The trash app must be on for
+the user, else nothing goes. A photo stays when it is in an album or
+is larger than the trash takes. When the trash app
 deletes a photo for good, for example because its move failed, the
 page says so.
 
@@ -165,7 +156,7 @@ one folder per line, relative to the files of the user, for example
 `/Documents`. The page "Clean up" never moves a file in these
 folders or below them to the trash. The line `/` protects all photos,
 and so does a line with `.` or `..` as a folder. The list is empty by
-default. Set it before the users see the feed.
+default. Set it before the users open the page.
 
 Nextcloud removes files from the trash after the retention time. Check
 the setting of the host before you trust the trash:
@@ -182,51 +173,25 @@ example `30, 365`, if you want to review the trash later.
 
 Fetch and check out the new release tag in `$SRC` and set `IMAGE` to its engine digest.
 Write the digest to `RUECKSCHAU_IMAGE` in `/etc/rueckschau.env`. Then repeat the
-sections "Image", "Host scripts", "App" and "Units". While the scripts and the image have
-different contracts, a run stops before the export and the old feed stays.
+sections "Image", "Host script", "App" and "Units".
 
-## States
+## Variables
 
-The administration page shows the state of the last run.
+`rueckschau-run.sh` takes no argument. The journal of
+`rueckschau-feed.service` shows each run and names each failed user. The
+unit skips while another `rueckschau-*` unit of the service user runs.
 
-| State | Meaning |
-|---|---|
-| `running` | The run works. |
-| `done` | The run ended. The detail counts the users and names each failed user. |
-| `failed` | The journal of `rueckschau-feed.service` holds the error. |
-
-A `running` state older than 4 hours counts as stale: the host
-stopped the run without a report, for example after a power loss. The
-run unit skips while any `rueckschau-*` unit of the service user runs,
-for example a run that you started by hand.
-
-## Host scripts and variables
-
-`rueckschau-run.sh` takes no argument. It first checks the contract of
-the image. An image with another contract stops the run before the
-export. Then the script runs the feed of each user with the feed on.
-`rueckschau-bridge.sh` writes the status and the feed files of each
-user. Both run as the service user. The bridge writes the app's files
-inside `nextcloud-app` as `www-data`.
-
-| Variable | Default | Read by | Meaning |
-|---|---|---|---|
-| `RUECKSCHAU_IMAGE` | required | run | Engine image, pinned by digest |
-| `RUECKSCHAU_STATE` | `~/data/photosieve` | run | State directory, a 0700 subvolume |
-| `RUECKSCHAU_DATA` | `~/data/data` | run | Nextcloud data directory on the host |
-| `RUECKSCHAU_THREADS` | 3 | run | CPU threads of the engine |
-| `RUECKSCHAU_PODMAN` | `podman` | run, bridge | Container command |
-| `RUECKSCHAU_APP_CONTAINER` | `nextcloud-app` | run, bridge | Nextcloud container |
-| `RUECKSCHAU_DB_CONTAINER` | `nextcloud-db` | run | Database container |
-| `RUECKSCHAU_DB_USER` | `nextcloud` | run | Database user |
-| `RUECKSCHAU_DB_NAME` | `nextcloud` | run | Database name |
-| `RUECKSCHAU_FEED_BUDGET` | 3600 | run | Seconds of a run, well below the 3 h limit of the unit: the index ends after 3 quarters (it gets at least 60 seconds), and a taste check starts only before the end |
+| Variable | Default | Meaning |
+|---|---|---|
+| `RUECKSCHAU_IMAGE` | required | Engine image, pinned by digest |
+| `RUECKSCHAU_ENGINE` | `~/data/photosieve` | Folder with `config.yaml` and the model |
+| `RUECKSCHAU_DATA` | `~/data/data` | Nextcloud data directory on the host |
+| `RUECKSCHAU_LIMIT` | 3000 | New photos of a user per run |
+| `RUECKSCHAU_THREADS` | 3 | CPU threads of the engine |
+| `RUECKSCHAU_PODMAN` | `podman` | Container command |
+| `RUECKSCHAU_APP_CONTAINER` | `nextcloud-app` | Nextcloud container |
 
 The unit reads `RUECKSCHAU_SERVICE_USER`, `RUECKSCHAU_SERVICE_HOME`,
 `RUECKSCHAU_IMAGE`, `RUECKSCHAU_MEMORY` and `RUECKSCHAU_CPU` from
-`/etc/rueckschau.env`. It passes only the image to the run script; the
-other variables keep their defaults. A lower `RUECKSCHAU_CPU` slows the
-3 engine threads down. Section 6 of the engine's
-[design](https://github.com/MArpogaus/photosieve/blob/dev/docs/design.md)
-has the peak memory for `RUECKSCHAU_MEMORY`. Above the limit, a user
-gets no new feed.
+`/etc/rueckschau.env`. It passes only the image to the run script; the other
+variables keep their defaults.

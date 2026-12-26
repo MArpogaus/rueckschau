@@ -80,6 +80,7 @@ class Exchange {
 
 	/**
 	 * Replace the grades of the user with the ones that photosieve wrote.
+	 * The faces of the last night go away, because they do not fit new photos.
 	 *
 	 * @return int the number of photos
 	 * @throws RuntimeException when the grades do not belong to the last export; the old grades then stay
@@ -100,6 +101,9 @@ class Exchange {
 		$trashed = array_keys($this->decisions->of($user->getUID(), Decisions::TRASHED_PHOTO));
 		$this->decisions->remove($user->getUID(), Decisions::TRASHED_PHOTO, array_map('strval', array_diff($trashed, array_keys($rows))));
 		$this->clear("$dir/previews");
+		if (is_file("$dir/faces.tsv")) {
+			unlink("$dir/faces.tsv");
+		}
 		return count($rows);
 	}
 
@@ -112,11 +116,10 @@ class Exchange {
 	}
 
 	/**
-	 * @return bool whether the faces are as new as the grades, so the last step for the faces was complete
+	 * @return bool whether the step for the faces was complete after the last import
 	 */
-	public function hasNewFaces(IUser $user): bool {
-		$dir = $this->dir($user);
-		return is_file("$dir/faces.tsv") && filemtime("$dir/faces.tsv") >= filemtime("$dir/grades.tsv");
+	public function hasFaces(IUser $user): bool {
+		return is_file($this->dir($user) . '/faces.tsv');
 	}
 
 	public function forget(IUser $user): void {

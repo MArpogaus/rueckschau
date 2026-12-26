@@ -37,7 +37,7 @@ class Faces {
 		$graded = [];
 		foreach ($userIds as $userId) {
 			$user = $this->users->get($userId);
-			if ($user !== null && $this->exchange->hasNewFaces($user)) {
+			if ($user !== null && $this->exchange->hasFaces($user)) {
 				$graded += $this->photos->versions($userId);
 			}
 		}

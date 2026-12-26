@@ -52,8 +52,12 @@ keep the old rows. Then set `taskprocessing.enabled` to `true`, as
 ncu systemctl --user start nextcloud-cron.service nextcloud-recognize.service
 ```
 
-Move one user at a time. Drop these tables and `rueckschau_new_faces` before
-the next user. After that, the way back is gone.
+Move one user at a time. Drop the tables of the move before the next user.
+After that, the way back is gone.
+
+```sh
+ncu podman exec nextcloud-db psql -U nextcloud -d nextcloud -c 'drop table rueckschau_old_faces, rueckschau_old_groups, rueckschau_old_covers, rueckschau_new_faces'
+```
 
 ## Way back
 

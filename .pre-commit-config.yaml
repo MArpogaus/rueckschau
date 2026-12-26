@@ -46,7 +46,7 @@ repos:
   - args:
     - -L
     - intoto,hastable
-    exclude: ^(uv\.lock|docs/research/.*)$
+    exclude: ^uv\.lock$
     id: codespell
     stages:
     - pre-commit
@@ -79,12 +79,12 @@ repos:
 - repo: https://github.com/shellcheck-py/shellcheck-py
   rev: 745eface02aef23e168a8afb6b5737818efbea95  # frozen: v0.11.0.1
   hooks:
-  - files: ^host/.*\.sh$
+  - files: ^(host|test/stubs)/.*\.sh$
     id: shellcheck
 - repo: https://github.com/errata-ai/vale
   rev: e2d4374b1c66c8a1dd6d912bebc135040d8833fa  # frozen: v3.26.0
   hooks:
-  - exclude: ^(CHANGELOG\.md|docs/research/.*)$
+  - exclude: ^CHANGELOG\.md$
     id: vale
     name: vale (docs prose)
     require_serial: true
@@ -95,6 +95,11 @@ repos:
     stages: [commit-msg]
 - repo: local
   hooks:
+  - entry: bash -c 'for file in "$@"; do php -l "$file" || exit 1; done' php-lint
+    files: \.php$
+    id: php-lint
+    language: system
+    name: php -l
   - entry: (?i)^(co-authored-by|assisted-by|generated-by|claude-session):|generated with
     id: no-agent-attribution
     language: pygrep

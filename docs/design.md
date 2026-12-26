@@ -74,8 +74,8 @@ user: page Rückschau -> results -> save, hide, favorites, albums, trash
 ### 2.1 The app and its bridge
 
 - The app (`app/rueckschau`) has an admin settings section, a personal
-  settings section and the feed pages (2.5), with plain HTML forms and
-  no JavaScript build. It reads `status-feed.json` and the feed files
+  settings section and the feed pages (2.5). It uses plain HTML and plain
+  JavaScript, with no build. It reads `status-feed.json` and the feed files
   of each user from `<datadirectory>/appdata_<instanceid>/rueckschau`.
   The app writes no file there that a host script reads.
 - The admin section shows the status of the last run and the protected
@@ -186,11 +186,13 @@ the containers. A log alert rule reports a failed
 
 ### 2.4 Trash
 
-The view `delete` of the feed (2.5) is the only path to the trash.
+The page "Clean up" (2.5) is the only path to the trash.
 `FileActions::trash` is the write path. It checks each id again
 when the user clicks:
 
-- The id is a delete candidate of the view.
+- The id is a candidate of the scene that the user clicked: the view
+  `delete` of the library names the keeper of the click for it.
+- The feed files are those of the page. After a newer run, nothing goes.
 - The file exists in the files of the user, and the user owns it.
 - The file is not a favorite of any user, also not of a user who sees it
   through a share. After a database error, nothing goes.
@@ -202,7 +204,9 @@ when the user clicks:
   protects all files. So does an entry that is empty or no text, and an
   entry with `.` or `..` as a folder. A value that is no JSON list also
   protects all files. The admin page then shows `/`. It also names each folder
-  that no user has, since a typing error protects nothing.
+  that no user has, since a typing error protects nothing. The class
+  `Folders` reads the value. When the app cannot read it, the check
+  fails and nothing goes to the trash.
 - The keeper file of the candidate exists. The engine gives each
   candidate a keeper with at least as many pixels.
 - The keeper is no candidate of the same click. So no engine fault takes
@@ -246,7 +250,7 @@ The trash retention of the host (`trashbin_retention_obligation`) also
 removes trashed files after its time. With the default retention,
 Nextcloud also removes the oldest trashed files when the trash needs
 space, at any age. With a quota, the trash can fill half of the free
-space of the user. The view says so. A delete for good adds a warning
+space of the user. The page says so. A delete for good adds a warning
 with the file id to the log of Nextcloud.
 
 ### 2.5 Feed for each user
@@ -258,10 +262,13 @@ Settings: the section "Rückschau" of the personal settings holds a
 switch and a form with one row per scope. A row has a name, a grouping (year, trip, place or people), a
 minimum of photos and a share in percent. "Add a row" adds an
 empty row, and "Remove" takes a row away. A row with an empty name
-does not count. The app
-checks each value with the rules of the engine (`ScopeRules`) and shows
-each error next to its row. A failed check stores nothing, and the form
-keeps the entered values. The app stores the switch (`feed`, `1` for
+does not count. The page
+sends the form with `fetch`. The app checks each value with the rules of
+the engine (`ScopeRules`). A failed check stores nothing and answers with
+the errors by row. The page shows each error next to its row and keeps
+all entered values. A message tells the user what happened, and a screen
+reader announces it. When the user ticks a new group, the page loads again
+after the save, so that the group shows in the list. The app stores the switch (`feed`, `1` for
 on) and the JSON list `scopes` as user values of the app. The app stores `scopes` only when they differ
 from the scopes of the engine template. A user without own scopes gets
 the template scopes, and the form shows them. `test/golden/scopes.json`
@@ -282,18 +289,15 @@ Run: the timer `rueckschau-feed.timer` starts `rueckschau-feed.service`
 each night at 03:30. `rueckschau-run.sh` checks the contract (2.3).
 `occ rueckschau:users` lists the enabled users with the switch on and
 the app enabled for them. The script first deletes `users/<uid>/` of each
-other user in the state. For each listed user, the script copies
-`params.yaml` of the state into `users/<uid>/`. `occ rueckschau:user
+other user in the state. For each listed user, `occ rueckschau:user
 <uid>` prints the user values as JSON, and the script writes them to
 `users/<uid>/scopes.yaml`. The export (2.2) writes
 `users/<uid>/export/manifest.tsv`. The column `feed_favorite` marks a
 favorite that the user made in the feed: the action "favorite" records
-each photo that was no favorite before (decision `favorite-feed`). With
-the user file, the engine
-ignores the `window` of `params.yaml`. Thus a
-value of the host user does not apply to other users. Then the engine runs:
+each photo that was no favorite before (decision `favorite-feed`). Then
+the engine runs:
 
-1. Once: `index --all-years` on `union/`, whose manifest joins the
+1. Once: `index` on `union/`, whose manifest joins the
    manifests of all users, each file once. The budget of a run is one
    hour (`RUECKSCHAU_FEED_BUDGET`, seconds). The index ends after 3
    quarters of it, counted from the start of the run, but it gets at
@@ -349,26 +353,50 @@ blurred on a dense screen. A click opens the photo in the Viewer app,
 which also loads the next photos at its end. The page gives the Viewer
 no permission to edit or delete, since the trash checks of 2.4 must
 run. Without the Viewer, the click opens the Files app.
-A keeper can stand beside more than one candidate. The Viewer tells the
-photos of its list apart by name and source, so both end with the
-position of the photo.
 
-The view `delete` has the name "Weak shots" and shows each candidate
-beside its keeper. People have no such view: their weak shots are in the
-other results. A candidate that must stay shows the reason and
-has a locked checkbox. "Select all" also loads the rest of the view and
+"Select all" also loads the rest of the view and
 selects each new photo. An empty selection or an action on photos stops it.
 The user can select photos and then add them to the favorites, add them to
-an album by name or hide them. On the view `delete`, the user can also move
-them to the trash. An album takes only the files that the user owns, as an
-album of the Photos app does. The page sends the ids in parts of 50, so a
-large selection meets no limit of PHP or the proxy. Hidden and trashed
-photos leave the page. Each refused photo counts with its reason.
+an album by name or hide them. An album takes only the files that the user
+owns, as an album of the Photos app does. The page sends the ids in parts
+of 50, so a large selection meets no limit of PHP or the proxy. Hidden and
+trashed photos leave the page. Each refused photo counts with its reason.
+
+The section "Whole library" stands first on the page `/feed`. It shows the
+result `library:all` of the engine as two cards:
+
+- "Best of everything" opens the views `picks` and `best` like those of
+  the other results.
+- "Clean up" opens the page `/cleanup`. It shows the view `delete` by
+  scene: the candidates of one keeper beside this keeper. The largest
+  scene comes first. A page holds at most 12 scenes and a link to the next ones.
+  No other result has this view.
+
+A scene of the page "Clean up" has one button for the trash and one to
+keep all. The page checks each candidate, and the user unchecks the ones
+to keep. A candidate that must stay shows the reason and has a locked
+checkbox. A scene without a photo that can go does not show, and no
+candidate in a protected folder does. One call handles one scene and
+names its keeper and the time of the feed files. So an old page or a
+fault of the script moves no photo of another scene.
+
+After a click, the keeper and the kept candidates get the decision
+`photo-hidden` for the view `delete`. So they never come back as weak
+shots, also when a later run names another keeper. The scene becomes one
+line with an undo. The undo restores the files with the trash app, which
+gives a file another name when a new file has the old one. It also
+removes the new decisions.
+
+The user can narrow the library to folders. The user value `folders`
+holds them, and an empty list means all files. It applies when a page
+opens and needs no new run. The picks are then the first 500 photos of
+the view `best` in these folders. A folder that does not exist gives an
+error, and the app stores nothing.
 
 An open result (key `open` of the engine) shows "Still growing". Its
 period has not ended, or the index lacks photos of its year. The user
 can save it and later add its new picks, but the app refuses to hide it.
-People always stay open. The user removes one in the settings. The
+People and the library always stay open. The user removes one in the settings. The
 actions on its photos work. A hidden result leaves the feed. The filter
 "Hidden" lists these results, and "Show again" brings one back.
 
@@ -408,9 +436,9 @@ Checks: each page reads the files of the session user only. An action
 takes only the ids of the view of a live result. It reads each file
 through the user folder of the session user. The trash runs the checks
 of 2.4. Each delete candidate names its keeper in the column `keeper`
-of `photos.tsv`. The keeper is the top own photo of the burst, or the
+of `photos.tsv`. The keeper is the top own photo of the scene, or the
 larger copy of a strict copy. A candidate goes only while its keeper
-exists with the content of the run, so no burst loses its last own
+exists with the content of the run, so no scene loses its last own
 photo. The favorites
 take only files that the user can read.
 
@@ -433,11 +461,12 @@ Style of the pages:
 
 - The photos have the most space. A page has at most one primary button,
   and red marks only the move to the trash.
-- The view `delete` opens with no selection, and the button names the
-  number of photos.
+- The page "Clean up" opens with each candidate checked. The button of a
+  scene names the number of photos, and an undo follows each click.
 - Rules in long texts stay closed until the user opens them. The words
-  are those of the user: a result is a "collection", a motive is a
-  "scene", and the view `delete` is "Weak shots".
+  are those of the user. A result is a "collection", and a motive of the
+  engine is a "motif". A burst is a "scene", and a delete candidate is a
+  "weak shot".
 - Colors come only from the variables of Nextcloud, so each theme works.
   A color never carries a meaning alone: an icon or a word is with it.
 - A control is 36 pixels high, and 44 on a touch screen. On a phone, the
@@ -456,7 +485,8 @@ Style of the pages:
   user with own files and feed files. They check the order, the views,
   each action, the CSRF check and the settings form. Deleting the user
   deletes its decisions.
-- Trash on the dev stack (`test/test_app.py`): a trashed candidate is
+- Trash on the dev stack (`test/test_app.py`): a click moves only the shots
+  of its scene, and an undo replaces no file. A trashed candidate is
   in the trash and restores, and the next feed files show it again. A
   favorite stays, and so does a candidate
   in a protected folder or in an album. Photos of one name, Live Photos
@@ -466,6 +496,14 @@ Style of the pages:
 - Scope rules (`test/test_scopes.py`): the app agrees with the engine
   on each case of `test/golden/scopes.json`. The default scopes are
   the template of the engine.
+- Pure logic with the php command and stand-ins for the types of
+  Nextcloud: the reader of `photos.tsv` (`test/test_feed_files.py`) and
+  the protected folders (`test/test_folders.py`). They run in CI.
+- The settings form and the page "Clean up" in a browser
+  (`test/test_personal_js.py`, `test/test_library_js.py`): the templates
+  and the scripts with a mocked answer. The tests skip without Playwright.
+- CI compares the golden files with the files of the engine tag in
+  `test/golden/ENGINE`.
 - `export.sql` against the dev stack, per NC major.
 - The alias test checks that the aliases of `sql/export.sql` equal
   `test/golden/columns.txt`, the copy of the engine file.

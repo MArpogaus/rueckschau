@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 style('rueckschau', 'photos');
 script('rueckschau', 'feed');
+script('rueckschau', 'library');
 $icon = include __DIR__ . '/icon.php';
+$folders = include __DIR__ . '/folders.php';
 $notice = $_['notice'];
 $state = match (true) {
 	!$_['ran'] && !$_['on'] => 'Rückschau is off. Turn it on in the settings to get your best photos each night.',
@@ -68,6 +70,7 @@ $state = match (true) {
 	<?php foreach ($_['years'] as $year => $cards): ?>
 		<section>
 		<?php if ($_['headings']): ?><h2><?php p($year); ?></h2><?php endif; ?>
+		<?php if ($year === 'Whole library') { $folders($_['folders'], $_['narrow']); } ?>
 		<ul class="cards">
 			<?php foreach ($cards as $card): ?>
 				<li>
@@ -78,7 +81,7 @@ $state = match (true) {
 							<span class="blank"></span>
 						<?php endif; ?>
 						<h3><?php p($card['title']); ?></h3>
-						<small><?php p($card['dates']); ?> · <?php p(number_format($card['photos'])); ?> <?php p($card['photos'] === 1 ? 'photo' : 'photos'); ?></small>
+						<small><?php p($card['text']); ?></small>
 						<span class="badges">
 							<?php if ($card['open']): ?><span class="badge">Still growing</span><?php endif; ?>
 							<?php if ($card['album_name'] !== null): ?><span class="badge">In album <?php p($card['album_name']); ?></span><?php endif; ?>
@@ -89,7 +92,7 @@ $state = match (true) {
 							<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 							<button type="submit" name="action" value="show" aria-label="Show <?php p($card['title']); ?>, <?php p($card['dates']); ?> again">Show again</button>
 						</form>
-					<?php else: ?>
+					<?php elseif ($card['action'] !== ''): ?>
 						<details class="menu">
 							<summary aria-label="More for <?php p($card['title']); ?>, <?php p($card['dates']); ?>"><?php $icon('more'); ?></summary>
 							<form method="post" action="<?php p($card['action']); ?>">

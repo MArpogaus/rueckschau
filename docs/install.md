@@ -26,7 +26,6 @@ root-gate on --timer 1h
 SRC=$HOME/rueckschau
 NCHOME=/var/services/nextcloud
 IMAGE=ghcr.io/marpogaus/photosieve@sha256:<digest>
-NC_USER=<your Nextcloud user id>
 ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
 ```
 
@@ -49,20 +48,14 @@ run0 -u nextcloud btrfs subvolume create "$NCHOME/data/photosieve"
 run0 -u nextcloud chmod 0700 "$NCHOME/data/photosieve"
 ```
 
-## Parameters
+## Image
 
-Copy the parameter template of the engine out of the image into the
-state directory. The first command also pulls the image, about 850 MB,
-without progress output.
+Pull the engine image once. It has about 850 MB, and podman prints no
+progress.
 
 ```sh
-ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
-  > ~/data/photosieve/params.yaml' sh "$IMAGE"
+ncu podman pull "$IMAGE"
 ```
-
-The section "Parameters" of the engine
-[operations](https://github.com/MArpogaus/photosieve/blob/dev/docs/operations.md)
-explains each key.
 
 ## Host scripts
 
@@ -80,30 +73,14 @@ for f in rueckschau-run.sh rueckschau-bridge.sh; do
 run0 install -o nextcloud -m 0644 "$SRC/sql/export.sql" "$NCHOME/bin/rueckschau-export.sql"
 ```
 
-## Inventory
+## Previews
 
-The inventory query prints photos, favorites and preview coverage per
-year of one user. It runs in a read-only database session.
+The engine skips photos without a 1024 preview, and a favorite without a
+preview loses its label. Backfill the previews of one folder before a run:
 
 ```sh
-run0 cat "$SRC/sql/inventory.sql" |
-  ncu podman exec -i -u postgres -e PGOPTIONS="-c default_transaction_read_only=on" nextcloud-db \
-  psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$NC_USER"
+ncu podman exec -u www-data nextcloud-app php occ preview:generate-all --path="/<user>/files/<folder>"
 ```
-
-- A favorite is a photo that the user likes. A year with at least 50
-  favorites that the user made outside the feed is a book year. The
-  engine learns the taste of the user from the book years.
-- `no_exif_date` counts photos without an EXIF capture date, for example
-  photos saved from messengers. Memories dates them by the file time,
-  which can be years off.
-- `with_gps` counts photos with a position; the places and trips need them.
-  `with_place` counts photos with a Memories place.
-- `no_1024` counts photos without a 1024 preview. The engine skips them,
-  and a favorite without a preview loses its label. `no_1024_gb` is the
-  size of the originals that a backfill reads.
-- Backfill the previews of one folder before a run:
-  `ncu podman exec -u www-data nextcloud-app php occ preview:generate-all --path="/<user>/files/<folder>"`.
 
 ## App
 
@@ -176,16 +153,16 @@ The next nights build the index again.
 
 ## Trash
 
-The view `delete` of the feed moves the checked photos to the trash of
-the user, and the user can restore them. The trash app must be on for
-the user. If it is off, the page says so at each photo, and nothing goes. The view keeps a photo
-that is in an album or larger than the trash takes. When the trash app
+The page "Clean up" moves the weak shots that the user checked to the
+trash of the user. An undo restores them. The trash app must be on for
+the user, else nothing goes. A photo stays when it is a favorite, is in an
+album or is larger than the trash takes. When the trash app
 deletes a photo for good, for example because its move failed, the
 page says so.
 
 Set the protected folders in the administration settings of the app,
 one folder per line, relative to the files of the user, for example
-`/Documents`. The view "Weak shots" never moves a file in these
+`/Documents`. The page "Clean up" never moves a file in these
 folders or below them to the trash. The line `/` protects all photos,
 and so does a line with `.` or `..` as a folder. The list is empty by
 default. Set it before the users see the feed.
@@ -203,9 +180,9 @@ example `30, 365`, if you want to review the trash later.
 
 ## Update
 
-Check out the new release tag in `$SRC` and set `IMAGE` to its engine digest.
+Fetch and check out the new release tag in `$SRC` and set `IMAGE` to its engine digest.
 Write the digest to `RUECKSCHAU_IMAGE` in `/etc/rueckschau.env`. Then repeat the
-sections "Host scripts", "App" and "Units". While the scripts and the image have
+sections "Image", "Host scripts", "App" and "Units". While the scripts and the image have
 different contracts, a run stops before the export and the old feed stays.
 
 ## States

@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace OCA\Rueckschau\Service;
 
 class FeedFiles {
-	public const VIEWS = ['picks', 'best', 'delete'];
-	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'score', 'keeper', 'etag', 'keeper_etag', 'taken'];
+	public const VIEWS = ['picks', 'best'];
+	public const LIBRARY = 'library:all';
+	public const PHOTO_COLUMNS = ['result', 'view', 'rank', 'fileid', 'keeper', 'etag', 'keeper_etag', 'taken'];
 	private const TAKEN = '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D';
 	public const RESULT_ID = '/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D';
 
@@ -31,42 +32,28 @@ class FeedFiles {
 	}
 
 	/**
-	 * Read the views of some results in one pass over photos.tsv.
+	 * Read the rows of some results in one pass over photos.tsv. A row of the
+	 * view delete has the keeper, the top own photo of its scene or its larger
+	 * copy, and the etags of both files in the run.
 	 *
 	 * @param string[] $ids
-	 * @return array<string, array<string, array<int, string>>> by result id, then view: the local time of each photo by file id, in rank order
+	 * @param string[] $views the views to read
+	 * @return array<string, array<string, array<int, array{taken: string, keeper: int, etag: string, keeper_etag: string}>>> by result id, then view, then file id, in rank order
 	 */
-	public function views(string $userId, array $ids): array {
-		$found = array_fill_keys($ids, array_fill_keys(self::VIEWS, []));
+	public function rows(string $userId, array $ids, array $views = self::VIEWS): array {
+		$found = array_fill_keys($ids, array_fill_keys($views, []));
 		$this->scan($userId, $ids, static function (array $cells) use (&$found): void {
 			if (isset($found[$cells[0]][$cells[1]])) {
-				$found[$cells[0]][$cells[1]][(int)$cells[2]] = [(int)$cells[3], $cells[8]];
+				$found[$cells[0]][$cells[1]][(int)$cells[2]] = [(int)$cells[3], ['taken' => $cells[7], 'keeper' => (int)$cells[4], 'etag' => $cells[5], 'keeper_etag' => $cells[6]]];
 			}
 		});
-		foreach ($found as &$views) {
-			foreach ($views as &$files) {
+		foreach ($found as &$byView) {
+			foreach ($byView as &$files) {
 				ksort($files);
 				$files = array_column($files, 1, 0);
 			}
 		}
 		return $found;
-	}
-
-	/**
-	 * The photos of the view delete of one result. Each has its keeper, the
-	 * top own photo of its burst or its larger copy, and the etags of both
-	 * files in the run.
-	 *
-	 * @return array<int, array{keeper: int, etag: string, keeper_etag: string}> by file id
-	 */
-	public function candidates(string $userId, string $id): array {
-		$candidates = [];
-		$this->scan($userId, [$id], static function (array $cells) use (&$candidates): void {
-			if ($cells[1] === 'delete') {
-				$candidates[(int)$cells[3]] = ['keeper' => (int)$cells[5], 'etag' => $cells[6], 'keeper_etag' => $cells[7]];
-			}
-		});
-		return $candidates;
 	}
 
 	/**
@@ -96,7 +83,7 @@ class FeedFiles {
 					continue;
 				}
 				$cells = explode("\t", rtrim($line, "\n"));
-				if (count($cells) === count(self::PHOTO_COLUMNS) && ctype_digit($cells[2]) && ctype_digit($cells[3]) && ctype_digit($cells[5]) && preg_match(self::TAKEN, $cells[8])) {
+				if (count($cells) === count(self::PHOTO_COLUMNS) && ctype_digit($cells[2]) && ctype_digit($cells[3]) && ctype_digit($cells[4]) && preg_match(self::TAKEN, $cells[7])) {
 					$take($cells);
 				}
 			}
@@ -122,6 +109,7 @@ class FeedFiles {
 			'trip' => $place !== '' ? $place : 'Trip',
 			'place' => $place . ' ' . $result['year'],
 			'people' => $result['people'],
+			'library' => 'Best of everything',
 			default => $result['id'],
 		};
 	}

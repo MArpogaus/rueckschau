@@ -20,6 +20,12 @@ def test_run_script_needs_the_golden_contract():
     assert re.findall(r"^contract=(\S+)$", script, re.MULTILINE) == [golden]
 
 
+def test_golden_files_name_the_engine_tag_to_compare_with():
+    """The CI job reads the engine tag from ``test/golden/ENGINE``."""
+    tag = (REPO / "test" / "golden" / "ENGINE").read_text()
+    assert re.fullmatch(r"v\d+\.\d+\.\d+\n", tag)
+
+
 def _golden(name):
     return (REPO / "test" / "golden" / name).read_text().split()
 

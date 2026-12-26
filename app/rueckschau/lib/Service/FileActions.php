@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Service;
 
+use OCA\Files_Trashbin\Trash\ITrashManager;
 use OCA\Files_Trashbin\Trashbin;
 use OCA\Photos\Album\AlbumMapper;
 use OCA\Photos\Exception\AlreadyInAlbumException;
@@ -15,7 +16,6 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\ITagManager;
-use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
@@ -34,7 +34,7 @@ class FileActions {
 		'keeper_gone' => 'the better photo is gone',
 		'keeper_goes' => 'the better photo would go too',
 		'changed' => 'changed since last night',
-		'not_member' => 'no longer in this view',
+		'not_member' => 'no longer in this list',
 		'trash_failed' => 'the trash did not take the file',
 	];
 
@@ -48,6 +48,7 @@ class FileActions {
 		private IAppConfig $appConfig,
 		private ITagManager $tagManager,
 		private ILockingProvider $locks,
+		private Folders $folders,
 	) {
 	}
 
@@ -69,7 +70,7 @@ class FileActions {
 		$user = $this->users->get($userId);
 		$trash = $user !== null && $this->apps->isEnabledForUser('files_trashbin', $user);
 		$home = $this->root->getUserFolder($userId);
-		$folders = $this->protectedFolders();
+		$folders = $this->folders->all();
 		$limit = $this->trashLimit($userId);
 		try {
 			$albums = $this->container->get(AlbumMapper::class);
@@ -86,7 +87,7 @@ class FileActions {
 				$albums === null => 'albums_unreadable',
 				$node === null => 'not_file',
 				$this->tagManager->getUsersFavoritingObject('files', $id) !== [] => 'favorite',
-				$this->isProtected($home->getRelativePath($node->getPath()), $folders) => 'protected',
+				Folders::covers($home->getRelativePath($node->getPath()), $folders) => 'protected',
 				$albums->getForFile($id) !== [] => 'album',
 				$limit >= 0 && $node->getSize() >= $limit => 'trash_small',
 				$keeper === null => 'keeper_gone',
@@ -152,70 +153,6 @@ class FileActions {
 	}
 
 	/**
-	 * Clean a text for an album name: no control characters, no slash and
-	 * single spaces.
-	 */
-	public static function cleanName(string $text): string {
-		return trim(preg_replace('/[\x00-\x1f\x7f\/\s]+/u', ' ', $text) ?? '');
-	}
-
-	/**
-	 * A value that is no list of plain paths protects all files.
-	 *
-	 * @return string[] path prefixes relative to the files root of the user
-	 */
-	public function protectedFolders(): array {
-		$stored = json_decode($this->appConfig->getValueString('rueckschau', 'protected_folders', '[]'), true);
-		return array_values(array_map(static function (mixed $entry): string {
-			$path = is_string($entry) ? trim(\Normalizer::normalize($entry) ?: $entry) : '';
-			$segments = array_filter(explode('/', $path), static fn (string $part): bool => $part !== '');
-			return '/' . (array_intersect($segments, ['.', '..']) === [] ? implode('/', $segments) : '');
-		}, is_array($stored) ? $stored : ['/']));
-	}
-
-	/**
-	 * @param string $lines one folder per line
-	 */
-	public function setProtectedFolders(string $lines): void {
-		$folders = array_filter(preg_split('/\R/u', $lines) ?: ['/'], static fn (string $line): bool => trim($line) !== '');
-		$this->appConfig->setValueString('rueckschau', 'protected_folders', json_encode(array_values($folders), JSON_UNESCAPED_UNICODE));
-	}
-
-	/**
-	 * @return string[] the protected folders that no user has, for example after a typing error
-	 */
-	public function unknownFolders(): array {
-		$unknown = $this->protectedFolders();
-		$this->users->callForSeenUsers(function (IUser $user) use (&$unknown): bool {
-			$home = $this->root->getUserFolder($user->getUID());
-			$unknown = array_filter($unknown, static fn (string $path): bool => !self::hasFolder($home, $path));
-			return $unknown !== [];
-		});
-		return array_values($unknown);
-	}
-
-	private static function hasFolder(Folder $folder, string $path): bool {
-		$found = [$folder];
-		foreach (array_filter(explode('/', mb_strtolower($path)), static fn (string $part): bool => $part !== '') as $name) {
-			$children = array_merge(...array_map(static fn (Folder $parent): array => $parent->getDirectoryListing(), $found));
-			$found = array_filter($children, static fn ($node): bool => $node instanceof Folder && mb_strtolower($node->getName()) === $name);
-		}
-		return $found !== [];
-	}
-
-	private function isProtected(?string $path, array $folders): bool {
-		if ($path === null) {
-			return true;
-		}
-		foreach ($folders as $folder) {
-			if (str_starts_with(mb_strtolower("$path/"), mb_strtolower(rtrim($folder, '/') . '/'))) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
 	 * Delete each candidate that passes deleteVerdicts through Nextcloud, so
 	 * that the trash app and the listeners of other apps see the delete. The
 	 * trash app deletes a file for good when its move fails or another app
@@ -224,26 +161,17 @@ class FileActions {
 	 * Nextcloud still holds it (in the trash), deleted when it is gone. Only
 	 * one call per user runs at a time, so that awaitTrashNames holds.
 	 *
-	 * @param int[] $ids
 	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
 	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
 	 * @throws FeedException when another call of the user runs
 	 */
-	public function trash(string $userId, array $ids, array $candidates): array {
-		$lock = 'rueckschau/' . md5($userId);
-		try {
-			$this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
-		} catch (LockedException) {
-			throw new FeedException('trash_runs');
-		}
-		$trashed = [];
-		$deleted = [];
-		$refused = [];
-		try {
-			$verdicts = $this->deleteVerdicts($userId, $candidates);
+	public function trash(string $userId, array $candidates): array {
+		return $this->alone($userId, function () use ($userId, $candidates): array {
+			$trashed = [];
+			$deleted = [];
+			$refused = [];
 			$home = $this->root->getUserFolder($userId);
-			foreach ($ids as $id) {
-				$why = array_key_exists($id, $verdicts) ? $verdicts[$id] : 'not_member';
+			foreach ($this->deleteVerdicts($userId, $candidates) as $id => $why) {
 				$why ??= $this->delete($home, $userId, $id);
 				match ($why) {
 					'trashed' => $trashed[] = $id,
@@ -251,10 +179,53 @@ class FileActions {
 					default => $refused[$id] = $why,
 				};
 			}
+			return ['trashed' => $trashed, 'deleted' => $deleted, 'refused' => $refused];
+		});
+	}
+
+	/**
+	 * Move files from the trash of the user back to their old folder. The
+	 * trash app gives a file another name when its old one is taken, and it
+	 * brings the video of a Live Photo back with the photo.
+	 *
+	 * @param int[] $ids
+	 * @return int[] the files that are back
+	 * @throws FeedException when another call of the user runs
+	 */
+	public function restore(string $userId, array $ids): array {
+		return $this->alone($userId, function () use ($userId, $ids): array {
+			$trash = $this->container->get(ITrashManager::class);
+			$user = $this->users->get($userId);
+			foreach ($user === null ? [] : $trash->listTrashRoot($user) as $item) {
+				if (in_array($item->getId(), $ids, true)) {
+					try {
+						$trash->restoreItem($item);
+					} catch (\Throwable $e) {
+						$this->logger->warning('rueckschau: the restore failed: ' . $e->getMessage());
+					}
+				}
+			}
+			$home = $this->root->getUserFolder($userId);
+			return array_values(array_filter($ids, fn (int $id): bool => $this->file($home, $userId, $id) !== null));
+		});
+	}
+
+	/**
+	 * @param \Closure(): array $work
+	 * @throws FeedException when another call of the user runs
+	 */
+	private function alone(string $userId, \Closure $work): array {
+		$lock = 'rueckschau/' . md5($userId);
+		try {
+			$this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
+		} catch (LockedException) {
+			throw new FeedException('trash_runs');
+		}
+		try {
+			return $work();
 		} finally {
 			$this->locks->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
 		}
-		return ['trashed' => $trashed, 'deleted' => $deleted, 'refused' => $refused];
 	}
 
 	/**

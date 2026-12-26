@@ -1,3 +1,29 @@
+## v0.5.0 (2026-12-26)
+
+### BREAKING CHANGE
+
+- the run script needs an image with engine contract 12.
+
+### Feat
+
+- add clean up and best of the whole library
+
+### Fix
+
+- move the focus to the link of the next scenes
+- let a failed undo run again
+- keep Enter from moving a scene and show the save result
+- send names with umlauts as plain text
+
+### Refactor
+
+- follow engine contract 12
+- send the settings form with fetch
+- hide an empty view tab instead of testing for people
+- move the album code to Albums and split act
+- move the protected folders to Folders
+- read photos.tsv once per request
+
 ## v0.4.0 (2026-12-25)
 
 ### Feat

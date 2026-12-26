@@ -36,7 +36,7 @@ const reasons = (state, photo) => {
 		photo.liked && ['good', 'star', 'Your favorite'],
 	]
 	const scene = state.shots(photo.fileid).filter((shot) => shot.scene !== null && shot.scene === photo.scene && !shot.rejected)
-	if (state.data.taste && state.suggested(photo.fileid) && !photo.liked && scene.some((shot) => shot.shot > photo.shot)) {
+	if (photo.taste !== null && state.suggested(photo.fileid) && !photo.liked && scene.some((shot) => shot.shot > photo.shot)) {
 		list.push(['good', 'heart', 'Closest to your taste'])
 	}
 	return list.filter(Boolean)

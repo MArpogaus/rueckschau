@@ -22,7 +22,8 @@ user who turned Rückschau on, the script runs these steps:
 At the end, `occ rueckschau:faces` answers the open face tasks of
 Recognize. A failed step ends the night of that user only. When it
 fails before the import, the app keeps the old grades. The script skips a
-user without photos.
+user without photos. When the step for the faces fails, the face
+tasks of that user wait for the next night.
 
 The files are in `appdata_<id>/rueckschau/<user>` of the data directory.
 The engine container runs as the web server user, without network, without

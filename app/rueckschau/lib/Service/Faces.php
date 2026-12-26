@@ -27,16 +27,19 @@ class Faces {
 	}
 
 	/**
-	 * Answer the waiting tasks. A task with a photo that has no grades yet
-	 * waits for a later night, at most for WAIT seconds.
+	 * Answer the waiting tasks. A task with a photo that photosieve did not
+	 * search for faces yet waits for a later night, at most for WAIT seconds.
 	 *
-	 * @param list<string> $userIds the users with photos in the exchange folder
-	 * @return array{answered: int, waiting: int, missing: int} missing counts the photos without grades in the answers
+	 * @param list<string> $userIds the users who turned Rückschau on
+	 * @return array{answered: int, waiting: int, missing: int} missing counts the photos in the answers that nobody searched
 	 */
 	public function answer(array $userIds): array {
 		$graded = [];
 		foreach ($userIds as $userId) {
-			$graded += $this->photos->versions($userId);
+			$user = $this->users->get($userId);
+			if ($user !== null && $this->exchange->hasNewFaces($user)) {
+				$graded += $this->photos->versions($userId);
+			}
 		}
 		$count = ['answered' => 0, 'waiting' => 0, 'missing' => 0];
 		$seen = [];

@@ -582,14 +582,14 @@ def test_only_an_admin_with_a_token_sets_the_protected_folders(account):
 
 
 def test_the_taste_does_nothing_when_the_user_turned_it_off(account):
-    better, liked = account.file("a.jpg"), account.file("b.jpg")
+    sharper, tasty = account.file("a.jpg"), account.file("b.jpg")
     account.stage(
-        {"fileid": better, "motif": 1, "scene": 1, "shot": 80, "taste": 10},
-        {"fileid": liked, "motif": 1, "scene": 1, "shot": 79, "taste": 90},
+        {"fileid": sharper, "motif": 1, "scene": 1, "shot": 80, "taste": 10},
+        {"fileid": tasty, "motif": 1, "scene": 1, "shot": 79, "taste": 90},
     )
-    assert _shown(account.api("collections/years:1999")) == [liked]
+    assert _shown(account.api("collections/years:1999")) == [tasty]
     _occ("user:setting", USER, "rueckschau", "taste", "0")
     try:
-        assert _shown(account.api("collections/years:1999")) == [better]
+        assert _shown(account.api("collections/years:1999")) == [sharper]
     finally:
         _occ("user:setting", USER, "rueckschau", "taste", "--delete")

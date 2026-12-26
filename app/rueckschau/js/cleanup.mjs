@@ -78,7 +78,7 @@ const scene = ({ best, shots }, done) => {
 	const ids = shots.map((shot) => shot.fileid)
 	const byId = new Map(shots.map((shot) => [shot.fileid, shot]))
 	const motif = { shots: ids, shown: [best] }
-	const state = { open: null, data: { taste: false }, photo: (id) => byId.get(id), shots: () => shots, motifOf: new Map(ids.map((id) => [id, motif])), suggested: (id) => id === best }
+	const state = { open: null, photo: (id) => byId.get(id), shots: () => shots, motifOf: new Map(ids.map((id) => [id, motif])), suggested: (id) => id === best }
 	const panel = h('div.compare')
 	const show = (id) => {
 		state.open = id === null || state.open?.current === id ? null : { at: id, current: id }

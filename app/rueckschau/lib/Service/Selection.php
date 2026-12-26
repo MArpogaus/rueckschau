@@ -113,7 +113,7 @@ class Selection {
 		}
 		$found = [];
 		foreach ($scenes as $shots) {
-			$best = self::best(array_filter($shots, static fn (array $shot): bool => !$shot['rejected']) ?: $shots, false);
+			$best = self::best(array_filter($shots, static fn (array $shot): bool => !$shot['rejected']) ?: $shots);
 			$found += array_fill_keys(array_diff(array_keys($shots), [$best]), $best);
 		}
 		return $found;
@@ -167,7 +167,7 @@ class Selection {
 	 *
 	 * @param non-empty-array<int, array<string, mixed>> $scene
 	 */
-	public static function best(array $scene): int {
+	private static function best(array $scene): int {
 		if (count($scene) === 1) {
 			return array_key_first($scene);
 		}

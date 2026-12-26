@@ -111,6 +111,14 @@ class Exchange {
 		return is_file($path) ? self::read($path, ['id', 'x', 'y', 'width', 'height', 'score', 'yaw', 'vector']) : [];
 	}
 
+	/**
+	 * @return bool whether the faces are as new as the grades, so the last step for the faces was complete
+	 */
+	public function hasNewFaces(IUser $user): bool {
+		$dir = $this->dir($user);
+		return is_file("$dir/faces.tsv") && filemtime("$dir/faces.tsv") >= filemtime("$dir/grades.tsv");
+	}
+
 	public function forget(IUser $user): void {
 		try {
 			$dir = $this->dir($user);

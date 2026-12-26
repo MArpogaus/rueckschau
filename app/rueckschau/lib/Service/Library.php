@@ -71,7 +71,7 @@ class Library {
 			return null;
 		}
 		$sure = $this->sure($userId, $id, $collection);
-		$motifs = $this->motifs($userId, $sure, $photos);
+		$motifs = Selection::motifs(Selection::take($photos, $sure));
 		$all = array_values(array_unique([...array_merge([], ...array_column($motifs, 'shots')), ...$collection['uncertain']]));
 		sort($all);
 		$flaws = Selection::sceneFlaws(array_intersect_key($photos, array_flip($all)));
@@ -89,7 +89,6 @@ class Library {
 			'album_new' => $album === null ? 0 : count($this->albums->newPicks($userId, $album['id'], array_filter($offers, static fn (int $photo): bool => $photos[$photo]['own'] === 1))),
 			'hidden' => array_key_exists($id, $this->decisions->of($userId, Decisions::HIDDEN)),
 			'growing' => self::isGrowing($collection),
-			'taste' => $this->settings->taste($userId),
 			'show_uncertain' => $this->settings->uncertain($userId),
 			'photos' => array_map(static fn (int $photo): array => array_intersect_key($photos[$photo], array_flip(self::SHOWN)) + ['flaws' => $flaws[$photo] ?? []], $all),
 			'uncertain' => array_values(array_diff($collection['uncertain'], $sure)),
@@ -235,21 +234,12 @@ class Library {
 	}
 
 	/**
-	 * @param list<int> $ids
-	 * @param array<int, array<string, mixed>> $photos
-	 * @return array<int, array{shots: list<int>, suggested: ?int, shown: list<int>}>
-	 */
-	private function motifs(string $userId, array $ids, array $photos): array {
-		return Selection::motifs(Selection::take($photos, $ids));
-	}
-
-	/**
 	 * @param array<string, mixed> $collection
 	 * @param array<int, array<string, mixed>> $photos
 	 * @return list<array{shots: list<int>, suggested: ?int, shown: list<int>}>
 	 */
 	private function picks(string $userId, string $id, array $collection, array $photos): array {
-		$motifs = $this->motifs($userId, $this->sure($userId, $id, $collection), $photos);
+		$motifs = Selection::motifs(Selection::take($photos, $this->sure($userId, $id, $collection)));
 		$picks = Selection::picks($motifs, $photos, $collection['by'], $collection['share']);
 		return array_map(static fn (int $motif): array => $motifs[$motif], $picks);
 	}

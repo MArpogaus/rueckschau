@@ -149,7 +149,7 @@ class Library {
 	 */
 	public function motif(string $userId, array $ids): ?array {
 		$photos = $this->marked($userId, $this->photos->some($userId, $ids));
-		$motifs = Selection::motifs($photos, $this->settings->taste($userId));
+		$motifs = Selection::motifs($photos);
 		return $motifs === [] ? null : reset($motifs);
 	}
 
@@ -174,13 +174,18 @@ class Library {
 
 	/**
 	 * @param array<int, array<string, mixed>> $photos
-	 * @return array<int, array<string, mixed>> the photos with liked, mine and rejected
+	 * @return array<int, array<string, mixed>> the photos with liked, mine and rejected; without the taste when the user turned it off
 	 */
 	private function marked(string $userId, array $photos): array {
 		$liked = array_flip($this->tags->load('files', [], false, $userId)?->getFavorites() ?: []);
 		$mine = $this->decisions->of($userId, Decisions::MINE);
 		$rejected = $this->decisions->of($userId, Decisions::REJECTED);
+		$taste = $this->settings->taste($userId);
 		foreach ($photos as $id => &$photo) {
+			if (!$taste) {
+				$photo['taste'] = null;
+				$photo['best'] = $photo['quality'];
+			}
 			$photo['liked'] = isset($liked[$id]);
 			$photo['mine'] = array_key_exists($id, $mine);
 			$photo['rejected'] = array_key_exists($id, $rejected);
@@ -235,7 +240,7 @@ class Library {
 	 * @return array<int, array{shots: list<int>, suggested: ?int, shown: list<int>}>
 	 */
 	private function motifs(string $userId, array $ids, array $photos): array {
-		return Selection::motifs(Selection::take($photos, $ids), $this->settings->taste($userId));
+		return Selection::motifs(Selection::take($photos, $ids));
 	}
 
 	/**

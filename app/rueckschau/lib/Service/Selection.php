@@ -25,14 +25,14 @@ class Selection {
 	 * @param array<int, array<string, mixed>> $photos
 	 * @return array<int, array{shots: list<int>, suggested: ?int, shown: list<int>}> by motif; shown has the picks of the user, else the suggestion
 	 */
-	public static function motifs(array $photos, bool $taste): array {
+	public static function motifs(array $photos): array {
 		$shots = [];
 		foreach ($photos as $id => $photo) {
 			$shots[$photo['motif'] ?? -$id][] = $id;
 		}
 		$found = [];
 		foreach ($shots as $motif => $ids) {
-			$suggested = self::suggest(self::take($photos, $ids), $taste);
+			$suggested = self::suggest(self::take($photos, $ids));
 			$mine = array_values(array_filter($ids, static fn (int $id): bool => $photos[$id]['mine']));
 			$found[$motif] = ['shots' => $ids, 'suggested' => $suggested, 'shown' => $mine ?: ($suggested === null ? [] : [$suggested])];
 		}
@@ -141,7 +141,7 @@ class Selection {
 	 *
 	 * @param array<int, array<string, mixed>> $shots
 	 */
-	private static function suggest(array $shots, bool $taste): ?int {
+	private static function suggest(array $shots): ?int {
 		if (count($shots) === 1) {
 			return reset($shots)['rejected'] ? null : array_key_first($shots);
 		}
@@ -154,7 +154,7 @@ class Selection {
 		}
 		$tops = [];
 		foreach ($scenes as $scene) {
-			$top = self::best($scene, $taste);
+			$top = self::best($scene);
 			$tops[$top] = $scene[$top];
 		}
 		uksort($tops, static fn (int $a, int $b): int => [$tops[$b]['liked'], $tops[$b]['best'] ?? -1.0, $a] <=> [$tops[$a]['liked'], $tops[$a]['best'] ?? -1.0, $b]);
@@ -167,19 +167,16 @@ class Selection {
 	 *
 	 * @param non-empty-array<int, array<string, mixed>> $scene
 	 */
-	public static function best(array $scene, bool $taste): int {
+	public static function best(array $scene): int {
 		if (count($scene) === 1) {
 			return array_key_first($scene);
 		}
 		$liked = array_filter($scene, static fn (array $shot): bool => $shot['liked']);
 		$scene = $liked ?: $scene;
 		$grade = array_map(static fn (array $shot): float => (float)($shot['shot'] ?? $shot['quality'] ?? -1.0), $scene);
-		if ($taste) {
-			$least = max($grade) - self::NEAR;
-			$near = array_filter($grade, static fn (float $value): bool => $value >= $least);
-			$grade = array_map(static fn (int $id): float => (float)($scene[$id]['taste'] ?? -1.0), array_combine(array_keys($near), array_keys($near)));
-		}
-		uksort($grade, static fn (int $a, int $b): int => [$grade[$b], $a] <=> [$grade[$a], $b]);
-		return array_key_first($grade);
+		$least = max($grade) - self::NEAR;
+		$near = array_filter($grade, static fn (float $value): bool => $value >= $least);
+		uksort($near, static fn (int $a, int $b): int => [$scene[$b]['taste'] ?? -1.0, $near[$b], $a] <=> [$scene[$a]['taste'] ?? -1.0, $near[$a], $b]);
+		return array_key_first($near);
 	}
 }

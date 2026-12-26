@@ -8,7 +8,7 @@ RULES = LIB / "Service" / "Selection.php"
 RUNNER = """
 use OCA\\Rueckschau\\Service\\Selection;
 $photos = array_column($input['photos'], null, 'id');
-$motifs = Selection::motifs($photos, $input['taste']);
+$motifs = Selection::motifs($photos);
 echo json_encode([
     'motifs' => (object)$motifs,
     'picks' => Selection::picks($motifs, $photos, $input['by'], $input['share']),
@@ -29,9 +29,9 @@ PHOTO = {
 }
 
 
-def _select(rows, by="year", share=10, taste=False):
+def _select(rows, by="year", share=10):
     photos = [{**PHOTO, "id": i, **row} for i, row in enumerate(rows, 1)]
-    call = {"photos": photos, "by": by, "share": share, "taste": taste}
+    call = {"photos": photos, "by": by, "share": share}
     return php_call(RUNNER, call, RULES)
 
 
@@ -61,8 +61,12 @@ def test_taste_decides_between_shots_that_are_about_as_good(shot, suggested):
         {"scene": 1, "shot": 80, "taste": 20},
         {"scene": 1, "shot": shot, "taste": 90},
     ]
-    assert _motif(rows, taste=True)["suggested"] == suggested
-    assert _motif(rows, taste=False)["suggested"] == 1
+    assert _motif(rows)["suggested"] == suggested
+
+
+def test_near_shots_without_a_taste_compare_by_the_grade():
+    rows = [{"scene": 1, "shot": 80}, {"scene": 1, "shot": 82}]
+    assert _motif(rows)["suggested"] == 2
 
 
 def test_the_next_best_shot_takes_the_place_of_a_rejected_one():

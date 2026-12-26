@@ -28,8 +28,9 @@ class Memories {
 	/**
 	 * The photos that the user can open, without videos. Memories takes the
 	 * file time when a photo has no capture time. Then taken is empty here.
+	 * An unknown size is empty too.
 	 *
-	 * @return \Generator<int, array{version: string, name: string, own: bool, taken: string, lat: string, lon: string, width: int, height: int}> by file id
+	 * @return \Generator<int, array{version: string, name: string, own: bool, taken: string, lat: string, lon: string, width: int|string, height: int|string}> by file id
 	 */
 	public function photos(IUser $user): \Generator {
 		$seen = [];
@@ -49,8 +50,8 @@ class Memories {
 					'taken' => self::isDated((string)$row['exif']) ? substr((string)$row['datetaken'], 0, 19) : '',
 					'lat' => (string)$row['lat'],
 					'lon' => (string)$row['lon'],
-					'width' => (int)$row['w'],
-					'height' => (int)$row['h'],
+					'width' => (int)$row['w'] ?: '',
+					'height' => (int)$row['h'] ?: '',
 				];
 			}
 		}

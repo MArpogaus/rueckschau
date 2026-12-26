@@ -579,3 +579,17 @@ def test_only_an_admin_with_a_token_sets_the_protected_folders(account):
     assert _http(path, data, token=False)[0] == 412
     stored = "config:app:get", "--default-value=", "rueckschau", "protected_folders"
     assert not _occ(*stored).strip()
+
+
+def test_the_taste_does_nothing_when_the_user_turned_it_off(account):
+    better, liked = account.file("a.jpg"), account.file("b.jpg")
+    account.stage(
+        {"fileid": better, "motif": 1, "scene": 1, "shot": 80, "taste": 10},
+        {"fileid": liked, "motif": 1, "scene": 1, "shot": 79, "taste": 90},
+    )
+    assert _shown(account.api("collections/years:1999")) == [liked]
+    _occ("user:setting", USER, "rueckschau", "taste", "0")
+    try:
+        assert _shown(account.api("collections/years:1999")) == [better]
+    finally:
+        _occ("user:setting", USER, "rueckschau", "taste", "--delete")

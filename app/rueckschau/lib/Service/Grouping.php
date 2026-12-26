@@ -78,7 +78,7 @@ class Grouping {
 			$photo['duplicate'] !== null && $photo['taken'] === null => '',
 			$by === 'trip' => (string)$photo['trip'],
 			$by === 'year' => $year,
-			$year === '' || $photo['trip'] !== null || ($towns[$photo['place']] ?? '') === '' => '',
+			$year === '' || $photo['trip'] !== null || ($towns[$photo['place'] ?? 0] ?? '') === '' => '',
 			default => "$year-" . self::digest($towns[$photo['place']]),
 		};
 	}

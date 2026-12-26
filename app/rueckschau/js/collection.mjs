@@ -216,7 +216,7 @@ export const collection = async (id) => {
 			photo.rejected ? iconButton('', 'undo', 'Take back', () => actions.reject(photo))
 				: state.unsure.has(id) ? [
 					iconButton('', 'check', `Belongs to this ${noun}`, () => actions.belongs([id], true)),
-					iconButton('', 'close', `Not from this ${noun}`, () => actions.reject(photo)),
+					iconButton('', 'close', 'Reject', () => actions.reject(photo)),
 				]
 				: [state.added.has(id) && iconButton('', 'close', `Remove from this ${noun}`, () => actions.belongs([id], false)),
 					shots > 1 && !(state.tab === 'all' && state.byMotif) && button('', 'stack', String(shots), () => open(id), { 'aria-label': `Compare ${shots} shots`, title: `Compare ${shots} shots`, 'aria-expanded': String(state.open?.at === id) })],
@@ -285,7 +285,7 @@ export const collection = async (id) => {
 				h('b', { role: 'status' }, `${chosen.length} selected`), h('span.space'),
 				unsure.length > 0 && button('', 'check', `Belongs to this ${noun}`, done(() => state.belongs(unsure, true), `${count(unsure.length, 'photo')} added to this ${noun}.`)),
 				button('', 'close', 'Reject', done(() => state.decide('reject', true, chosen), `${count(chosen.length, 'photo')} rejected. The files stay.`)),
-				button('', null, 'Add to album', () => toAlbum(chosen)),
+				button('', null, 'Add to album', guard(() => toAlbum(chosen))),
 				button('.primary', 'star', 'Favorite', done(() => state.decide('like', true, chosen), `${count(chosen.length, 'photo')} marked as favorite.`)),
 			].filter(Boolean)
 		}

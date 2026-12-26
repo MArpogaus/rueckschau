@@ -3,6 +3,7 @@ const { button, count, get, guard, h, icon, image, post, say, time } = await imp
 const { compare, FLAWS } = await import(`./compare.mjs${version}`)
 
 const KINDS = [['', 'All'], ['identical', 'Identical files'], ['smaller', 'Smaller versions']]
+const ticks = new Map()
 const size = (bytes) => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`
 
 const trash = async (what, ids, noun, after) => {
@@ -22,14 +23,16 @@ const trash = async (what, ids, noun, after) => {
 }
 
 const pair = (one, change) => {
-	const mark = h('span.tag', {}, icon(one.why ? 'lock' : 'trash'), one.why ? 'Stays' : 'To trash')
-	const node = h('li.pair', { class: one.why ? 'kept' : '' },
+	const on = !one.why && ticks.get(one.id) !== false
+	const mark = h('span.tag', {}, icon(one.why ? 'lock' : 'trash'), one.why ? 'Stays' : on ? 'To trash' : 'Stays too')
+	const node = h('li.pair', { class: on ? '' : 'kept' },
 		h('figure', {}, h('a.tile', { href: window.OC.generateUrl(`/f/${one.keeper}`), target: '_blank', rel: 'noopener' }, image(one.keeper, 'File that stays'), h('span.tag.good', {}, icon('check'), 'Stays')), h('figcaption', {}, one.keeper_path)),
 		icon('right'),
 		h('figure', {}, h('div.tile.going', {}, image(one.id, 'Copy'),
-			!one.why && h('label.check', {}, h('input', { type: 'checkbox', checked: true, 'aria-label': `Move ${one.path} to the trash`, change: (event) => {
+			!one.why && h('label.check', {}, h('input', { type: 'checkbox', checked: on, 'aria-label': `Move ${one.path} to the trash`, change: (event) => {
 				node.classList.toggle('kept', !event.target.checked)
 				mark.lastChild.textContent = event.target.checked ? 'To trash' : 'Stays too'
+				ticks.set(one.id, event.target.checked)
 				change(one.id, event.target.checked)
 			} }), h('i', {}, icon('check'))), mark), h('figcaption', {}, one.path)),
 		h('p', {}, `${one.kind === 'identical' ? 'Identical file' : 'Smaller version of the same photo'}, ${size(one.size)}.`,
@@ -51,7 +54,7 @@ const copies = async (body, refresh, kind = '', skip = 0) => {
 	body.replaceChildren(
 		h('div.tabs', { role: 'group', 'aria-label': 'Kind' }, KINDS.map(([value, text]) => button('', null, text, () => show(value), { 'aria-pressed': String(value === kind) }))),
 		...groups.map(({ title, pairs }) => {
-			const chosen = new Map(pairs.filter((one) => !one.why).map((one) => [one.id, one.size]))
+			const chosen = new Map(pairs.filter((one) => !one.why && ticks.get(one.id) !== false).map((one) => [one.id, one.size]))
 			const go = button('.error', 'trash', '', guard(() => trash('copies', [...chosen.keys()], 'file', () => { show(kind, skip); refresh() })))
 			const update = () => {
 				go.lastChild.textContent = `Trash ${count(chosen.size, 'file')} · ${size([...chosen.values()].reduce((a, b) => a + b, 0))}`
@@ -68,7 +71,7 @@ const copies = async (body, refresh, kind = '', skip = 0) => {
 }
 
 const scene = ({ best, shots }, done) => {
-	const chosen = new Set(shots.filter((shot) => shot.fileid !== best && !shot.why && !shot.mine && !shot.liked && shot.flaws.length).map((shot) => shot.fileid))
+	const chosen = new Set(shots.filter((shot) => shot.fileid !== best && !shot.why && !shot.mine && (ticks.get(shot.fileid) ?? (!shot.liked && shot.flaws.length))).map((shot) => shot.fileid))
 	const go = button('.error', 'trash', '', guard(() => trash('shots', [...chosen], 'shot', done)))
 	const update = () => {
 		go.lastChild.textContent = `Trash ${count(chosen.size, 'shot')}`
@@ -97,6 +100,7 @@ const scene = ({ best, shots }, done) => {
 			const text = id === best ? 'Best shot, stays' : shot.why ? `Stays: ${shot.why}` : shot.mine ? 'My pick, stays' : shot.flaws.map((flaw) => FLAWS[flaw]).join(', ') || 'About as good'
 			const node = h('li', { class: chosen.has(id) ? 'going' : '' }, h('div.tile', {}, h('button.open', { type: 'button', 'aria-label': `Compare ${name}`, click: () => show(id) }, image(id, '', 1024)),
 				id !== best && !shot.why && !shot.mine && h('label.check', {}, h('input', { type: 'checkbox', checked: chosen.has(id), 'aria-label': `Move ${name} to the trash`, change: (event) => {
+					ticks.set(id, event.target.checked)
 					event.target.checked ? chosen.add(id) : chosen.delete(id)
 					node.classList.toggle('going', event.target.checked)
 					update()

@@ -51,7 +51,7 @@ class Library {
 				'start' => $collection['start'],
 				'end' => $collection['end'],
 				'count' => count($collection['sure']),
-				'new' => count(array_diff_key(array_flip($shown), $seen)),
+				'new' => count(array_filter($shown, static fn (int $photo): bool => !$photos[$photo]['mine'] && !array_key_exists($photo, $seen))),
 				'cover' => $cover,
 				'hidden' => array_key_exists($id, $hidden),
 				'album' => $names[$saved[$id] ?? 0] ?? null,

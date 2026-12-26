@@ -215,8 +215,10 @@ def test_a_rejected_pick_makes_room_for_the_next(account, photos):
 
 def test_my_picks_stand_side_by_side(account, photos):
     mine = [photos["b"], photos["c"]]
+    account.api("seen/all", {})
     account.api("decide", {"what": "mine", "ids": mine})
     assert set(mine) < set(_shown(account.api("collections/years:1999")))
+    assert account.api("collections")[0]["new"] == 0
 
 
 def test_opened_picks_are_not_new(account, photos):

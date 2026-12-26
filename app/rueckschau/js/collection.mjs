@@ -30,7 +30,7 @@ class Collection {
 
 	fill(data) {
 		this.data = data
-		this.photos = new Map(data.photos.map((photo) => [photo.fileid, photo]))
+		this.photos = new Map(data.photos.map((photo) => [photo.fileid, Object.assign(this.photos?.get(photo.fileid) ?? {}, photo)]))
 		this.motifs = new Map(data.motifs.map((motif) => [motif.id, motif]))
 		this.motifOf = new Map(data.motifs.flatMap((motif) => motif.shots.map((id) => [id, motif])))
 		this.picks = new Set(data.picks)
@@ -56,7 +56,8 @@ class Collection {
 	}
 
 	isNew(id) {
-		return this.suggested(id) && !this.seen.has(id) && !this.photo(id).mine && this.isPick(this.motifOf.get(id))
+		const motif = this.motifOf.get(id)
+		return motif?.shown.includes(id) && !this.seen.has(id) && !this.photo(id).mine && this.isPick(motif)
 	}
 
 	isPick(motif) {
@@ -105,6 +106,10 @@ class Collection {
 		}
 	}
 
+	/**
+	 * The page changes one motif by itself. It asks for the whole collection
+	 * when other motifs or the new picks for the album can change too.
+	 */
 	async send(what, on, ids) {
 		if (!ids.length) {
 			return
@@ -119,7 +124,7 @@ class Collection {
 				photo[AGAINST[what]] = false
 			}
 		}
-		if (motifs.size > 1) {
+		if (motifs.size > 1 || what === 'like' || this.data.album) {
 			await this.reload()
 		} else if (motif) {
 			Object.assign(motif, answer.motif)
@@ -284,7 +289,7 @@ export const collection = async (id) => {
 				iconButton('.quiet', 'close', 'Clear the selection', () => { state.selected.clear(); draw() }),
 				h('b', { role: 'status' }, `${chosen.length} selected`), h('span.space'),
 				unsure.length > 0 && button('', 'check', `Belongs to this ${noun}`, done(() => state.belongs(unsure, true), `${count(unsure.length, 'photo')} added to this ${noun}.`)),
-				button('', 'close', 'Reject', done(() => state.decide('reject', true, chosen), `${count(chosen.length, 'photo')} rejected. The files stay.`)),
+				state.tab === 'rejected' ? button('', 'undo', 'Take back', done(() => state.decide('reject', false, chosen), `${count(chosen.length, 'photo')} back in the choice.`)) : button('', 'close', 'Reject', done(() => state.decide('reject', true, chosen), `${count(chosen.length, 'photo')} rejected. The files stay.`)),
 				button('', null, 'Add to album', guard(() => toAlbum(chosen))),
 				button('.primary', 'star', 'Favorite', done(() => state.decide('like', true, chosen), `${count(chosen.length, 'photo')} marked as favorite.`)),
 			].filter(Boolean)
@@ -312,6 +317,7 @@ export const collection = async (id) => {
 		const dialog = h('dialog.ask', { close: () => dialog.remove() }, h('form', {
 			submit: async (event) => {
 				event.preventDefault()
+				event.submitter.disabled = true
 				try {
 					const { added } = await post('albums', { name: input.value, ids })
 					state.selected.clear()
@@ -320,6 +326,7 @@ export const collection = async (id) => {
 					say(added ? `${count(added, 'photo')} added to “${input.value}”.` : `Already in “${input.value}”.`)
 				} catch (error) {
 					failed.textContent = error.message
+					event.submitter.disabled = false
 				}
 			},
 		}, h('h2', {}, `Add ${count(ids.length, 'photo')} to an album`), input, h('datalist', { id: 'rueckschau-albums' }, names.map((name) => h('option', { value: name }))), failed,
@@ -329,13 +336,14 @@ export const collection = async (id) => {
 	}
 
 	const saved = h('small')
+	const summary = h('small')
 	let result = ''
-	const save = button('.primary', null, '', () => act(async () => {
+	const save = button('.primary', null, '', guard(() => act(async () => {
 		const { album, added } = await post(`collections/${state.data.id}/album`, {})
 		forget()
 		await state.reload()
 		result = `${count(added, 'photo')} added to the album “${album}”.`
-	}, () => result))
+	}, () => result)))
 
 	const hide = button('.quiet', null, state.data.hidden ? 'Show in Rückschau' : 'Hide', guard(async () => {
 		await post(`collections/${state.data.id}/hidden`, { on: !state.data.hidden })
@@ -347,11 +355,17 @@ export const collection = async (id) => {
 	const bar = h('div.bar')
 	const hint = h('p.hint')
 	const body = h('div')
+	const dates = state.data.by === 'people' ? '' : `${range(state.data.start, state.data.end)} · `
 	const fresh = () => state.list('picks', false).filter((photo) => state.isNew(photo.fileid)).length
 
 	const draw = () => {
 		const focus = document.activeElement?.closest?.('.tile')?.dataset.id
+		if (state.open && !state.list().some((photo) => photo.fileid === state.open.at)) {
+			const at = state.motifOf.get(state.open.at)?.shown[0]
+			state.open = state.list().some((photo) => photo.fileid === at) ? { ...state.open, at } : null
+		}
 		bar.replaceChildren(...tools())
+		summary.textContent = `${dates}${fresh() ? count(fresh(), 'new pick') : 'no new picks'}`
 		saved.textContent = state.data.album ? `Album “${state.data.album}”` : ''
 		save.lastChild.textContent = state.data.album ? `Add ${count(state.data.album_new, 'new pick')} to the album` : 'Save picks as album'
 		save.hidden = state.data.album !== null && !state.data.album_new
@@ -385,10 +399,9 @@ export const collection = async (id) => {
 		}
 	}
 
-	const dates = state.data.by === 'people' ? '' : `${range(state.data.start, state.data.end)} · `
 	node.append(
 		h('header.top', {}, h('a.button.quiet', { href: '#/', 'aria-label': 'Back to Rückschau' }, icon('back')),
-			h('div', {}, h('h1', {}, state.data.title), h('small', {}, `${dates}${fresh() ? count(fresh(), 'new pick') : 'no new picks'}`), saved), hide, save),
+			h('div', {}, h('h1', {}, state.data.title), summary, saved), hide, save),
 		bar, hint, body)
 	draw()
 	document.addEventListener('keydown', keys)

@@ -36,10 +36,12 @@ class Library {
 		$hidden = $this->decisions->of($userId, Decisions::HIDDEN);
 		$saved = $this->decisions->of($userId, Decisions::SAVED);
 		$names = $this->albums->names($userId);
+		$added = $this->decisions->of($userId, Decisions::BELONGS);
 		$covers = [];
 		$found = [];
 		foreach ($this->split($userId, $photos) as $id => $collection) {
-			$picks = $this->picks($userId, $id, $collection, $photos);
+			$sure = self::sure($added, $id, $collection);
+			$picks = self::picks($sure, $collection, $photos);
 			$shown = array_merge([], ...array_column($picks, 'shown'));
 			$cover = current(array_diff($shown, $covers)) ?: ($shown[0] ?? null);
 			$covers[] = $cover;
@@ -50,7 +52,7 @@ class Library {
 				'year' => $collection['year'],
 				'start' => $collection['start'],
 				'end' => $collection['end'],
-				'count' => count($collection['sure']),
+				'count' => count($sure),
 				'new' => count(array_filter($shown, static fn (int $photo): bool => !$photos[$photo]['mine'] && !array_key_exists($photo, $seen))),
 				'cover' => $cover,
 				'hidden' => array_key_exists($id, $hidden),
@@ -70,7 +72,7 @@ class Library {
 		if ($collection === null) {
 			return null;
 		}
-		$sure = $this->sure($userId, $id, $collection);
+		$sure = self::sure($this->decisions->of($userId, Decisions::BELONGS), $id, $collection);
 		$motifs = Selection::motifs(Selection::take($photos, $sure));
 		$all = array_values(array_unique([...array_merge([], ...array_column($motifs, 'shots')), ...$collection['uncertain']]));
 		sort($all);
@@ -112,7 +114,8 @@ class Library {
 		if ($collection === null) {
 			return null;
 		}
-		$picks = array_merge([], ...array_column($this->picks($userId, $id, $collection, $photos), 'shown'));
+		$sure = self::sure($this->decisions->of($userId, Decisions::BELONGS), $id, $collection);
+		$picks = array_merge([], ...array_column(self::picks($sure, $collection, $photos), 'shown'));
 		$album = $this->album($userId, $id);
 		$own = $this->actions->ownFiles($userId, $album === null ? $picks : $this->albums->newPicks($userId, $album['id'], $picks));
 		if ($own === []) {
@@ -158,8 +161,9 @@ class Library {
 	public function seeAll(string $userId): void {
 		$photos = $this->photos($userId);
 		$shown = [];
+		$added = $this->decisions->of($userId, Decisions::BELONGS);
 		foreach ($this->split($userId, $photos) as $id => $collection) {
-			array_push($shown, ...array_merge([], ...array_column($this->picks($userId, $id, $collection, $photos), 'shown')));
+			array_push($shown, ...array_merge([], ...array_column(self::picks(self::sure($added, $id, $collection), $collection, $photos), 'shown')));
 		}
 		$this->decisions->add($userId, Decisions::SEEN, array_map('strval', array_unique($shown)));
 	}
@@ -224,22 +228,23 @@ class Library {
 	}
 
 	/**
+	 * @param array<string, mixed> $added the photos that the user confirmed, by collection and file id
 	 * @param array<string, mixed> $collection
 	 * @return list<int> the photos with a capture time and the uncertain ones that the user added
 	 */
-	private function sure(string $userId, string $id, array $collection): array {
-		$added = $this->decisions->of($userId, Decisions::BELONGS);
+	private static function sure(array $added, string $id, array $collection): array {
 		$known = array_filter($collection['uncertain'], static fn (int $photo): bool => array_key_exists("$id:$photo", $added));
 		return [...$collection['sure'], ...array_values($known)];
 	}
 
 	/**
+	 * @param list<int> $sure the result of sure
 	 * @param array<string, mixed> $collection
 	 * @param array<int, array<string, mixed>> $photos
 	 * @return list<array{shots: list<int>, suggested: ?int, shown: list<int>}>
 	 */
-	private function picks(string $userId, string $id, array $collection, array $photos): array {
-		$motifs = Selection::motifs(Selection::take($photos, $this->sure($userId, $id, $collection)));
+	private static function picks(array $sure, array $collection, array $photos): array {
+		$motifs = Selection::motifs(Selection::take($photos, $sure));
 		$picks = Selection::picks($motifs, $photos, $collection['by'], $collection['share']);
 		return array_map(static fn (int $motif): array => $motifs[$motif], $picks);
 	}

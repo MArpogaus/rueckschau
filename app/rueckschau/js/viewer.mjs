@@ -94,6 +94,8 @@ export const view = async (state, ids, start, actions, closed) => {
 	})
 	let last = start
 	pswp.on('change', () => { last = slides[pswp.currIndex].id })
-	pswp.on('destroy', () => { home.append(toast); closed(last) })
+	const close = () => pswp.close()
+	window.addEventListener('hashchange', close)
+	pswp.on('destroy', () => { window.removeEventListener('hashchange', close); home.append(toast); closed(last) })
 	pswp.init()
 }

@@ -1,3 +1,4 @@
+exclude: ^app/rueckschau/(js/vendor/|css/photoswipe\.css$)
 repos:
 - repo: https://github.com/astral-sh/ruff-pre-commit
   rev: 7c55798a78262d14b2074abf623d8a992ebb70d4  # frozen: v0.16.2

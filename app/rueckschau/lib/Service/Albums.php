@@ -48,26 +48,6 @@ class Albums {
 	}
 
 	/**
-	 * @param array<string, mixed> $result
-	 */
-	public static function title(array $result): string {
-		$title = FeedFiles::title($result);
-		if ($result['by'] !== 'trip') {
-			return $title;
-		}
-		$dates = $result['open'] ? ' ' . $result['year'] : ', ' . FeedFiles::dates($result);
-		return mb_substr($title, 0, self::MAX - mb_strlen($dates)) . $dates;
-	}
-
-	/**
-	 * @return bool whether the user has the Memories app, which shows albums
-	 */
-	public function memories(string $userId): bool {
-		$user = $this->users->get($userId);
-		return $user !== null && $this->apps->isEnabledForUser('memories', $user);
-	}
-
-	/**
 	 * Add own files to the album of this name; make the album when it is new.
 	 *
 	 * @param int[] $own
@@ -101,8 +81,8 @@ class Albums {
 	}
 
 	/**
-	 * The picks that the user owns, that are not in the album and that no
-	 * click offered to it. So a photo that the user took out is not new.
+	 * The picks that are not in the album and that no click offered to it. So
+	 * a photo that the user took out is not new.
 	 *
 	 * @param int[] $picks
 	 * @return int[]
@@ -110,7 +90,7 @@ class Albums {
 	public function newPicks(string $userId, int $albumId, array $picks): array {
 		$offered = $this->decisions->of($userId, Decisions::OFFERED_PICK);
 		$new = array_filter($picks, static fn (int $fileId): bool => !array_key_exists("$albumId:$fileId", $offered));
-		return $this->actions->ownFiles($userId, array_diff($new, $this->actions->albumFiles($userId, $albumId)));
+		return array_values(array_diff($new, $this->actions->albumFiles($userId, $albumId)));
 	}
 
 	/**

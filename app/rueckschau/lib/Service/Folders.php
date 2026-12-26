@@ -81,23 +81,33 @@ class Folders {
 	 * @return array<int, string> the path relative to the files root of the user, by file id
 	 */
 	public function dirs(string $userId, array $ids): array {
+		return array_map(static fn (array $file): string => dirname($file['path']), $this->files($userId, $ids));
+	}
+
+	/**
+	 * The path and the size of each of the files that the user owns.
+	 *
+	 * @param int[] $ids
+	 * @return array<int, array{path: string, size: int}> by file id
+	 */
+	public function files(string $userId, array $ids): array {
 		$storage = $this->root->getUserFolder($userId)->getStorage()->getCache()->getNumericStorageId();
-		$dirs = [];
-		foreach (array_chunk($ids, 1000) as $part) {
+		$files = [];
+		foreach (array_chunk(array_values(array_unique($ids)), 1000) as $part) {
 			$query = $this->db->getQueryBuilder();
-			$query->select('fileid', 'path')
+			$query->select('fileid', 'path', 'size')
 				->from('filecache')
 				->where($query->expr()->eq('storage', $query->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
 				->andWhere($query->expr()->in('fileid', $query->createNamedParameter($part, IQueryBuilder::PARAM_INT_ARRAY)));
 			$result = $query->executeQuery();
 			while ($row = $result->fetch()) {
 				if (str_starts_with($row['path'], 'files/')) {
-					$dirs[(int)$row['fileid']] = dirname(substr($row['path'], strlen('files')));
+					$files[(int)$row['fileid']] = ['path' => substr($row['path'], strlen('files')), 'size' => (int)$row['size']];
 				}
 			}
 			$result->closeCursor();
 		}
-		return $dirs;
+		return $files;
 	}
 
 	/**

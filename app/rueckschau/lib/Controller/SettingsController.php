@@ -31,9 +31,13 @@ class SettingsController extends Controller {
 
 	#[FrontpageRoute(verb: 'POST', url: '/settings')]
 	#[NoAdminRequired]
-	public function save(string $on = ''): JSONResponse {
+	public function save(string $on = '', string $taste = '', string $uncertain = ''): JSONResponse {
 		$content = ScopeRules::fromForm($this->request->getParams());
-		$errors = $this->settings->save($this->session->getUser()->getUID(), $on === '1', $content);
+		$userId = $this->session->getUser()->getUID();
+		$errors = $this->settings->save($userId, $on === '1', $content);
+		if ($errors === []) {
+			$this->settings->setViews($userId, $taste === '1', $uncertain === '1');
+		}
 		return new JSONResponse(['errors' => $errors], $errors === [] ? Http::STATUS_OK : Http::STATUS_UNPROCESSABLE_ENTITY);
 	}
 

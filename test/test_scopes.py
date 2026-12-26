@@ -1,8 +1,6 @@
-"""The scope rules of the app against the cases that the engine shares.
+"""The scope rules of the app. Needs the php command; skips without it.
 
-test/golden/scopes.json is a copy of the same file of photosieve. Both
-repositories check each case: a case marked ok passes, each other case
-fails. Needs the php command; skips without it.
+In scopes.json, a case marked ok passes, and each other case fails.
 """
 
 import json
@@ -12,7 +10,7 @@ from conftest import LIB, REPO, needs_php, php_call
 
 pytestmark = needs_php
 RULES = LIB / "Service" / "ScopeRules.php"
-GOLDEN = json.loads((REPO / "test" / "golden" / "scopes.json").read_text())
+CASES = json.loads((REPO / "test" / "scopes.json").read_text())
 RUNNER = """
 use OCA\\Rueckschau\\Service\\ScopeRules;
 echo json_encode(match ($input['call']) {
@@ -27,16 +25,16 @@ def _call(call, args=None):
     return php_call(RUNNER, {"call": call, "args": args}, RULES)
 
 
-def test_each_case_agrees_with_the_engine():
+def test_each_case_gives_its_answer():
     """The app accepts the cases marked ok and names an error for each other case."""
-    found = _call("check", [case["content"] for case in GOLDEN])
-    for case, errors in zip(GOLDEN, found, strict=True):
+    found = _call("check", [case["content"] for case in CASES])
+    for case, errors in zip(CASES, found, strict=True):
         assert (errors == []) is case["ok"], (case["case"], errors)
 
 
-def test_the_default_is_the_template_of_the_engine():
-    """A new user starts with the template scopes of the engine."""
-    assert _call("default") == GOLDEN[0]["content"]["scopes"]
+def test_the_default_passes():
+    """A new user starts with these scopes."""
+    assert _call("default") == CASES[0]["content"]["scopes"]
 
 
 def _form(rows, **extra):

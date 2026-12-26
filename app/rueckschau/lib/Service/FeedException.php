@@ -13,7 +13,7 @@ class FeedException extends RuntimeException {
 		'photos_off' => 'the Photos app must be enabled for the user',
 		'favorites' => 'the favorites cannot be read',
 		'trash_runs' => 'your last move to the trash was still running, so this click did nothing',
-		'stale' => 'this list is old, so nothing moved: reload the page',
+		'stale' => 'this list is old, so nothing changed: reload the page',
 		'action' => 'the action is unknown',
 		'gone' => 'this collection changed or is no longer in Rückschau',
 		'open' => 'this collection still grows, so you can hide it later',

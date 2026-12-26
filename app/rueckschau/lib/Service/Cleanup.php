@@ -4,201 +4,246 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Service;
 
+use OCP\ITagManager;
+
 /**
- * The weak shots of the whole library by scene. A scene is the keeper and
- * the delete candidates that name it.
+ * The photos that can go to the trash: copies of a better file, and shots
+ * with a clear flaw next to a better shot of the same scene.
  */
 class Cleanup {
-	private const SCENES = 12;
-	private const PHOTOS = 150;
-	private const CHECKS = 1000;
-	private const VIEW = 'delete';
+	public const COPIES = 'copies';
+	public const SHOTS = 'shots';
+	private const COPIES_PER_PAGE = 200;
+	private const SCENES_PER_PAGE = 20;
 
 	public function __construct(
-		private FeedService $feed,
-		private FeedFiles $files,
-		private FileActions $actions,
+		private Library $library,
 		private Decisions $decisions,
+		private FileActions $actions,
 		private Folders $folders,
+		private ITagManager $tags,
 	) {
 	}
 
 	/**
-	 * The scenes with a weak shot outside the protected folders, the largest
-	 * first. The key gives the place of a scene in this order.
-	 *
-	 * @return array<string, array<int, array{taken: string, keeper: int, etag: string, keeper_etag: string}>> the weak shots by file id
+	 * @return array{copies: int, shots: int} the number of copies, and of scenes with a flawed shot
 	 */
-	public function scenes(string $userId): array {
-		$rows = $this->rows($userId);
-		$protected = Folders::inside($this->folders->dirs($userId, array_keys($rows)), $this->folders->all());
-		return self::group(array_diff_key($rows, $protected));
+	public function count(string $userId): array {
+		$photos = $this->photos($userId);
+		return ['copies' => count($this->copies($userId, $photos)), 'shots' => count($this->scenes($userId, $photos))];
 	}
 
 	/**
-	 * @param array<int, array{keeper: int}> $rows
-	 * @return array<string, array<int, array{keeper: int}>>
+	 * @param string $kind identical, smaller or empty for both
+	 * @return array{groups: list<array{title: string, pairs: list<array<string, mixed>>}>, left: int} left counts the copies after this page
 	 */
-	private static function group(array $rows): array {
-		$byKeeper = [];
-		foreach ($rows as $id => $row) {
-			$byKeeper[$row['keeper']][$id] = $row;
+	public function pairs(string $userId, string $kind, int $skip): array {
+		$photos = $this->photos($userId);
+		$copies = array_filter($this->copies($userId, $photos), static fn (array $copy): bool => $kind === '' || $copy['kind'] === $kind);
+		$page = array_slice($copies, $skip, self::COPIES_PER_PAGE, true);
+		$verdicts = $this->actions->deleteVerdicts($userId, $this->candidates($page, $photos), $this->liked($userId));
+		$details = $this->folders->files($userId, [...array_keys($page), ...array_column($page, 'keeper')]);
+		$groups = [];
+		foreach ($page as $id => $copy) {
+			$year = substr((string)$photos[$copy['keeper']]['day'], 0, 4) ?: 'No date';
+			$groups[$year][] = [
+				...$copy,
+				'id' => $id,
+				'liked' => $photos[$id]['liked'],
+				'why' => isset($verdicts[$id]) ? FileActions::WHY[$verdicts[$id]] : null,
+				'path' => $details[$id]['path'] ?? '',
+				'size' => $details[$id]['size'] ?? 0,
+				'keeper_path' => $details[$copy['keeper']]['path'] ?? '',
+			];
 		}
-		$scenes = [];
-		foreach ($byKeeper as $keeper => $shots) {
-			$scenes[sprintf('%08d.%020d', 99_999_999 - count($shots), $keeper)] = $shots;
-		}
-		ksort($scenes, SORT_STRING);
-		return $scenes;
-	}
-
-	/**
-	 * One page of scenes after the place $after. A scene without a shot that
-	 * may go now stays out. No scene is cut, so a page can hold more photos
-	 * than PHOTOS. After CHECKS checked shots the page ends, also without a
-	 * scene.
-	 *
-	 * @param array<string, array<int, array{keeper: int}>> $scenes the result of scenes
-	 * @return array{scenes: list<array{keeper: int, shots: array<int, array<string, mixed>>, verdicts: array<int, ?string>}>, next: string} next is empty on the last page
-	 */
-	public function page(string $userId, array $scenes, string $after): array {
-		$found = [];
-		$photos = 0;
-		$checked = 0;
-		$last = '';
-		foreach ($scenes as $place => $shots) {
-			if (strcmp($place, $after) <= 0) {
-				continue;
-			}
-			if (count($found) >= self::SCENES || $photos >= self::PHOTOS || $checked >= self::CHECKS) {
-				return ['scenes' => $found, 'next' => $last];
-			}
-			$last = $place;
-			$checked += count($shots);
-			$verdicts = $this->actions->deleteVerdicts($userId, $shots);
-			if (in_array(null, $verdicts, true)) {
-				$found[] = ['keeper' => reset($shots)['keeper'], 'shots' => $shots, 'verdicts' => $verdicts];
-				$photos += count($shots);
-			}
-		}
-		return ['scenes' => $found, 'next' => ''];
-	}
-
-	/**
-	 * The export knows no albums, so some of these shots must stay.
-	 *
-	 * @param array<string, array<int, array<string, mixed>>> $scenes
-	 */
-	public static function summary(array $scenes): string {
-		$shots = array_sum(array_map('count', $scenes));
-		return ($scenes === [] ? '' : 'Up to ') . self::number(count($scenes), 'scene') . ' · ' . self::number($shots, 'weak shot');
-	}
-
-	/**
-	 * @param array{trashed: int[], deleted: int, refused: array<int, string>, kept: int[]} $done the result of act
-	 */
-	public static function receipt(array $done): string {
-		$trashed = count($done['trashed']);
-		$why = array_unique(array_map(static fn (string $key): string => FileActions::WHY[$key], $done['refused']));
-		return implode(' ', array_filter([
-			$trashed === 0 && $done['refused'] === [] && $done['deleted'] === 0 ? 'Kept all.' : self::number($trashed, 'weak shot') . ' moved to the trash.',
-			$done['refused'] === [] ? '' : count($done['refused']) . ' stayed: ' . implode(', ', $why) . '.',
-			$done['deleted'] === 0 ? '' : $done['deleted'] . ' gone for good: the trash could not keep them.',
-		]));
-	}
-
-	private static function number(int $count, string $noun): string {
-		return number_format($count) . " $noun" . ($count === 1 ? '' : 's');
-	}
-
-	public function time(string $userId): int {
-		return $this->files->time($userId);
-	}
-
-	/**
-	 * Move some weak shots of one scene to the trash and keep others for good.
-	 * The call must name the feed files and the keeper that the page showed.
-	 * With newer feed files or another keeper, no file moves. The keeper and
-	 * the kept shots never come back as weak shots.
-	 *
-	 * @param int $time the time of the feed files of the page
-	 * @param int[] $trash
-	 * @param int[] $keep
-	 * @return array{trashed: int[], deleted: int, refused: array<int, string>, kept: int[]} refused by file id, with a key of WHY; kept has the new records
-	 * @throws FeedException
-	 */
-	public function act(string $userId, int $time, int $keeper, array $trash, array $keep): array {
-		if ($time !== $this->files->time($userId)) {
-			throw new FeedException('stale');
-		}
-		$shots = array_filter($this->rows($userId), static fn (array $row): bool => $row['keeper'] === $keeper);
-		$trash = array_values(array_unique($trash));
-		$members = array_values(array_intersect($trash, array_keys($shots)));
-		$done = $members === []
-			? ['trashed' => [], 'deleted' => [], 'refused' => []]
-			: $this->actions->trash($userId, array_intersect_key($shots, array_flip($members)));
-		$gone = [...$done['trashed'], ...$done['deleted']];
-		$this->addTrashed($userId, $time, $gone);
-		$kept = array_diff(array_intersect($keep, array_keys($shots)), $members);
 		return [
-			'trashed' => $done['trashed'],
-			'deleted' => count($done['deleted']),
-			'refused' => array_fill_keys(array_diff($trash, $members), 'not_member') + $done['refused'],
-			'kept' => $gone === [] && $kept === [] ? [] : $this->keep($userId, [$keeper, ...$kept]),
+			'groups' => array_map(static fn (int|string $year, array $pairs): array => ['title' => (string)$year, 'pairs' => $pairs], array_keys($groups), $groups),
+			'left' => max(0, count($copies) - $skip - count($page)),
 		];
 	}
 
 	/**
-	 * Take a call of act back.
+	 * @return array{scenes: list<array{best: int, shots: list<array<string, mixed>>}>, left: int}
+	 */
+	public function shots(string $userId, int $skip): array {
+		$photos = $this->photos($userId);
+		$scenes = $this->scenes($userId, $photos);
+		$page = array_slice($scenes, $skip, self::SCENES_PER_PAGE, true);
+		$found = [];
+		foreach ($page as $best => $shots) {
+			$flawed = array_filter(array_map(static fn (int $id): array => Selection::flaws($photos[$id], $photos[$best]), array_combine($shots, $shots)));
+			$others = array_fill_keys(array_diff($shots, [$best]), ['keeper' => $best]);
+			$verdicts = $this->actions->deleteVerdicts($userId, $this->candidates($others, $photos));
+			$found[] = ['best' => $best, 'shots' => array_map(static fn (int $id): array => [
+				...array_intersect_key($photos[$id], array_flip(Library::SHOWN)),
+				'flaws' => $flawed[$id] ?? [],
+				'why' => isset($verdicts[$id]) ? FileActions::WHY[$verdicts[$id]] : null,
+			], $shots)];
+		}
+		return ['scenes' => $found, 'left' => max(0, count($scenes) - $skip - count($page))];
+	}
+
+	/**
+	 * Move photos to the trash. The better photo comes from the data of the
+	 * last run and not from the page. The mark of a favorite moves to it.
 	 *
-	 * @param int[] $trashed
-	 * @param int[] $kept
+	 * @param string $what COPIES or SHOTS
+	 * @param int[] $ids
+	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>, liked: int[], marked: int[]} liked holds the copies that lost their mark, marked the files that got it
+	 * @throws FeedException
+	 */
+	public function trash(string $userId, string $what, array $ids): array {
+		$photos = $this->photos($userId);
+		$chosen = array_intersect_key($what === self::COPIES ? $this->copies($userId, $photos) : $this->keepers($photos), array_flip($ids));
+		$candidates = $this->candidates($chosen, $photos);
+		$favorites = $what === self::COPIES ? $this->liked($userId) : [];
+		$verdicts = $this->actions->deleteVerdicts($userId, $candidates, $favorites);
+		$liked = array_values(array_intersect(array_keys($verdicts, null, true), $favorites));
+		$marked = array_values(array_unique(array_diff(array_map(static fn (int $id): int => $chosen[$id]['keeper'], $liked), $favorites)));
+		$this->mark($userId, $marked, $liked);
+		$done = $this->actions->trash($userId, array_intersect_key($candidates, array_filter($verdicts, 'is_null')));
+		$gone = [...$done['trashed'], ...$done['deleted']];
+		$this->mark($userId, array_diff($liked, $gone), []);
+		$this->decisions->add($userId, Decisions::TRASHED_PHOTO, array_map('strval', $gone));
+		$done['refused'] += array_filter($verdicts) + array_fill_keys(array_diff($ids, array_keys($chosen)), 'not_member');
+		return $done + ['liked' => array_values(array_intersect($liked, $done['trashed'])), 'marked' => $marked];
+	}
+
+	/**
+	 * Take a call of trash back.
+	 *
+	 * @param int[] $ids
+	 * @param int[] $liked
+	 * @param int[] $marked
 	 * @return int[] the files that came back from the trash
 	 * @throws FeedException
 	 */
-	public function undo(string $userId, array $trashed, array $kept): array {
-		$time = $this->files->time($userId);
-		$back = $trashed === [] ? [] : $this->actions->restore($userId, $trashed);
-		$this->decisions->remove($userId, Decisions::TRASHED_PHOTO, array_map(static fn (int $id): string => "$time:$id", $back));
-		$this->decisions->remove($userId, Decisions::HIDDEN_PHOTO, array_map(self::object(...), $kept));
+	public function restore(string $userId, array $ids, array $liked, array $marked): array {
+		$back = $this->actions->restore($userId, $ids);
+		$this->decisions->remove($userId, Decisions::TRASHED_PHOTO, array_map('strval', $back));
+		$this->mark($userId, array_intersect($liked, $back), array_diff($liked, $back) === [] ? $marked : []);
 		return $back;
 	}
 
 	/**
-	 * @return array<int, array{taken: string, keeper: int, etag: string, keeper_etag: string}>
-	 */
-	private function rows(string $userId): array {
-		return $this->feed->views($userId, [FeedFiles::LIBRARY], [self::VIEW])[FeedFiles::LIBRARY][self::VIEW];
-	}
-
-	/**
-	 * @param int[] $ids
-	 * @return int[] the ids without an earlier record
-	 */
-	private function keep(string $userId, array $ids): array {
-		$known = $this->decisions->of($userId, Decisions::HIDDEN_PHOTO);
-		$new = array_values(array_filter($ids, static fn (int $id): bool => !array_key_exists(self::object($id), $known)));
-		$this->decisions->add($userId, Decisions::HIDDEN_PHOTO, array_map(self::object(...), $new));
-		return $new;
-	}
-
-	private static function object(int $id): string {
-		return self::VIEW . ":$id";
-	}
-
-	/**
-	 * Keep files out of the views until a run writes newer feed files. Then
-	 * the export knows whether a file came back from the trash.
+	 * Keep all shots of a scene for good, or take that back.
 	 *
-	 * @param int $time the time of the feed files
 	 * @param int[] $ids
 	 */
-	private function addTrashed(string $userId, int $time, array $ids): void {
-		$old = array_filter(
-			array_keys($this->decisions->of($userId, Decisions::TRASHED_PHOTO)),
-			static fn (string $object): bool => !str_starts_with($object, "$time:"),
-		);
-		$this->decisions->remove($userId, Decisions::TRASHED_PHOTO, $old);
-		$this->decisions->add($userId, Decisions::TRASHED_PHOTO, array_map(static fn (int $id): string => "$time:$id", $ids));
+	public function keep(string $userId, array $ids, bool $on): void {
+		$objects = array_map(static fn (int $id): string => "delete:$id", $ids);
+		$on ? $this->decisions->add($userId, Decisions::HIDDEN_PHOTO, $objects) : $this->decisions->remove($userId, Decisions::HIDDEN_PHOTO, $objects);
+	}
+
+	/**
+	 * @return array<int, array<string, mixed>> the photos in the folders that the user chose
+	 */
+	private function photos(string $userId): array {
+		$photos = array_filter($this->library->photos($userId), static fn (array $photo): bool => $photo['own'] === 1);
+		$chosen = $this->folders->chosen($userId);
+		return $chosen === [] ? $photos : array_intersect_key($photos, Folders::inside($this->folders->dirs($userId, array_keys($photos)), $chosen));
+	}
+
+	/**
+	 * Two frames of one burst can look the same, so a copy must have the same
+	 * size or fewer pixels. The trash compares the content of files of one size.
+	 *
+	 * @param array<int, array<string, mixed>> $photos
+	 * @return array<int, array{keeper: int, kind: string}> by file id
+	 */
+	private function copies(string $userId, array $photos): array {
+		$found = [];
+		$copies = array_filter(array_column($photos, 'duplicate', 'fileid'), static fn (?int $keeper): bool => isset($photos[$keeper ?? 0]));
+		$files = $this->folders->files($userId, [...array_keys($copies), ...$copies]);
+		foreach (array_intersect_key($copies, $files) as $id => $keeper) {
+			$pixels = static fn (int $photo): int => $photos[$photo]['width'] * $photos[$photo]['height'];
+			if ($files[$id]['size'] === ($files[$keeper]['size'] ?? 0)) {
+				$found[$id] = ['keeper' => $keeper, 'kind' => 'identical'];
+			} elseif ($pixels($id) < $pixels($keeper) && $photos[$id]['duplicate_source'] !== 'other') {
+				$found[$id] = ['keeper' => $keeper, 'kind' => 'smaller'];
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * @param array<int, array<string, mixed>> $photos
+	 * @return array<int, list<int>> the shots of each scene with a flawed shot, by the best shot, the largest first
+	 */
+	private function scenes(string $userId, array $photos): array {
+		$kept = $this->decisions->of($userId, Decisions::HIDDEN_PHOTO);
+		$scenes = [];
+		foreach ($this->keepers($photos) as $id => ['keeper' => $best]) {
+			$scenes[$best][] = $id;
+		}
+		$found = array_filter($scenes, static function (array $shots, int $best) use ($photos, $kept): bool {
+			foreach ($shots as $id) {
+				if (!$photos[$id]['liked'] && !$photos[$id]['mine'] && !array_key_exists("delete:$id", $kept) && Selection::flaws($photos[$id], $photos[$best]) !== []) {
+					return true;
+				}
+			}
+			return false;
+		}, ARRAY_FILTER_USE_BOTH);
+		$found = array_map(static fn (int $best, array $shots): array => [$best, ...$shots], array_keys($found), $found);
+		usort($found, static fn (array $a, array $b): int => [count($b), $a[0]] <=> [count($a), $b[0]]);
+		return array_combine(array_column($found, 0), $found);
+	}
+
+	/**
+	 * @param array<int, array<string, mixed>> $photos
+	 * @return array<int, array{keeper: int}> the best shot of the scene of each other shot
+	 */
+	private function keepers(array $photos): array {
+		$scenes = [];
+		foreach ($photos as $id => $photo) {
+			if ($photo['scene'] !== null) {
+				$scenes[$photo['scene']][$id] = $photo;
+			}
+		}
+		$found = [];
+		foreach ($scenes as $shots) {
+			$best = Selection::best(array_filter($shots, static fn (array $shot): bool => !$shot['rejected']) ?: $shots, false);
+			$found += array_fill_keys(array_diff(array_keys($shots), [$best]), ['keeper' => $best]);
+		}
+		return $found;
+	}
+
+	/**
+	 * @param array<int, array{keeper: int, kind?: string}> $chosen
+	 * @param array<int, array<string, mixed>> $photos
+	 * @return array<int, array{keeper: int, etag: string, keeper_etag: string, identical: bool}>
+	 */
+	private function candidates(array $chosen, array $photos): array {
+		$found = [];
+		foreach ($chosen as $id => $row) {
+			$found[$id] = [
+				'keeper' => $row['keeper'],
+				'etag' => $photos[$id]['version'],
+				'keeper_etag' => $photos[$row['keeper']]['version'],
+				'identical' => ($row['kind'] ?? '') === 'identical',
+			];
+		}
+		return $found;
+	}
+
+	/**
+	 * @return int[]
+	 */
+	private function liked(string $userId): array {
+		return array_map('intval', $this->tags->load('files', [], false, $userId)?->getFavorites() ?: []);
+	}
+
+	/**
+	 * @param int[] $on the new favorites
+	 * @param int[] $off the files that are no favorites any more
+	 */
+	private function mark(string $userId, array $on, array $off): void {
+		$tags = $on === [] && $off === [] ? null : $this->tags->load('files', [], false, $userId);
+		foreach ($tags === null ? [] : $on as $id) {
+			$tags->addToFavorites($id);
+		}
+		foreach ($tags === null ? [] : $off as $id) {
+			$tags->removeFromFavorites($id);
+		}
 	}
 }

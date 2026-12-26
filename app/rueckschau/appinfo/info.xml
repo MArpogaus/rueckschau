@@ -4,8 +4,8 @@
 	<id>rueckschau</id>
 	<name>Rückschau</name>
 	<summary>A feed of suggestions from your photos: the best of each year, trip, place and person</summary>
-	<description>Each night, the photosieve engine on the host makes the results of each user: each scope groups the photos by year, trip, place or people. The feed shows each result with its picks and the best photo of each motif. The user saves a result as an album and marks favorites. The page "Clean up" shows the weak shots of the whole library and moves them to the trash. The order follows the quality of the photos. It follows the taste of the user after a check of the favorites of the user passes.</description>
-	<version>0.5.0</version>
+	<description>Rückschau sorts your photos into years, trips, places and people. Each collection shows your best photos without repeats. You compare the shots of a motif, choose your own picks and save them as an album. The page "Clean up" finds copies and flawed shots and moves them to the trash. The engine photosieve on the host grades the photos each night. It also finds the faces for the Recognize app.</description>
+	<version>0.6.0</version>
 	<licence>MIT</licence>
 	<author homepage="https://github.com/MArpogaus">Marcel Arpogaus</author>
 	<namespace>Rueckschau</namespace>
@@ -17,12 +17,14 @@
 	</dependencies>
 	<commands>
 		<command>OCA\Rueckschau\Command\Users</command>
-		<command>OCA\Rueckschau\Command\User</command>
+		<command>OCA\Rueckschau\Command\Export</command>
+		<command>OCA\Rueckschau\Command\Import</command>
+		<command>OCA\Rueckschau\Command\Faces</command>
 	</commands>
 	<navigations>
 		<navigation>
 			<name>Rückschau</name>
-			<route>rueckschau.feed.index</route>
+			<route>rueckschau.page.index</route>
 			<icon>app.svg</icon>
 			<order>60</order>
 		</navigation>

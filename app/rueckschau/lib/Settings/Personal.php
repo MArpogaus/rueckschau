@@ -44,11 +44,13 @@ class Personal implements ISettings {
 			'people' => array_map(static fn (string $name): array => $group([$name]), array_values($names)),
 			'groups' => array_map($group, array_values(array_filter($chosen, static fn (array $people): bool => count($people) > 1))),
 			'on' => $stored['on'],
+			'taste' => $this->settings->taste($userId),
+			'uncertain' => $this->settings->uncertain($userId),
 			'rows' => array_map($row, $scopes),
 			'bys' => ScopeRules::BYS,
 			'max_name' => ScopeRules::MAX_NAME,
 			'action' => $this->urls->linkToRoute('rueckschau.settings.save'),
-			'feed' => $this->urls->linkToRoute('rueckschau.feed.index'),
+			'feed' => $this->urls->linkToRoute('rueckschau.page.index'),
 		], '');
 	}
 

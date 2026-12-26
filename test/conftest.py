@@ -1,4 +1,4 @@
-"""Shared helpers: the manifest columns, the php runner and the stack's app."""
+"""Shared helpers: the php runner and the Nextcloud stack."""
 
 import json
 import os
@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-MANIFEST_COLUMNS = tuple((REPO / "test" / "golden" / "columns.txt").read_text().split())
 PODMAN = os.environ.get("RUECKSCHAU_PODMAN", "podman")
 LIB = REPO / "app" / "rueckschau" / "lib"
 needs_php = pytest.mark.skipif(shutil.which("php") is None, reason="needs php")
@@ -51,18 +50,3 @@ def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess
     app = os.environ.get("RUECKSCHAU_APP_CONTAINER", "nextcloud-app")
     cmd = [PODMAN, "exec", "-i", "-u", "www-data", app, "sh", "-c", script, "sh", *args]
     return subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)
-
-
-@pytest.fixture(scope="module")
-def bridge_dir():
-    """Yield the app's bridge directory on the stack; restore its status file after."""
-    occ = "php /var/www/html/occ config:system:get"
-    found = www(f'echo "$({occ} datadirectory)/appdata_$({occ} instanceid)/rueckschau"')
-    assert found.returncode == 0, found.stderr
-    path = found.stdout.strip()
-    kept = www('cat "$1/status-feed.json"', path)
-    yield path
-    if kept.returncode == 0:
-        www('cat >"$1/status-feed.json"', path, stdin=kept.stdout)
-    else:
-        www('rm -f "$1/status-feed.json"', path)

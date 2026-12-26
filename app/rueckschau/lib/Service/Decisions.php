@@ -9,6 +9,10 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 class Decisions {
+	public const MINE = 'photo-mine';
+	public const REJECTED = 'photo-rejected';
+	public const BELONGS = 'photo-belongs';
+	public const SEEN = 'photo-seen';
 	public const HIDDEN_PHOTO = 'photo-hidden';
 	public const TRASHED_PHOTO = 'photo-trashed';
 	public const HIDDEN_RESULT = 'result-hidden';

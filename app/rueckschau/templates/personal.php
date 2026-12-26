@@ -71,13 +71,17 @@ script('rueckschau', 'personal');
 			</details>
 		<?php endif; ?>
 		<h3>Your taste</h3>
-		<p>Picks follow photo quality until your favorites show your taste.</p>
-		<details>
-			<summary>When does it use my taste?</summary>
-			<p>Rückschau needs 3 years with at least 50 favorites each. Favorites that you mark in Rückschau do not count for this test, because Rückschau suggested them.</p>
-			<p>It then learns from all but one of these years and tests the order on the year left out. When your taste finds clearly more of your favorites than quality does, the picks follow your taste.</p>
-			<p>A scene is several shots of one moment. Quality picks the shot to keep. Your taste takes over after a test on at least 100 scenes shows that it finds your favorite shot more often.</p>
-		</details>
+		<p>
+			<input id="rueckschau-taste" class="checkbox" type="checkbox" name="taste" value="1"<?php if ($_['taste']): ?> checked<?php endif; ?>>
+			<label for="rueckschau-taste">Use my taste</label>
+		</p>
+		<p>Your favorites show your taste. Between shots that are about as good, the one closest to your taste wins. A blurry shot or closed eyes never win by taste.</p>
+		<h3>Uncertain photos</h3>
+		<p>
+			<input id="rueckschau-uncertain" class="checkbox" type="checkbox" name="uncertain" value="1"<?php if ($_['uncertain']): ?> checked<?php endif; ?>>
+			<label for="rueckschau-uncertain">Show uncertain photos at first</label>
+		</p>
+		<p>These photos have no capture time, but they can belong to a collection. Each collection has a checkbox to show or hide them.</p>
 		<p><button type="submit" class="primary">Save</button></p>
 		<div data-saved role="status"></div>
 		<div data-failed role="alert"></div>

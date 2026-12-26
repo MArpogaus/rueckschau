@@ -34,6 +34,7 @@ class FileActions {
 		'keeper_gone' => 'the better photo is gone',
 		'keeper_goes' => 'the better photo would go too',
 		'changed' => 'changed since last night',
+		'differs' => 'not the same content',
 		'not_member' => 'no longer in this list',
 		'trash_failed' => 'the trash did not take the file',
 	];
@@ -60,10 +61,11 @@ class FileActions {
 	 * file for good. The keeper must exist and be no candidate of the same
 	 * call, and the etags of both files must be those of the run.
 	 *
-	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
+	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string, identical: bool}> $candidates by file id
+	 * @param int[] $liked favorites of the user whose mark moves to the keeper
 	 * @return array<int, ?string> by file id
 	 */
-	public function deleteVerdicts(string $userId, array $candidates): array {
+	public function deleteVerdicts(string $userId, array $candidates, array $liked = []): array {
 		if ($candidates === []) {
 			return [];
 		}
@@ -86,17 +88,22 @@ class FileActions {
 				!$trash => 'trash_off',
 				$albums === null => 'albums_unreadable',
 				$node === null => 'not_file',
-				$this->tagManager->getUsersFavoritingObject('files', $id) !== [] => 'favorite',
+				array_diff($this->tagManager->getUsersFavoritingObject('files', $id), in_array($id, $liked, true) ? [$userId] : []) !== [] => 'favorite',
 				Folders::covers($home->getRelativePath($node->getPath()), $folders) => 'protected',
 				$albums->getForFile($id) !== [] => 'album',
 				$limit >= 0 && $node->getSize() >= $limit => 'trash_small',
 				$keeper === null => 'keeper_gone',
 				isset($candidates[$candidate['keeper']]) => 'keeper_goes',
 				$node->getEtag() !== $candidate['etag'] || $keeper->getEtag() !== $candidate['keeper_etag'] => 'changed',
+				$candidate['identical'] && !self::same($node, $keeper) => 'differs',
 				default => null,
 			};
 		}
 		return $verdicts;
+	}
+
+	private static function same(File $a, File $b): bool {
+		return $a->getSize() === $b->getSize() && $a->hash('sha256') === $b->hash('sha256');
 	}
 
 	/**

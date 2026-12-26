@@ -37,7 +37,7 @@ const save = async (form) => {
 		const answer = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) })
 		const { errors } = await answer.json()
 		if (answer.ok) {
-			const text = `Saved.${form.querySelector('[name=on]').checked ? ' The next night uses these settings.' : ''}`
+			const text = 'Saved.'
 			if (form.querySelector('[name="group[]"]:checked')) {
 				sessionStorage.setItem(KEPT, text)
 				window.location.reload()

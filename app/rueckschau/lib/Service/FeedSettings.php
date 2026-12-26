@@ -15,6 +15,8 @@ use RuntimeException;
 class FeedSettings {
 	private const APP = Application::APP_ID;
 	public const ON = 'feed';
+	private const TASTE = 'taste';
+	private const UNCERTAIN = 'uncertain';
 
 	public function __construct(
 		private IUserConfig $userConfig,
@@ -75,6 +77,25 @@ class FeedSettings {
 			return [];
 		}
 		return array_map('intval', array_column($rows, 'photos', 'title'));
+	}
+
+	/**
+	 * @return bool whether the taste decides between shots that are about as good
+	 */
+	public function taste(string $userId): bool {
+		return $this->userConfig->getValueBool($userId, self::APP, self::TASTE, true);
+	}
+
+	/**
+	 * @return bool whether a collection shows its uncertain photos at first
+	 */
+	public function uncertain(string $userId): bool {
+		return $this->userConfig->getValueBool($userId, self::APP, self::UNCERTAIN);
+	}
+
+	public function setViews(string $userId, bool $taste, bool $uncertain): void {
+		$this->userConfig->setValueBool($userId, self::APP, self::TASTE, $taste);
+		$this->userConfig->setValueBool($userId, self::APP, self::UNCERTAIN, $uncertain);
 	}
 
 	public function on(string $userId): bool {

@@ -5,7 +5,7 @@
 	<name>Rückschau</name>
 	<summary>A feed of suggestions from your photos: the best of each year, trip, place and person</summary>
 	<description>Each night, the photosieve engine on the host makes the results of each user: each scope groups the photos by year, trip, place or people. The feed shows each result with its picks and the best photo of each motif. The user saves a result as an album and marks favorites. The page "Clean up" shows the weak shots of the whole library and moves them to the trash. The order follows the quality of the photos. It follows the taste of the user after a check of the favorites of the user passes.</description>
-	<version>0.4.0</version>
+	<version>0.5.0</version>
 	<licence>MIT</licence>
 	<author homepage="https://github.com/MArpogaus">Marcel Arpogaus</author>
 	<namespace>Rueckschau</namespace>

@@ -12,6 +12,11 @@ echo "$*" >>"$CALLS"
 case "$*" in
 *config:system:get*) echo abc123 ;;
 *rueckschau:users*) printf '%s' "$USERS" ;;
+unshare*)
+	shift
+	"$@"
+	exit
+	;;
 esac
 [[ -z $FAIL || "$*" != *$FAIL* ]]
 """
@@ -71,7 +76,13 @@ def test_the_engine_has_no_network_and_sees_one_user(run):
     engine = [call for call in run()[1] if call.startswith("run ")]
     assert len(engine) == 8
     for call in engine:
-        for option in ("--network=none", "--cap-drop=all", "--read-only"):
+        for option in (
+            "--network=none",
+            "--cap-drop=all",
+            "--read-only",
+            "--user=33:33",
+            "--security-opt=no-new-privileges",
+        ):
             assert option in call.split()
         folders = re.findall(r"/rueckschau/(\w+)(\S*):/work(\S*)", call)
         assert len({user for user, _, _ in folders}) == 1
@@ -87,7 +98,7 @@ def test_a_taste_that_wins_goes_into_the_grades(run):
     assert ["--taste" in call for call in rates] == [True, False]
 
 
-@pytest.mark.parametrize("step", ["export", "extract", "rate", "people"])
+@pytest.mark.parametrize("step", ["export", "extract", "fit", "rate", "people"])
 def test_a_failed_step_keeps_the_old_grades_and_the_other_users(run, step):
     code, calls, errors = run(fail=f"{step} ")
     assert code == 1

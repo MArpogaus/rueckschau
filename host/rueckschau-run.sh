@@ -41,7 +41,7 @@ night() {
 	occ rueckschau:export --limit "${RUECKSCHAU_LIMIT:-3000}" -- "$uid" || return 1
 	photosieve "$dir" extract || return 1
 	photosieve "$dir" fit --out /work/taste.json || return 1
-	[[ ! -f $dir/taste.json ]] || taste=(--taste /work/taste.json)
+	"$podman" unshare test ! -f "$dir/taste.json" || taste=(--taste /work/taste.json)
 	photosieve "$dir" rate "${taste[@]}" --out /work/grades.tsv || return 1
 	photosieve "$dir" people --known /work/named.tsv --out /work/faces.tsv || return 1
 	occ rueckschau:import -- "$uid"

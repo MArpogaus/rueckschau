@@ -1,5 +1,6 @@
 """rueckschau-run.sh with a stand-in for podman that writes down its calls."""
 
+import re
 import subprocess
 
 import pytest
@@ -72,7 +73,10 @@ def test_the_engine_has_no_network_and_sees_one_user(run):
     for call in engine:
         for option in ("--network=none", "--cap-drop=all", "--read-only"):
             assert option in call.split()
-        assert call.count(":/work") == 1
+        folders = re.findall(r"/rueckschau/(\w+)(\S*):/work(\S*)", call)
+        assert len({user for user, _, _ in folders}) == 1
+        inputs = {"/previews:ro", "/photos.tsv:ro", "/named.tsv:ro"}
+        assert {name for _, _, name in folders} == {""} | inputs
 
 
 def test_a_taste_that_wins_goes_into_the_grades(run):

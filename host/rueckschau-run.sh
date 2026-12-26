@@ -30,7 +30,8 @@ photosieve() {
 		--security-opt=no-new-privileges --security-opt=label=disable --read-only \
 		--pids-limit=512 --tmpfs /tmp:size=256m -e HOME=/tmp \
 		-e OMP_NUM_THREADS="${RUECKSCHAU_THREADS:-3}" \
-		-v "$engine:/engine:ro" -v "$dir:/work" "$image" \
+		-v "$engine:/engine:ro" -v "$dir:/work" -v "$dir/previews:/work/previews:ro" \
+		-v "$dir/photos.tsv:/work/photos.tsv:ro" -v "$dir/named.tsv:/work/named.tsv:ro" "$image" \
 		"$command" /work/photos.tsv --store /work/store.sqlite --config /engine/config.yaml "$@"
 }
 

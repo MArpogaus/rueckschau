@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OCA\Rueckschau\Command;
 
 use OCA\Rueckschau\Service\Faces as FaceService;
-use OCA\Rueckschau\Service\FeedSettings;
+use OCA\Rueckschau\Service\UserSettings;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -13,7 +13,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 class Faces extends Command {
 	public function __construct(
 		private FaceService $faces,
-		private FeedSettings $settings,
+		private UserSettings $settings,
 	) {
 		parent::__construct();
 	}

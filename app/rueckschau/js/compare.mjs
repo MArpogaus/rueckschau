@@ -68,20 +68,20 @@ export const compare = (state, actions, close, draw) => {
 		const [kind, symbol, text] = label(state, shot, pick)
 		return h('figure', {}, h('div.frame', { class: zoomed ? 'zoomed' : '', pointermove: move, click: (event) => { zoomed = !zoomed; move(event); draw() } }, h('img', { src: thumb(shot.fileid, zoomed ? 2048 : 1024), alt: `${name} from ${time(shot)}` })),
 			h('figcaption', {}, h(`span.tag.${{ good: 'fresh', less: 'plain' }[kind] ?? kind}`, {}, icon(symbol), text), h('span.space'),
-				shot === photo && motif && [
+				shot === photo && motif && actions.reject && [
 					button('', shot.rejected ? 'undo' : 'close', shot.rejected ? 'Take back' : 'Reject', () => actions.reject(shot)),
-					button(shot.mine ? '' : '.own', 'flag', shot.mine ? 'Not my pick' : 'My pick', () => actions.mine(shot), { 'aria-pressed': String(shot.mine) }),
+					button(shot.mine ? '' : '.own', 'flag', shot.mine ? 'Not my pick' : 'My pick', () => actions.mine(shot)),
 				]))
 	}
 	const title = state.suggested(photo.fileid) ? 'Why this one is suggested' : photo.rejected ? 'You rejected this shot' : photo.flaws.length ? 'Why it is not suggested' : 'About this shot'
 	node.append(
 		h('header', {}, h('h3', {}, time(shots[0])), h('small', {}, count(shots.length, 'shot')), h('span.space'),
-			button('.quiet', 'zoom', zoomed ? 'Whole photo' : 'Zoom', () => { zoomed = !zoomed; draw() }, { 'aria-pressed': String(zoomed) }),
+			button('.quiet', 'zoom', zoomed ? 'Whole photo' : 'Zoom', () => { zoomed = !zoomed; draw() }),
 			iconButton('.quiet', 'close', 'Close the comparison', close)),
 		h('div.duo', { class: both ? '' : 'one' }, both && figure(pick, 'Pick'), figure(photo, 'Shown shot'),
 			h('div.why', {}, h('h3', {}, title), h('ul', {}, reasons(state, photo).map(line)),
 				h('details', { open: grades, toggle: (event) => { grades = event.target.open } }, h('summary', {}, 'Show the grades'), table(both ? pick : null, photo)),
-				motif?.shots.some((id) => state.photo(id).mine) && button('.quiet', 'spark', 'Back to the suggestion', () => actions.suggestion(motif)))),
+				actions.suggestion && motif?.shots.some((id) => state.photo(id).mine) && button('.quiet', 'spark', 'Back to the suggestion', () => actions.suggestion(motif)))),
 		h('ul.strip', {}, shots.map((shot) => {
 			const [kind, symbol, text] = label(state, shot, pick)
 			return h('li', { class: shot === photo ? 'current' : '' },

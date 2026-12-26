@@ -90,6 +90,21 @@ class Selection {
 	 * @return array<int, list<string>> the flaws of the shots of each scene, by file id
 	 */
 	public static function sceneFlaws(array $photos): array {
+		$found = [];
+		foreach (self::better($photos) as $id => $best) {
+			$found[$id] = self::flaws($photos[$id], $photos[$best]);
+		}
+		return $found;
+	}
+
+	/**
+	 * The best shot of the scene for each other shot. A rejected shot is the
+	 * best one only when the user rejected all shots.
+	 *
+	 * @param array<int, array<string, mixed>> $photos
+	 * @return array<int, int> by file id
+	 */
+	public static function better(array $photos): array {
 		$scenes = [];
 		foreach ($photos as $id => $photo) {
 			if ($photo['scene'] !== null) {
@@ -98,8 +113,8 @@ class Selection {
 		}
 		$found = [];
 		foreach ($scenes as $shots) {
-			$best = $shots[self::best($shots, false)];
-			$found += array_map(static fn (array $shot): array => self::flaws($shot, $best), $shots);
+			$best = self::best(array_filter($shots, static fn (array $shot): bool => !$shot['rejected']) ?: $shots, false);
+			$found += array_fill_keys(array_diff(array_keys($shots), [$best]), $best);
 		}
 		return $found;
 	}

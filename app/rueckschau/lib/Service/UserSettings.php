@@ -7,12 +7,9 @@ namespace OCA\Rueckschau\Service;
 use OCA\Rueckschau\AppInfo\Application;
 use OCP\App\IAppManager;
 use OCP\Config\IUserConfig;
-use OCP\DB\Exception;
-use OCP\IDBConnection;
 use OCP\IUserManager;
-use RuntimeException;
 
-class FeedSettings {
+class UserSettings {
 	private const APP = Application::APP_ID;
 	public const ON = 'feed';
 	private const TASTE = 'taste';
@@ -22,12 +19,11 @@ class FeedSettings {
 		private IUserConfig $userConfig,
 		private IUserManager $users,
 		private IAppManager $apps,
-		private IDBConnection $db,
 	) {
 	}
 
 	/**
-	 * @return string[] the enabled users with the app and the feed on, sorted
+	 * @return string[] the enabled users who turned the app on, sorted
 	 */
 	public function users(): array {
 		$found = [];
@@ -42,41 +38,13 @@ class FeedSettings {
 	}
 
 	/**
-	 * @return array<string, mixed> the scopes file of the user, empty for the defaults
+	 * @return array<string, mixed> the scopes and the people of the user, empty for the defaults
 	 */
 	public function file(string $userId): array {
-		if ($this->users->get($userId) === null) {
-			throw new RuntimeException("no user $userId");
-		}
 		return array_filter([
 			'scopes' => $this->userConfig->getValueArray($userId, self::APP, 'scopes'),
 			'people' => $this->userConfig->getValueArray($userId, self::APP, 'people'),
 		]);
-	}
-
-	/**
-	 * The people that the user named in Recognize.
-	 *
-	 * @return array<string, int> the number of photos by name, the most first; empty without Recognize
-	 */
-	public function people(string $userId): array {
-		$query = $this->db->getQueryBuilder();
-		$query->select('c.title')
-			->selectAlias($query->createFunction('COUNT(DISTINCT ' . $query->getColumnName('d.file_id') . ')'), 'photos')
-			->from('recognize_face_clusters', 'c')
-			->innerJoin('c', 'recognize_face_detections', 'd', $query->expr()->eq('d.cluster_id', 'c.id'))
-			->where($query->expr()->eq('c.user_id', $query->createNamedParameter($userId)))
-			->andWhere($query->expr()->eq('d.user_id', $query->createNamedParameter($userId)))
-			->andWhere($query->expr()->neq('c.title', $query->createNamedParameter('')))
-			->groupBy('c.title')
-			->orderBy('photos', 'DESC')
-			->addOrderBy('c.title');
-		try {
-			$rows = $query->executeQuery()->fetchAll();
-		} catch (Exception) {
-			return [];
-		}
-		return array_map('intval', array_column($rows, 'photos', 'title'));
 	}
 
 	/**
@@ -103,8 +71,7 @@ class FeedSettings {
 	}
 
 	/**
-	 * Check the scopes file with the rules of the engine and store it with
-	 * the switch. Nothing is stored when the check finds an error. Scopes
+	 * Check the scopes and the people and store them with the switch. Nothing is stored when the check finds an error. Scopes
 	 * that equal the defaults are not stored, so a new default reaches the
 	 * user.
 	 *

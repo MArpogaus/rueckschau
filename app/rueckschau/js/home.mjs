@@ -32,6 +32,9 @@ const clean = () => {
 
 let known = null
 
+/** Load the collections again before the next start page shows. */
+export const forget = () => { known = null }
+
 const draw = (all, only) => {
 	const hidden = all.filter((one) => one.hidden)
 	const list = only === 'hidden' ? hidden : all.filter((one) => !one.hidden)

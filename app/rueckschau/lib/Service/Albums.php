@@ -31,18 +31,18 @@ class Albums {
 				$names[$album->getId()] = $album->getTitle();
 			}
 			return $names;
-		} catch (FeedException) {
+		} catch (Refusal) {
 			return [];
 		}
 	}
 
 	/**
-	 * @throws FeedException when the name is empty
+	 * @throws Refusal when the name is empty
 	 */
 	public static function name(string $text): string {
 		$name = trim(mb_substr(trim(preg_replace('/[\x00-\x1f\x7f\/\s]+/u', ' ', $text) ?? ''), 0, self::MAX));
 		if ($name === '') {
-			throw new FeedException('album_name');
+			throw new Refusal('album_name');
 		}
 		return $name;
 	}
@@ -52,7 +52,7 @@ class Albums {
 	 *
 	 * @param int[] $own
 	 * @return int the number of added files
-	 * @throws FeedException
+	 * @throws Refusal
 	 */
 	public function addNamed(string $userId, string $name, array $own): int {
 		$mapper = $this->mapper($userId);
@@ -66,7 +66,7 @@ class Albums {
 	 *
 	 * @param int[] $own
 	 * @return int the id of the album
-	 * @throws FeedException
+	 * @throws Refusal
 	 */
 	public function create(string $userId, string $title, array $own): int {
 		$mapper = $this->mapper($userId);
@@ -103,7 +103,7 @@ class Albums {
 	private function mapper(string $userId): AlbumMapper {
 		$user = $this->users->get($userId);
 		if ($user === null || !$this->apps->isEnabledForUser('photos', $user)) {
-			throw new FeedException('photos_off');
+			throw new Refusal('photos_off');
 		}
 		return $this->container->get(AlbumMapper::class);
 	}

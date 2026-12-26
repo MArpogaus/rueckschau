@@ -38,7 +38,7 @@ class Recognize {
 	 */
 	public function people(string $userId): array {
 		$query = $this->named($userId);
-		$query->selectDistinct(['c.title', 'd.file_id']);
+		$query->selectDistinct(['c.title', 'd.file_id'])->orderBy('c.title');
 		$people = [];
 		foreach ($this->rows($query) as $row) {
 			$people[$row['title']][] = (int)$row['file_id'];

@@ -112,7 +112,11 @@ class Exchange {
 	}
 
 	public function forget(IUser $user): void {
-		$dir = $this->dir($user);
+		try {
+			$dir = $this->dir($user);
+		} catch (RuntimeException) {
+			return;
+		}
 		if (is_dir($dir)) {
 			$this->clear("$dir/previews");
 			rmdir("$dir/previews");
@@ -146,7 +150,8 @@ class Exchange {
 	 * @param iterable<array<string, mixed>> $rows
 	 */
 	private static function write(string $path, array $columns, iterable $rows): void {
-		$out = fopen("$path.part", 'wb');
+		is_link("$path.part") || is_file("$path.part") ? unlink("$path.part") : null;
+		$out = fopen("$path.part", 'xb');
 		if ($out === false) {
 			throw new RuntimeException("cannot write $path");
 		}

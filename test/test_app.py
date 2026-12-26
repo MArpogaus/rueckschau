@@ -263,14 +263,10 @@ def test_a_copy_goes_and_comes_back_with_its_mark(account, photos):
     account.copies(keeper, copy)
     account.api("decide", {"what": "like", "ids": [copy]})
     done = account.trash(copy)
-    assert (done["trashed"], done["liked"], done["marked"]) == (
-        [copy],
-        [copy],
-        [keeper],
-    )
+    assert (done["trashed"], done["marked"]) == ([copy], [keeper])
     assert _path(copy).startswith("files_trashbin/files/k (1).jpg.d")
     assert account.api("cleanup")["copies"] == 0
-    undo = {"ids": [copy], "liked": done["liked"], "marked": done["marked"]}
+    undo = {"ids": [copy], "marked": done["marked"]}
     account.api("cleanup/restore", undo)
     assert _path(copy) == "files/zz/k (1).jpg"
     [group] = account.api("cleanup/copies")["groups"]
@@ -326,6 +322,17 @@ def test_a_photo_in_an_album_stays(account, pair):
     _, copy, path = pair
     assert account.api("albums", {"name": "Keep", "ids": [copy]})["added"] == 1
     assert _stays(account, copy, path) == "in an album"
+
+
+def test_a_photo_with_a_link_stays(account, pair):
+    """The link of a file is dead as soon as the file is in the trash."""
+    _, copy, path = pair
+    status, text = account.http(
+        "/ocs/v2.php/apps/files_sharing/api/v1/shares",
+        {"path": path.removeprefix("files"), "shareType": 3},
+    )
+    assert status == 200, text[:300]
+    assert _stays(account, copy, path) == "shared"
 
 
 def test_a_photo_in_an_album_of_another_user_stays(account, pair):

@@ -32,14 +32,14 @@ class Judgement {
 	 * @param int[] $ids
 	 * @param string $collection only for belongs
 	 * @return list<int> the photos that changed or already had this decision
-	 * @throws FeedException
+	 * @throws Refusal
 	 */
 	public function decide(string $userId, string $what, bool $on, array $ids, string $collection = ''): array {
 		if ($what !== 'like' && !isset(self::KINDS[$what])) {
-			throw new FeedException('action');
+			throw new Refusal('action');
 		}
 		if ($what === 'belongs' && preg_match('/^[a-z0-9_-]{1,32}:[0-9a-z-]{1,32}$/D', $collection) !== 1) {
-			throw new FeedException('gone');
+			throw new Refusal('gone');
 		}
 		$ids = array_keys($this->photos->some($userId, $ids));
 		if ($what === 'like') {
@@ -53,11 +53,18 @@ class Judgement {
 		return $ids;
 	}
 
+	/**
+	 * @param int[] $ids
+	 */
+	public function see(string $userId, array $ids): void {
+		$this->decisions->add($userId, Decisions::SEEN, array_map('strval', array_keys($this->photos->some($userId, $ids))));
+	}
+
 	public function hide(string $userId, string $collection, bool $on): void {
 		if ($on) {
-			$this->decisions->add($userId, Decisions::HIDDEN_RESULT, [$collection]);
+			$this->decisions->add($userId, Decisions::HIDDEN, [$collection]);
 		} else {
-			$this->decisions->remove($userId, Decisions::HIDDEN_RESULT, [$collection]);
+			$this->decisions->remove($userId, Decisions::HIDDEN, [$collection]);
 		}
 	}
 
@@ -74,10 +81,10 @@ class Judgement {
 
 	/**
 	 * @param list<int> $ids
-	 * @throws FeedException
+	 * @throws Refusal
 	 */
 	private function like(string $userId, bool $on, array $ids): void {
-		$tags = $this->tags->load('files', [], false, $userId) ?? throw new FeedException('favorites');
+		$tags = $this->tags->load('files', [], false, $userId) ?? throw new Refusal('favorites');
 		foreach ($ids as $id) {
 			$on ? $tags->addToFavorites($id) : $tags->removeFromFavorites($id);
 		}

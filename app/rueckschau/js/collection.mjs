@@ -1,6 +1,7 @@
 const version = new URL(import.meta.url).search
 const { button, count, day, get, h, icon, iconButton, image, post, range, say, time } = await import(`./ui.mjs${version}`)
 const { compare } = await import(`./compare.mjs${version}`)
+const { forget } = await import(`./home.mjs${version}`)
 const { view } = await import(`./viewer.mjs${version}`)
 
 const HINTS = {
@@ -238,7 +239,8 @@ export const collection = async (id) => {
 		const kind = photo.rejected ? 'rejected' : photo.mine ? 'mine' : state.unsure.has(id) ? 'unsure' : state.isNew(id) ? 'fresh' : ''
 		const key = [kind, photo.liked, state.selected.has(id), state.open?.at === id, state.tab, state.byMotif, state.shots(id).length, state.added.has(id), state.suggested(id)].join()
 		if (tiles.get(id)?.key !== key) {
-			const name = `the photo from ${time(photo)}`
+			const shots = state.shots(id)
+			const name = `the photo from ${time(photo)}${shots.length > 1 ? `, shot ${shots.indexOf(photo) + 1} of ${shots.length}` : ''}`
 			tiles.set(id, { key, node: h('li.tile', { 'data-id': id, class: `${kind} ${state.open?.at === id ? 'opened' : ''}` },
 				h('button.open', { type: 'button', 'aria-label': `Open ${name} in full screen`, click: () => full(photo) }, image(id)),
 				h('label.check', {}, h('input', { type: 'checkbox', checked: state.selected.has(id), 'aria-label': `Select ${name}`, click: (event) => choose(photo, event) }), h('i', {}, icon('check'))),
@@ -322,18 +324,19 @@ export const collection = async (id) => {
 	}
 
 	const saved = h('small')
+	let result = ''
 	const save = button('.primary', null, '', () => act(async () => {
 		const { album, added } = await post(`collections/${state.data.id}/album`, {})
+		forget()
 		await state.reload()
-		state.data.saved = `${count(added, 'photo')} added to the album “${album}”.`
-	}, () => state.data.saved))
-	save.append('')
+		result = `${count(added, 'photo')} added to the album “${album}”.`
+	}, () => result))
 
 	const hide = button('.quiet', null, state.data.hidden ? 'Show in Rückschau' : 'Hide', async () => {
 		await post(`collections/${state.data.id}/hidden`, { on: !state.data.hidden })
+		forget()
 		window.location.hash = '#/'
 	})
-
 	hide.hidden = state.data.growing && !state.data.hidden
 
 	const bar = h('div.bar')
@@ -352,7 +355,8 @@ export const collection = async (id) => {
 			state.tab === 'picks' && fresh() > 0 && 'A blue frame marks new picks.',
 			state.uncertain && state.unsure.size > 0 && state.tab !== 'rejected' && 'A yellow frame marks uncertain photos. They join no album until you confirm them.',
 		].filter(Boolean).join(' ')
-		body.replaceChildren(...groups().map(({ title, photos, motif }) => h('section.group', {},
+		const parts = groups()
+		body.replaceChildren(...(parts.length ? [] : [h('p.empty', {}, 'No photos here.')]), ...parts.map(({ title, photos, motif }) => h('section.group', {},
 			h('header', {}, h('h2', {}, title), motif && [h('small', {}, count(photos.length, 'shot')), button('.quiet', 'stack', 'Compare', () => open(photos.at(-1).fileid))]),
 			grid(photos))))
 		if (focus) {
@@ -388,7 +392,8 @@ export const collection = async (id) => {
 		title: state.data.title,
 		close: () => {
 			document.removeEventListener('keydown', keys)
-			post('seen', { id: state.data.id }).catch(() => {})
+			const ids = state.list('picks', false).filter((photo) => state.isNew(photo.fileid)).map((photo) => photo.fileid)
+			return ids.length ? post('seen', { ids }).catch(() => {}) : null
 		},
 	}
 }

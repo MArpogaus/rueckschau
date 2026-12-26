@@ -25,7 +25,8 @@ keeps the old grades.
 
 The files are in `appdata_<id>/rueckschau/<user>` of the data directory.
 The engine container runs as the web server user, without network, without
-capabilities and with a read-only root. It sees the folder of one user.
+capabilities and with a read-only root. It sees the folder of one user, and it
+cannot change what the app wrote there.
 It runs without an SELinux label, because the folder has the label of the
 Nextcloud container.
 
@@ -41,7 +42,7 @@ photos first.
 | Place | Holds |
 |---|---|
 | `rueckschau_photos` | one row per user and photo: groups and grades of the last night |
-| `rueckschau_decisions` | what the user decided: my picks, rejected, seen, hidden, saved albums, photos in the trash |
+| `rueckschau_decisions` | what the user decided: my picks, rejected and seen photos, confirmed dates, kept scenes, hidden and saved collections, photos in the trash |
 | user settings | collections to make, people, chosen folders, taste, uncertain photos |
 
 The app computes collections and picks when a page opens. So a decision
@@ -81,11 +82,12 @@ album until the user confirms it.
   60 and more than 20 points lower. Eyes at least 20 points lower count too.
 
 `FileActions` checks each file again before it moves. A file stays when it
-is in an album or a protected folder, or is a favorite of someone. It also
+has a share, is in an album or a protected folder, or is a favorite of
+someone. It also
 stays when it changed since the last night, or when its better photo is
 gone. The trash deletes a file for good when it is larger than the trash
-takes, so such a file stays too. The mark of a favorite copy moves to the
-file that stays. An undo takes all of this back.
+takes, so such a file stays too. When a copy is a favorite, the file that
+stays gets the mark. An undo takes all of this back.
 
 ### Pages
 
@@ -116,8 +118,8 @@ Recognize keeps the groups and the names. The app only reads them.
 The app uses the public interfaces of Nextcloud. These exceptions exist,
 because no interface offers the data:
 
-- It reads the tables of Memories (`memories`, `memories_places`,
-  `memories_planet`) and of Recognize (faces and groups).
+- It reads the file cache and the tables of Memories (`memories`,
+  `memories_places`, `memories_planet`) and of Recognize (faces and groups).
 - It uses the album class of Photos and the trash manager of the trash app.
 - It uses the built-in object model of Recognize.
 

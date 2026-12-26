@@ -3,7 +3,7 @@
 	xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>rueckschau</id>
 	<name>Rückschau</name>
-	<summary>A feed of suggestions from your photos: the best of each year, trip, place and person</summary>
+	<summary>The best of your photos by year, trip, place and person</summary>
 	<description>Rückschau sorts your photos into years, trips, places and people. Each collection shows your best photos without repeats. You compare the shots of a motif, choose your own picks and save them as an album. The page "Clean up" finds copies and flawed shots and moves them to the trash. The engine photosieve on the host grades the photos each night. It also finds the faces for the Recognize app.</description>
 	<version>0.6.0</version>
 	<licence>MIT</licence>

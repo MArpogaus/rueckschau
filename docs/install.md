@@ -10,9 +10,8 @@ for the albums. The Recognize app gives the names of people. Without it,
 there are no collections of people.
 
 The engine runs from a container image of the repository
-[photosieve](https://github.com/MArpogaus/photosieve).
-Take its digest from the release notes of the tag of this repository
-that you install. Always pin the image by digest.
+[photosieve](https://github.com/MArpogaus/photosieve). Always pin the
+image by digest.
 
 ## Before you start
 
@@ -136,7 +135,8 @@ in the app data heals itself in the same way.
 This step is optional. Recognize then takes its faces from the engine, and
 Rückschau passes the object tags back to the model of Recognize. Turn it on
 only on a server where Recognize has no named people yet. The new faces do
-not match groups of the old model.
+not match groups of the old model. Each user who wants faces must turn
+Rückschau on first. Photos of other users get no faces.
 
 ```sh
 ncu podman exec -u www-data nextcloud-app php occ config:app:set recognize taskprocessing.enabled --value=true --type=boolean
@@ -146,7 +146,7 @@ ncu podman exec -u www-data nextcloud-app php occ config:app:set recognize taskp
 
 The page "Clean up" moves the files that the user checked to the trash of
 the user. An undo restores them. The trash app must be on for
-the user, else nothing goes. A photo stays when it is in an album or
+the user, else nothing goes. A photo stays when it has a share, is in an album or
 is larger than the trash takes. When the trash app
 deletes a photo for good, for example because its move failed, the
 page says so.

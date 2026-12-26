@@ -12,14 +12,14 @@ use OCP\ITagManager;
  * decided about them.
  */
 class Library {
-	public const SHOWN = ['fileid', 'taken', 'day', 'motif', 'scene', 'duplicate', 'width', 'height', 'sharpness', 'exposure', 'eyes', 'smile', 'taste', 'shot', 'quality', 'best', 'liked', 'mine', 'rejected'];
+	public const SHOWN = ['fileid', 'taken', 'day', 'motif', 'scene', 'duplicate', 'width', 'height', 'sharpness', 'exposure', 'eyes', 'smile', 'taste', 'shot', 'liked', 'mine', 'rejected'];
 
 	private const TRIP_REST = 7 * 86400;
 
 	public function __construct(
 		private Photos $photos,
 		private Decisions $decisions,
-		private FeedSettings $settings,
+		private UserSettings $settings,
 		private Recognize $recognize,
 		private Albums $albums,
 		private FileActions $actions,
@@ -33,8 +33,8 @@ class Library {
 	public function collections(string $userId): array {
 		$photos = $this->photos($userId);
 		$seen = $this->decisions->of($userId, Decisions::SEEN);
-		$hidden = $this->decisions->of($userId, Decisions::HIDDEN_RESULT);
-		$saved = $this->decisions->of($userId, Decisions::SAVED_RESULT);
+		$hidden = $this->decisions->of($userId, Decisions::HIDDEN);
+		$saved = $this->decisions->of($userId, Decisions::SAVED);
 		$names = $this->albums->names($userId);
 		$covers = [];
 		$found = [];
@@ -87,7 +87,7 @@ class Library {
 			'year' => $collection['year'],
 			'album' => $album['name'] ?? null,
 			'album_new' => $album === null ? 0 : count($this->albums->newPicks($userId, $album['id'], array_filter($offers, static fn (int $photo): bool => $photos[$photo]['own'] === 1))),
-			'hidden' => array_key_exists($id, $this->decisions->of($userId, Decisions::HIDDEN_RESULT)),
+			'hidden' => array_key_exists($id, $this->decisions->of($userId, Decisions::HIDDEN)),
 			'growing' => self::isGrowing($collection),
 			'taste' => $this->settings->taste($userId),
 			'show_uncertain' => $this->settings->uncertain($userId),
@@ -105,7 +105,7 @@ class Library {
 	 * collection. Uncertain photos and photos of other people stay out.
 	 *
 	 * @return array{album: string, added: int}|null null when the collection does not exist
-	 * @throws FeedException
+	 * @throws Refusal
 	 */
 	public function save(string $userId, string $id): ?array {
 		$photos = $this->photos($userId);
@@ -117,13 +117,13 @@ class Library {
 		$album = $this->album($userId, $id);
 		$own = $this->actions->ownFiles($userId, $album === null ? $picks : $this->albums->newPicks($userId, $album['id'], $picks));
 		if ($own === []) {
-			throw new FeedException('no_photo');
+			throw new Refusal('no_photo');
 		}
 		if ($album === null) {
 			$title = $collection['by'] === 'trip' ? "{$collection['title']} {$collection['year']}" : $collection['title'];
 			$albumId = $this->albums->create($userId, $title, $own);
-			$this->decisions->remove($userId, Decisions::SAVED_RESULT, [$id]);
-			$this->decisions->add($userId, Decisions::SAVED_RESULT, [$id], $albumId);
+			$this->decisions->remove($userId, Decisions::SAVED, [$id]);
+			$this->decisions->add($userId, Decisions::SAVED, [$id], $albumId);
 		} else {
 			$albumId = $album['id'];
 			$this->actions->addToAlbum($userId, $albumId, $own);
@@ -136,7 +136,7 @@ class Library {
 	 * @return array{id: int, name: string}|null the album of the collection, null when it is not saved or the album is gone
 	 */
 	private function album(string $userId, string $id): ?array {
-		$albumId = $this->decisions->of($userId, Decisions::SAVED_RESULT)[$id] ?? null;
+		$albumId = $this->decisions->of($userId, Decisions::SAVED)[$id] ?? null;
 		$name = $this->albums->names($userId)[$albumId ?? 0] ?? null;
 		return $name === null ? null : ['id' => $albumId, 'name' => $name];
 	}
@@ -154,15 +154,12 @@ class Library {
 	}
 
 	/**
-	 * Mark the picks of some collections as seen.
-	 *
-	 * @param ?list<string> $ids null for all collections
+	 * Mark the picks of all collections as seen.
 	 */
-	public function see(string $userId, ?array $ids = null): void {
+	public function seeAll(string $userId): void {
 		$photos = $this->photos($userId);
-		$collections = $this->split($userId, $photos);
 		$shown = [];
-		foreach ($ids === null ? $collections : array_intersect_key($collections, array_flip($ids)) as $id => $collection) {
+		foreach ($this->split($userId, $photos) as $id => $collection) {
 			array_push($shown, ...array_merge([], ...array_column($this->picks($userId, $id, $collection, $photos), 'shown')));
 		}
 		$this->decisions->add($userId, Decisions::SEEN, array_map('strval', array_unique($shown)));

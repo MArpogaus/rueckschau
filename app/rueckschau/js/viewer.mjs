@@ -1,6 +1,13 @@
 const version = new URL(import.meta.url).search
 const { button, h, icon, iconButton, thumb, time } = await import(`./ui.mjs${version}`)
 
+const LINKS = [
+	['Open in Memories', ({ fileid, taken }) => taken && `/apps/memories/#v/${Date.parse(taken.slice(0, 10)) / 864e5}/${fileid}`],
+	['Show in Files', ({ fileid }) => `/f/${fileid}`],
+	['Download', ({ fileid }) => `/apps/memories/api/stream/${fileid}`],
+]
+const links = (photo) => LINKS.filter(([, path]) => path(photo)).map(([text, path]) => h('a', { href: window.OC.generateUrl(path(photo)), target: '_blank', rel: 'noopener' }, text))
+
 /**
  * Show photos in full screen. PhotoSwipe is the viewer of the Memories app.
  *
@@ -44,13 +51,12 @@ export const view = async (state, ids, start, actions, closed) => {
 		const shots = state.shots(photo.fileid).length
 		const unsure = state.unsure.has(photo.fileid)
 		const tools = [
-			['close', photo.rejected ? 'Take back' : 'Reject', photo.rejected ? 'bad' : '', run(actions.reject, true), photo.rejected],
-			shots > 1 && ['flag', photo.mine ? 'Not my pick' : 'My pick', photo.mine ? 'own' : '', run(actions.mine), photo.mine],
+			['close', photo.rejected ? 'Take back' : 'Reject', photo.rejected ? 'bad' : '', run(actions.reject, true)],
+			shots > 1 && ['flag', photo.mine ? 'Not my pick' : 'My pick', photo.mine ? 'own' : '', run(actions.mine)],
 			shots > 1 && ['stack', `Compare ${shots} shots`, '', () => { pswp.close(); actions.compare(photo) }],
 			unsure && !photo.rejected && ['check', `Belongs to this ${actions.noun}`, '', run(() => actions.belongs([photo.fileid], true))],
 			state.added.has(photo.fileid) && ['undo', `Remove from this ${actions.noun}`, '', run(() => actions.belongs([photo.fileid], false))],
 		].filter(Boolean)
-		const pressed = (on) => on === undefined ? {} : { 'aria-pressed': String(on) }
 		const focus = document.activeElement?.getAttribute('data-tool')
 		const [kind, symbol, text] = photo.rejected ? ['bad', 'close', 'Rejected'] : photo.mine ? ['own', 'flag', 'My pick']
 			: unsure ? ['unsure', 'question', 'Date uncertain'] : state.suggested(photo.fileid) ? ['fresh', 'spark', 'Suggested'] : []
@@ -58,11 +64,11 @@ export const view = async (state, ids, start, actions, closed) => {
 		top.replaceChildren(
 			iconButton('', 'back', 'Close full screen', () => pswp.close(), { 'data-tool': 'back' }),
 			h('div.when', {}, time(photo), h('small', {}, place)),
-			iconButton(photo.liked ? '.liked' : '', photo.liked ? 'star' : 'starOutline', photo.liked ? 'Remove from favorites' : 'Favorite', run(actions.like), { 'data-tool': 'star', 'aria-pressed': String(photo.liked) }),
-			...tools.map(([name, title, state, click, on]) => iconButton('.wide', name, title, click, { class: state, 'data-tool': name, ...pressed(on) })),
-			h('a.button', { href: window.OC.generateUrl(`/f/${photo.fileid}`), target: '_blank', rel: 'noopener', title: 'Show in Files', 'aria-label': 'Show in Files' }, icon('folder')),
+			iconButton(photo.liked ? '.liked' : '', photo.liked ? 'star' : 'starOutline', photo.liked ? 'Remove from favorites' : 'Favorite', run(actions.like), { 'data-tool': 'star' }),
+			...tools.map(([name, title, state, click]) => iconButton('.wide', name, title, click, { class: state, 'data-tool': name })),
+			h('details.more', {}, h('summary', { title: 'More actions', 'aria-label': 'More actions' }, icon('dots')), h('div', {}, links(photo))),
 		)
-		bottom.replaceChildren(...tools.map(([name, title, state, click, on]) => button('', name, title.replace(/ to this .*| from this .*| \d+ shots/, ''), click, { class: state, 'aria-label': title, ...pressed(on) })))
+		bottom.replaceChildren(...tools.map(([name, title, state, click]) => button('', name, title.replace(/ to this .*| from this .*| \d+ shots/, ''), click, { class: state, 'aria-label': title })))
 		caption.replaceChildren(...[
 			kind && h(`span.tag.${kind}`, {}, icon(symbol), text),
 			h('span.when', {}, time(photo), h('small', {}, ` · ${place}`)),

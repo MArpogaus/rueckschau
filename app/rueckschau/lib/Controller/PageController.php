@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Controller;
 
-use OCA\Rueckschau\Service\FeedSettings;
+use OCA\Rueckschau\Service\UserSettings;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -17,7 +17,7 @@ class PageController extends Controller {
 	public function __construct(
 		string $appName,
 		IRequest $request,
-		private FeedSettings $settings,
+		private UserSettings $settings,
 		private IUserSession $session,
 	) {
 		parent::__construct($appName, $request);

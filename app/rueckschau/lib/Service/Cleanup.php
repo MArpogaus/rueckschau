@@ -85,43 +85,42 @@ class Cleanup {
 
 	/**
 	 * Move photos to the trash. The better photo comes from the data of the
-	 * last run and not from the page. The mark of a favorite moves to it.
+	 * last run and not from the page. When a copy is a favorite, the file that
+	 * stays gets the mark too.
 	 *
 	 * @param string $what COPIES or SHOTS
 	 * @param int[] $ids
-	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>, liked: int[], marked: int[]} liked holds the copies that lost their mark, marked the files that got it
-	 * @throws FeedException
+	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>, marked: int[]} marked holds the new favorites
+	 * @throws Refusal
 	 */
 	public function trash(string $userId, string $what, array $ids): array {
 		$photos = $this->photos($userId);
 		$chosen = array_intersect_key($what === self::COPIES ? $this->copies($userId, $photos) : $this->keepers($photos), array_flip($ids));
-		$candidates = $this->candidates($chosen, $photos);
 		$favorites = $what === self::COPIES ? $this->liked($userId) : [];
-		$verdicts = $this->actions->deleteVerdicts($userId, $candidates, $favorites);
-		$liked = array_values(array_intersect(array_keys($verdicts, null, true), $favorites));
-		$marked = array_values(array_unique(array_diff(array_map(static fn (int $id): int => $chosen[$id]['keeper'], $liked), $favorites)));
-		$this->mark($userId, $marked, $liked);
-		$done = $this->actions->trash($userId, array_intersect_key($candidates, array_filter($verdicts, 'is_null')));
+		$done = $this->actions->trash($userId, $this->candidates($chosen, $photos, true), $favorites);
 		$gone = [...$done['trashed'], ...$done['deleted']];
-		$this->mark($userId, array_diff($liked, $gone), []);
 		$this->decisions->add($userId, Decisions::TRASHED_PHOTO, array_map('strval', $gone));
-		$done['refused'] += array_filter($verdicts) + array_fill_keys(array_diff($ids, array_keys($chosen)), 'not_member');
-		return $done + ['liked' => array_values(array_intersect($liked, $done['trashed'])), 'marked' => $marked];
+		$keepers = array_map(static fn (int $id): int => $chosen[$id]['keeper'], array_intersect($gone, $favorites));
+		$marked = array_values(array_unique(array_diff($keepers, $favorites)));
+		$this->mark($userId, $marked, true);
+		$done['refused'] += array_fill_keys(array_diff($ids, array_keys($chosen)), 'not_member');
+		return $done + ['marked' => $marked];
 	}
 
 	/**
-	 * Take a call of trash back.
+	 * Take a call of trash back. A file keeps its favorite mark in the trash.
 	 *
 	 * @param int[] $ids
-	 * @param int[] $liked
 	 * @param int[] $marked
 	 * @return int[] the files that came back from the trash
-	 * @throws FeedException
+	 * @throws Refusal
 	 */
-	public function restore(string $userId, array $ids, array $liked, array $marked): array {
+	public function restore(string $userId, array $ids, array $marked): array {
 		$back = $this->actions->restore($userId, $ids);
 		$this->decisions->remove($userId, Decisions::TRASHED_PHOTO, array_map('strval', $back));
-		$this->mark($userId, array_intersect($liked, $back), array_diff($liked, $back) === [] ? $marked : []);
+		if (array_diff($ids, $back) === []) {
+			$this->mark($userId, $marked, false);
+		}
 		return $back;
 	}
 
@@ -132,7 +131,7 @@ class Cleanup {
 	 */
 	public function keep(string $userId, array $ids, bool $on): void {
 		$objects = array_map(static fn (int $id): string => "delete:$id", $ids);
-		$on ? $this->decisions->add($userId, Decisions::HIDDEN_PHOTO, $objects) : $this->decisions->remove($userId, Decisions::HIDDEN_PHOTO, $objects);
+		$on ? $this->decisions->add($userId, Decisions::KEPT_SHOT, $objects) : $this->decisions->remove($userId, Decisions::KEPT_SHOT, $objects);
 	}
 
 	/**
@@ -171,7 +170,7 @@ class Cleanup {
 	 * @return array<int, list<int>> the shots of each scene with a flawed shot, by the best shot, the largest first
 	 */
 	private function scenes(string $userId, array $photos): array {
-		$kept = $this->decisions->of($userId, Decisions::HIDDEN_PHOTO);
+		$kept = $this->decisions->of($userId, Decisions::KEPT_SHOT);
 		$scenes = [];
 		foreach ($this->keepers($photos) as $id => ['keeper' => $best]) {
 			$scenes[$best][] = $id;
@@ -194,33 +193,23 @@ class Cleanup {
 	 * @return array<int, array{keeper: int}> the best shot of the scene of each other shot
 	 */
 	private function keepers(array $photos): array {
-		$scenes = [];
-		foreach ($photos as $id => $photo) {
-			if ($photo['scene'] !== null) {
-				$scenes[$photo['scene']][$id] = $photo;
-			}
-		}
-		$found = [];
-		foreach ($scenes as $shots) {
-			$best = Selection::best(array_filter($shots, static fn (array $shot): bool => !$shot['rejected']) ?: $shots, false);
-			$found += array_fill_keys(array_diff(array_keys($shots), [$best]), ['keeper' => $best]);
-		}
-		return $found;
+		return array_map(static fn (int $best): array => ['keeper' => $best], Selection::better($photos));
 	}
 
 	/**
 	 * @param array<int, array{keeper: int, kind?: string}> $chosen
 	 * @param array<int, array<string, mixed>> $photos
+	 * @param bool $compare compare the content of files of one size, which reads both
 	 * @return array<int, array{keeper: int, etag: string, keeper_etag: string, identical: bool}>
 	 */
-	private function candidates(array $chosen, array $photos): array {
+	private function candidates(array $chosen, array $photos, bool $compare = false): array {
 		$found = [];
 		foreach ($chosen as $id => $row) {
 			$found[$id] = [
 				'keeper' => $row['keeper'],
 				'etag' => $photos[$id]['version'],
 				'keeper_etag' => $photos[$row['keeper']]['version'],
-				'identical' => ($row['kind'] ?? '') === 'identical',
+				'identical' => $compare && ($row['kind'] ?? '') === 'identical',
 			];
 		}
 		return $found;
@@ -234,16 +223,12 @@ class Cleanup {
 	}
 
 	/**
-	 * @param int[] $on the new favorites
-	 * @param int[] $off the files that are no favorites any more
+	 * @param int[] $ids
 	 */
-	private function mark(string $userId, array $on, array $off): void {
-		$tags = $on === [] && $off === [] ? null : $this->tags->load('files', [], false, $userId);
-		foreach ($tags === null ? [] : $on as $id) {
-			$tags->addToFavorites($id);
-		}
-		foreach ($tags === null ? [] : $off as $id) {
-			$tags->removeFromFavorites($id);
+	private function mark(string $userId, array $ids, bool $on): void {
+		$tags = $ids === [] ? null : $this->tags->load('files', [], false, $userId);
+		foreach ($tags === null ? [] : $ids as $id) {
+			$on ? $tags->addToFavorites($id) : $tags->removeFromFavorites($id);
 		}
 	}
 }

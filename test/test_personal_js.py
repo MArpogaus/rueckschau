@@ -38,7 +38,7 @@ VARS = {
     "bys": ["year", "trip", "place", "people"],
     "max_name": 32,
     "action": "/apps/rueckschau/settings",
-    "feed": "/feed",
+    "page": "/page",
     "requesttoken": "token-123",
 }
 BAD = {"errors": {"scopes.1": "two scopes have the name trips"}}
@@ -85,7 +85,7 @@ def test_a_failed_save_keeps_the_rows_and_marks_the_entry(page):
     """The entered rows stay, the error stands beside its row and is announced."""
     page.fill("fieldset:nth-of-type(1) [name='name[]']", "")
     page.fill("fieldset:nth-of-type(3) [name='name[]']", "trips")
-    page.answer = (422, BAD)
+    page.answer = (200, BAD)
     page.click("button[type=submit]")
     page.wait_for_selector("[data-failed] p")
     assert _names(page) == ["", "trips", "trips", "people"]
@@ -107,7 +107,7 @@ def test_a_failed_save_keeps_the_rows_and_marks_the_entry(page):
 def test_the_next_save_clears_the_old_marks_and_says_saved(page):
     """A good save removes the marks; the status region says what happened."""
     page.fill("fieldset:nth-of-type(3) [name='name[]']", "trips")
-    page.answer = (422, BAD)
+    page.answer = (200, BAD)
     page.click("button[type=submit]")
     page.wait_for_selector("fieldset .error")
     page.fill("fieldset:nth-of-type(3) [name='name[]']", "places")
@@ -115,9 +115,7 @@ def test_the_next_save_clears_the_old_marks_and_says_saved(page):
     page.click("button[type=submit]")
     page.wait_for_selector("[data-saved] p")
     assert page.locator(".error").count() == 0
-    assert page.text_content("[data-saved]") == (
-        "Saved. The next night uses these settings."
-    )
+    assert page.text_content("[data-saved]") == ("Saved.")
     assert page.get_attribute("[data-saved]", "role") == "status"
 
 

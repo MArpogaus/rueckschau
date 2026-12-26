@@ -13,12 +13,11 @@ class Decisions {
 	public const REJECTED = 'photo-rejected';
 	public const BELONGS = 'photo-belongs';
 	public const SEEN = 'photo-seen';
-	public const HIDDEN_PHOTO = 'photo-hidden';
+	public const KEPT_SHOT = 'photo-hidden';
 	public const TRASHED_PHOTO = 'photo-trashed';
-	public const HIDDEN_RESULT = 'result-hidden';
-	public const SAVED_RESULT = 'result-saved';
+	public const HIDDEN = 'result-hidden';
+	public const SAVED = 'result-saved';
 	public const OFFERED_PICK = 'album-offered';
-	public const FEED_FAVORITE = 'favorite-feed';
 	private const TABLE = 'rueckschau_decisions';
 
 	public function __construct(
@@ -83,15 +82,16 @@ class Decisions {
 	 * @return int the number of deleted records
 	 */
 	public function remove(string $userId, string $kind, array $objects): int {
-		if ($objects === []) {
-			return 0;
+		$removed = 0;
+		foreach (array_chunk($objects, 1000) as $some) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->delete(self::TABLE)
+				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+				->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind)))
+				->andWhere($qb->expr()->in('object', $qb->createNamedParameter($some, IQueryBuilder::PARAM_STR_ARRAY)));
+			$removed += $qb->executeStatement();
 		}
-		$qb = $this->db->getQueryBuilder();
-		$qb->delete(self::TABLE)
-			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind)))
-			->andWhere($qb->expr()->in('object', $qb->createNamedParameter(array_values($objects), IQueryBuilder::PARAM_STR_ARRAY)));
-		return $qb->executeStatement();
+		return $removed;
 	}
 
 	public function forget(string $userId): void {

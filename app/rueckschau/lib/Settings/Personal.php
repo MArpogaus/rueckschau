@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Settings;
 
-use OCA\Rueckschau\Service\FeedSettings;
 use OCA\Rueckschau\Service\ScopeRules;
+use OCA\Rueckschau\Service\UserSettings;
+use OCA\Rueckschau\Source\Recognize;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
@@ -13,7 +14,8 @@ use OCP\Settings\ISettings;
 
 class Personal implements ISettings {
 	public function __construct(
-		private FeedSettings $settings,
+		private UserSettings $settings,
+		private Recognize $recognize,
 		private IUserSession $session,
 		private IURLGenerator $urls,
 	) {
@@ -32,7 +34,7 @@ class Personal implements ISettings {
 			$scopes[] = ScopeRules::DEFAULT[3];
 		}
 		$chosen = array_values(array_filter($stored['people'], is_array(...)));
-		$photos = $this->settings->people($userId);
+		$photos = array_map('count', $this->recognize->people($userId));
 		$names = array_unique([...array_map('strval', array_keys($photos)), ...array_merge(...$chosen)]);
 		$group = static fn (array $people): array => [
 			'names' => implode(', ', $people),
@@ -50,7 +52,7 @@ class Personal implements ISettings {
 			'bys' => ScopeRules::BYS,
 			'max_name' => ScopeRules::MAX_NAME,
 			'action' => $this->urls->linkToRoute('rueckschau.settings.save'),
-			'feed' => $this->urls->linkToRoute('rueckschau.page.index'),
+			'page' => $this->urls->linkToRoute('rueckschau.page.index'),
 		], '');
 	}
 

@@ -36,7 +36,7 @@ const save = async (form) => {
 	try {
 		const answer = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) })
 		const { errors } = await answer.json()
-		if (answer.ok) {
+		if (Object.keys(errors).length === 0) {
 			const text = 'Saved.'
 			if (form.querySelector('[name="group[]"]:checked')) {
 				sessionStorage.setItem(KEPT, text)
@@ -44,11 +44,9 @@ const save = async (form) => {
 				return
 			}
 			say('saved', text)
-		} else if (errors) {
+		} else {
 			mark(errors)
 			say('failed', 'Nothing is saved. Fix the marked entries.')
-		} else {
-			throw new Error(answer.status)
 		}
 	} catch {
 		say('failed', 'Nextcloud did not answer. Try to save again.')

@@ -191,6 +191,7 @@
 #rueckschau :is(.compare > section, .scene) { margin: 2px 0 10px; padding: 14px; border-radius: 12px; background: var(--color-background-hover); }
 #rueckschau :is(.compare, .scene) header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 #rueckschau .scene { margin-top: 16px; }
+#rueckschau .scene > .compare:not(:empty) { margin-top: 12px; }
 #rueckschau .scene h2 { margin: 0; font-size: 16px; }
 #rueckschau .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(230px, 290px); gap: 12px; }
 #rueckschau .duo.one { grid-template-columns: minmax(0, 2fr) minmax(230px, 290px); }
@@ -259,6 +260,13 @@
 .pswp .pswp__button--arrow { width: 75px; height: 100px; margin: -50px 0 0; padding: 0; border: 0; border-radius: 0; background: none; }
 .pswp :is(.viewer-top, .viewer-caption, .viewer-bottom) { position: absolute; z-index: 20; color: #fff; transition: opacity .2s; }
 .pswp .viewer-top { inset: 8px 8px auto; display: flex; gap: 4px; }
+.pswp .more { position: relative; }
+.pswp .more summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; list-style: none; cursor: pointer; }
+.pswp .more summary::-webkit-details-marker { display: none; }
+.pswp .more summary:hover { background: #fff3; }
+.pswp .more div { position: absolute; top: 48px; inset-inline-end: 0; width: max-content; padding: 6px; border-radius: 12px; background: #2b2b2b; }
+.pswp .more a { display: block; padding: 12px 16px; border-radius: 8px; color: #fff; }
+.pswp .more a:hover { background: #fff3; }
 .pswp .viewer-top .when { flex: 1; align-self: center; text-align: center; font-size: 15px; line-height: 1.25; visibility: hidden; }
 .pswp .viewer-top .when small { display: block; }
 .pswp :is(.viewer-top, .viewer-bottom) :is(button, .button) { display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 22px; background: none; color: #fff; filter: drop-shadow(0 0 2px #000c); }

@@ -15,16 +15,23 @@ const show = async () => {
 	const mine = ++turn
 	places[left] = root.parentElement.scrollTop
 	left = window.location.hash
-	leave?.()
+	root.replaceChildren(h('p.empty', { role: 'status' }, 'Loading …'))
+	const close = leave
 	leave = null
+	await close?.()
 	const [page, id] = decodeURIComponent(window.location.hash.slice(2)).split(/\/(.*)/s)
 	const open = PAGES[page] ?? (() => home(page))
-	root.replaceChildren(h('p.empty', { role: 'status' }, 'Loading …'))
+	if (mine !== turn) {
+		return
+	}
 	try {
 		const { node, close, title } = await open(id)
 		if (mine === turn) {
 			root.replaceChildren(node)
 			root.parentElement.scrollTop = page in PAGES ? 0 : places[left] ?? 0
+			const heading = node.querySelector('h1')
+			heading.tabIndex = -1
+			heading.focus({ preventScroll: true })
 			document.title = `${title} - Nextcloud`
 			leave = close
 		}

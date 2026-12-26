@@ -1,6 +1,6 @@
 const version = new URL(import.meta.url).search
 const { button, count, get, h, icon, image, post, say, time } = await import(`./ui.mjs${version}`)
-const { FLAWS } = await import(`./compare.mjs${version}`)
+const { compare, FLAWS } = await import(`./compare.mjs${version}`)
 
 const KINDS = [['', 'All'], ['identical', 'Identical files'], ['smaller', 'Smaller versions']]
 const size = (bytes) => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`
@@ -14,7 +14,7 @@ const trash = async (what, ids, noun, after) => {
 		done.deleted.length ? `${done.deleted.length} gone for good: the trash could not keep them.` : '',
 	].filter(Boolean).join(' ')
 	say(text, done.trashed.length ? async () => {
-		const { back } = await post('cleanup/restore', { ids: done.trashed, liked: done.liked, marked: done.marked })
+		const { back } = await post('cleanup/restore', { ids: done.trashed, marked: done.marked })
 		say(back.length === done.trashed.length ? 'Undone.' : `Restored ${back.length} of ${done.trashed.length}. The others are not in the trash any more.`)
 		after()
 	} : null)
@@ -50,7 +50,7 @@ const pair = (one, change) => {
 }
 
 const copies = async (body, refresh, kind = '') => {
-	const show = (value) => copies(body, refresh, value)
+	const show = (value) => copies(body, refresh, value).catch((error) => say(error.message))
 	const { groups, left } = await get(`cleanup/copies?kind=${kind}`)
 	body.replaceChildren(
 		h('div.tabs', { role: 'group', 'aria-label': 'Kind' }, KINDS.map(([value, text]) => button('', null, text, () => show(value), { 'aria-pressed': String(value === kind) }))),
@@ -61,10 +61,9 @@ const copies = async (body, refresh, kind = '') => {
 				go.lastChild.textContent = `Trash ${count(chosen.size, 'file')} · ${size([...chosen.values()].reduce((a, b) => a + b, 0))}`
 				go.disabled = !chosen.size
 			}
-			go.append('')
 			update()
 			const sizes = new Map(pairs.map((one) => [one.id, one.size]))
-			return h('section', {}, h('header.batch', {}, h('h2', {}, title), h('small', {}, count(pairs.length, 'copy').replace('copys', 'copies')), h('span.space'), go),
+			return h('section', {}, h('header.batch', {}, h('h2', {}, title), h('small', {}, pairs.length === 1 ? '1 copy' : `${pairs.length} copies`), h('span.space'), go),
 				h('ul.pairs', {}, pairs.map((one) => pair(one, (id, on) => { on ? chosen.set(id, sizes.get(id)) : chosen.delete(id); update() }))))
 		}),
 		groups.length ? '' : h('p.empty', {}, 'No duplicates left.'),
@@ -75,36 +74,45 @@ const copies = async (body, refresh, kind = '') => {
 const scene = ({ best, shots }, done) => {
 	const chosen = new Set(shots.filter((shot) => shot.fileid !== best && !shot.why && !shot.mine && !shot.liked && shot.flaws.length).map((shot) => shot.fileid))
 	const go = button('.error', 'trash', '', guard(() => trash('shots', [...chosen], 'shot', done)))
-	go.append('')
 	const update = () => {
 		go.lastChild.textContent = `Trash ${count(chosen.size, 'shot')}`
 		go.disabled = !chosen.size
 	}
 	update()
 	const ids = shots.map((shot) => shot.fileid)
+	const byId = new Map(shots.map((shot) => [shot.fileid, shot]))
+	const motif = { shots: ids, shown: [best] }
+	const state = { open: null, data: { taste: false }, photo: (id) => byId.get(id), shots: () => shots, motifOf: new Map(ids.map((id) => [id, motif])), suggested: (id) => id === best }
+	const panel = h('div.compare')
+	const show = (id) => {
+		state.open = id === null || state.open?.current === id ? null : { at: id, current: id }
+		draw()
+	}
+	const draw = () => panel.replaceChildren(...(state.open ? [compare(state, {}, () => show(null), draw)] : []))
 	const keep = button('', null, 'Keep all', guard(async () => {
 		await post('cleanup/keep', { ids })
 		say('All shots stay. This scene does not come back.', async () => { await post('cleanup/keep', { ids, on: false }); say('Undone.'); done() })
 		done()
 	}))
 	return h('section.scene', {}, h('header', {}, h('h2', {}, time(shots[0])), h('small', {}, count(shots.length, 'shot')), h('span.space'), keep, go),
-		h('ul.shots', {}, shots.map((shot) => {
+		h('ul.shots', {}, shots.map((shot, n) => {
 			const id = shot.fileid
+			const name = `the shot from ${time(shot)}, ${n + 1} of ${shots.length}`
 			const text = id === best ? 'Best shot, stays' : shot.why ? `Stays: ${shot.why}` : shot.mine ? 'My pick, stays' : shot.flaws.map((flaw) => FLAWS[flaw]).join(', ') || 'About as good'
-			const node = h('li', { class: chosen.has(id) ? 'going' : '' }, h('div.tile', {}, h('a.open', { href: window.OC.generateUrl(`/f/${id}`), target: '_blank', rel: 'noopener' }, image(id, `Shot from ${time(shot)}`, 1024)),
-				id !== best && !shot.why && h('label.check', {}, h('input', { type: 'checkbox', checked: chosen.has(id), 'aria-label': `Move the shot from ${time(shot)} to the trash`, change: (event) => {
+			const node = h('li', { class: chosen.has(id) ? 'going' : '' }, h('div.tile', {}, h('button.open', { type: 'button', 'aria-label': `Compare ${name}`, click: () => show(id) }, image(id, '', 1024)),
+				id !== best && !shot.why && !shot.mine && h('label.check', {}, h('input', { type: 'checkbox', checked: chosen.has(id), 'aria-label': `Move ${name} to the trash`, change: (event) => {
 					event.target.checked ? chosen.add(id) : chosen.delete(id)
 					node.classList.toggle('going', event.target.checked)
 					update()
 				} }), h('i', {}, icon('check')))),
 			h('small', { class: id === best ? 'good' : shot.flaws.length ? 'bad' : '' }, icon(id === best ? 'check' : shot.flaws.length ? 'close' : 'spark'), text))
 			return node
-		})))
+		})), panel)
 }
 
 const similar = async (body, refresh) => {
 	const { scenes, left } = await get('cleanup/shots')
-	const again = () => { similar(body, refresh); refresh() }
+	const again = () => { similar(body, refresh).catch((error) => say(error.message)); refresh() }
 	body.replaceChildren(
 		h('p.hint', {}, 'Optional. Only shots with a clear flaw are marked for the trash. Shots that are about as good stay.'),
 		...scenes.map((one) => scene(one, again)),
@@ -130,7 +138,7 @@ export const cleanup = async (tab = 'copies') => {
 	const body = h('div')
 	const views = { copies: ['Duplicates', copies], shots: ['Similar shots', similar] }
 	let current = views[tab] ? tab : 'copies'
-	const refresh = async () => { Object.assign(counts, await get('cleanup')); draw() }
+	const refresh = async () => { Object.assign(counts, await get('cleanup').catch(() => ({}))); draw() }
 	const draw = () => tabs.replaceChildren(...Object.entries(views).map(([name, [text]]) => button('', null, `${text} ${counts[name].toLocaleString('en')}`, () => {
 		current = name
 		draw()

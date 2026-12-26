@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace OCA\Rueckschau\Controller;
 
 use OCA\Rueckschau\Service\Albums;
-use OCA\Rueckschau\Service\FeedException;
+use OCA\Rueckschau\Service\Refusal;
 use OCA\Rueckschau\Service\FileActions;
 use OCA\Rueckschau\Service\Judgement;
 use OCA\Rueckschau\Service\Library;
-use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -19,7 +18,7 @@ use OCP\IUserSession;
 /**
  * The data of the pages as JSON.
  */
-class LibraryController extends Controller {
+class LibraryController extends Api {
 	private const ID = '[a-z0-9_-]+:[0-9a-z-]+';
 
 	public function __construct(
@@ -29,9 +28,9 @@ class LibraryController extends Controller {
 		private Judgement $judgement,
 		private Albums $albums,
 		private FileActions $actions,
-		private IUserSession $session,
+		IUserSession $session,
 	) {
-		parent::__construct($appName, $request);
+		parent::__construct($appName, $request, $session);
 	}
 
 	#[FrontpageRoute(verb: 'GET', url: '/api/collections')]
@@ -43,17 +42,18 @@ class LibraryController extends Controller {
 	#[FrontpageRoute(verb: 'GET', url: '/api/collections/{id}', requirements: ['id' => self::ID])]
 	#[NoAdminRequired]
 	public function collection(string $id): JSONResponse {
-		$found = $this->library->collection($this->userId(), $id);
-		return $found === null ? self::error(new FeedException('gone')) : new JSONResponse($found);
+		return $this->answer(fn (): array => $this->library->collection($this->userId(), $id) ?? throw new Refusal('gone'));
 	}
 
 	/**
-	 * Mark the picks of a collection as seen, or of all collections without an id.
+	 * Mark photos as seen, or without ids the picks of all collections.
+	 *
+	 * @param int[] $ids
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/api/seen')]
 	#[NoAdminRequired]
-	public function seen(string $id = ''): JSONResponse {
-		$this->library->see($this->userId(), $id === '' ? null : [$id]);
+	public function seen(array $ids = []): JSONResponse {
+		$ids === [] ? $this->library->seeAll($this->userId()) : $this->judgement->see($this->userId(), self::whole($ids));
 		return new JSONResponse([]);
 	}
 
@@ -68,14 +68,10 @@ class LibraryController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/api/decide')]
 	#[NoAdminRequired]
 	public function decide(string $what, bool $on = true, array $ids = [], array $shots = [], string $id = ''): JSONResponse {
-		$userId = $this->userId();
-		try {
-			$done = $this->judgement->decide($userId, $what, $on, self::whole($ids), $id);
-		} catch (FeedException $e) {
-			return self::error($e);
-		}
-		$shots = self::whole($shots);
-		return new JSONResponse(['done' => $done, 'motif' => $shots === [] ? null : $this->library->motif($userId, $shots)]);
+		return $this->answer(function () use ($what, $on, $ids, $shots, $id): array {
+			$done = $this->judgement->decide($this->userId(), $what, $on, self::whole($ids), $id);
+			return ['done' => $done, 'motif' => $shots === [] ? null : $this->library->motif($this->userId(), self::whole($shots))];
+		});
 	}
 
 	/**
@@ -84,19 +80,19 @@ class LibraryController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/api/collections/{id}/album', requirements: ['id' => self::ID])]
 	#[NoAdminRequired]
 	public function save(string $id): JSONResponse {
-		try {
-			$done = $this->library->save($this->userId(), $id);
-		} catch (FeedException $e) {
-			return self::error($e);
-		}
-		return $done === null ? self::error(new FeedException('gone')) : new JSONResponse($done);
+		return $this->answer(fn (): array => $this->library->save($this->userId(), $id) ?? throw new Refusal('gone'));
 	}
 
 	#[FrontpageRoute(verb: 'POST', url: '/api/collections/{id}/hidden', requirements: ['id' => self::ID])]
 	#[NoAdminRequired]
 	public function hide(string $id, bool $on = true): JSONResponse {
-		$this->judgement->hide($this->userId(), $id, $on);
-		return new JSONResponse([]);
+		return $this->answer(function () use ($id, $on): array {
+			if ($on && ($this->library->collection($this->userId(), $id)['growing'] ?? false)) {
+				throw new Refusal('open');
+			}
+			$this->judgement->hide($this->userId(), $id, $on);
+			return [];
+		});
 	}
 
 	#[FrontpageRoute(verb: 'GET', url: '/api/albums')]
@@ -113,34 +109,9 @@ class LibraryController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/api/albums')]
 	#[NoAdminRequired]
 	public function add(string $name = '', array $ids = []): JSONResponse {
-		$userId = $this->userId();
-		try {
-			$own = $this->actions->ownFiles($userId, self::whole($ids));
-			if ($own === []) {
-				throw new FeedException('no_photo');
-			}
-			return new JSONResponse(['added' => $this->albums->addNamed($userId, Albums::name($name), $own)]);
-		} catch (FeedException $e) {
-			return self::error($e);
-		}
-	}
-
-	/**
-	 * An answer with the status 200, because a proxy can replace the content
-	 * of an error status and block the user after some of them.
-	 */
-	private static function error(FeedException $e): JSONResponse {
-		return new JSONResponse(['error' => ucfirst(FeedException::WHY[$e->why]) . '.']);
-	}
-
-	/**
-	 * @return list<int>
-	 */
-	private static function whole(array $values): array {
-		return array_slice(array_values(array_unique(array_map('intval', array_filter($values, 'is_scalar')))), 0, 1000);
-	}
-
-	private function userId(): string {
-		return $this->session->getUser()->getUID();
+		return $this->answer(function () use ($name, $ids): array {
+			$own = $this->actions->ownFiles($this->userId(), self::whole($ids)) ?: throw new Refusal('no_photo');
+			return ['added' => $this->albums->addNamed($this->userId(), Albums::name($name), $own)];
+		});
 	}
 }

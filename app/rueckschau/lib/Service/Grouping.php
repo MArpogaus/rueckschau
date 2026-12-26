@@ -51,7 +51,7 @@ class Grouping {
 				continue;
 			}
 			$rows = Selection::take($photos, $sure);
-			$motifs = array_unique(array_filter(array_column($rows, 'motif')));
+			$motifs = array_unique(array_filter(array_column($rows, 'motif'), 'is_int'));
 			$near = $scope['by'] === 'people' ? [] : array_merge([], ...array_values(array_intersect_key($byMotif, array_flip($motifs))));
 			$days = array_column($rows, 'day');
 			$found[$scope['name'] . ':' . $key] = [

@@ -14,11 +14,11 @@ use OCP\IDBConnection;
 class Photos {
 	use TTransactional;
 
-	public const LABELS = ['day', 'place', 'motif', 'scene', 'duplicate', 'trip', 'trip_source', 'duplicate_source'];
+	public const LABELS = ['day', 'place', 'motif', 'scene', 'duplicate', 'trip', 'duplicate_source'];
 	public const GRADES = ['sharpness', 'exposure', 'eyes', 'smile', 'taste', 'quality', 'shot', 'best'];
 	private const TABLE = 'rueckschau_photos';
 	private const WHOLE = ['own', 'width', 'height', 'place', 'motif', 'scene', 'duplicate'];
-	private const TEXTS = ['version', 'taken', 'day', 'place_name', 'country', 'trip', 'trip_source', 'duplicate_source'];
+	private const TEXTS = ['version', 'taken', 'day', 'place_name', 'country', 'trip', 'duplicate_source'];
 
 	public function __construct(
 		private IDBConnection $db,
@@ -51,13 +51,17 @@ class Photos {
 	}
 
 	/**
-	 * @param int[] $ids at most 1000
+	 * @param int[] $ids
 	 * @return array<int, array<string, mixed>> these photos of the user by file id, in the order of their time
 	 */
 	public function some(string $userId, array $ids): array {
-		$query = $this->of($userId);
-		$query->andWhere($query->expr()->in('fileid', $query->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
-		return $this->rows($query);
+		$found = [];
+		foreach (array_chunk($ids, 1000) as $some) {
+			$query = $this->of($userId);
+			$query->andWhere($query->expr()->in('fileid', $query->createNamedParameter($some, IQueryBuilder::PARAM_INT_ARRAY)));
+			$found += $this->rows($query);
+		}
+		return $found;
 	}
 
 	private function of(string $userId): IQueryBuilder {

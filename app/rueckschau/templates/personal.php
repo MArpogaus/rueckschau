@@ -13,7 +13,7 @@ script('rueckschau', 'personal');
 			<input id="rueckschau-on" class="checkbox" type="checkbox" name="on" value="1"<?php if ($_['on']): ?> checked<?php endif; ?>>
 			<label for="rueckschau-on">Find my best photos each night</label>
 		</p>
-		<p><a href="<?php p($_['feed']); ?>">Open Rückschau</a></p>
+		<p><a href="<?php p($_['page']); ?>">Open Rückschau</a></p>
 		<h3>What to make</h3>
 		<p>Each row makes one collection per year, trip or place. The row per people makes one per person and group that you tick below.</p>
 		<details>
@@ -46,7 +46,7 @@ script('rueckschau', 'personal');
 		<p><button type="button" data-add>Add a row</button></p>
 		<h3 id="rueckschau-people">People</h3>
 		<?php if ($_['people'] === []): ?>
-			<p>Name people in Memories first. Then you can choose them here.</p>
+			<p>Name people in the Photos or Memories app first. Then you can choose them here.</p>
 		<?php else: ?>
 			<p>Tick who gets a collection over all years. The number counts the photos that show the person. Below the fewest photos of the row per people, a person or group gets no collection.</p>
 			<ul class="people" role="group" aria-label="People and groups">

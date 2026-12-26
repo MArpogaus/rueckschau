@@ -30,8 +30,8 @@ cannot change what the app wrote there.
 It runs without an SELinux label, because the folder has the label of the
 Nextcloud container.
 
-The export makes previews only for photos without grades, at most 3,000
-per night. Previews come from the public preview interface of Nextcloud.
+The export makes previews only for new and changed photos, at most
+3,000 per night. Previews come from the public preview interface of Nextcloud.
 The import deletes them. A large library needs several nights, the newest
 photos first.
 

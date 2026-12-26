@@ -128,3 +128,46 @@ def test_the_years_take_turns_for_people():
     rows += [{"motif": n, "best": 1, "day": "2020-05-02"} for n in range(41, 61)]
     picks = _select(rows, by="people")["picks"]
     assert sum(motif > 40 for motif in picks) == 5
+
+
+FLAWS = """
+use OCA\\Rueckschau\\Service\\Selection;
+echo json_encode([
+    'flaws' => Selection::flaws($input['shot'], $input['best']),
+    'better' => (object)Selection::better($input['photos']),
+]);
+"""
+
+
+@pytest.mark.parametrize(
+    ("shot", "flaws"),
+    [
+        ({"sharpness": 59, "exposure": 90, "eyes": 90}, ["blurry"]),
+        ({"sharpness": 60, "exposure": 90, "eyes": 90}, []),
+        ({"sharpness": 90, "exposure": 59, "eyes": 90}, ["light"]),
+        ({"sharpness": 90, "exposure": 60, "eyes": 90}, []),
+        ({"sharpness": 90, "exposure": 90, "eyes": 70}, ["eyes"]),
+        ({"sharpness": 90, "exposure": 90, "eyes": 71}, []),
+        ({"sharpness": None, "exposure": None, "eyes": None}, []),
+    ],
+)
+def test_a_flaw_is_clear_next_to_the_best_shot(shot, flaws):
+    best = {"sharpness": 90, "exposure": 90, "eyes": 90}
+    call = {"shot": shot, "best": best, "photos": []}
+    assert php_call(FLAWS, call, RULES)["flaws"] == flaws
+
+
+@pytest.mark.parametrize(
+    ("rejected", "better"),
+    [([], {"2": 1, "3": 1}), ([1], {"1": 2, "3": 2}), ([1, 2, 3], {"2": 1, "3": 1})],
+)
+def test_a_rejected_shot_is_not_the_best_of_its_scene(rejected, better):
+    photos = [
+        {**PHOTO, "scene": 1, "shot": 90 - 10 * n, "rejected": n in rejected}
+        for n in (1, 2, 3)
+    ]
+    call = {
+        "shot": PHOTO | dict.fromkeys(("sharpness", "exposure", "eyes")),
+        "photos": dict(zip((1, 2, 3), photos, strict=True)),
+    }
+    assert php_call(FLAWS, call | {"best": call["shot"]}, RULES)["better"] == better

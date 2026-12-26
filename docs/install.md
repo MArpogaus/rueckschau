@@ -50,8 +50,9 @@ run0 install -o nextcloud -m 0644 "$SRC/host/config.yaml" "$NCHOME/data/photosie
 run0 install -o nextcloud -m 0644 w600k_r50.onnx "$NCHOME/data/photosieve/w600k_r50.onnx"
 ```
 
-The grades and the stored values of each user are in the app data of
-Nextcloud, about 5 KB per photo.
+The grades and the decisions of each user are in the database, in the
+tables `rueckschau_photos` and `rueckschau_decisions`. The store and the
+tables that the engine exchanges are in the app data of Nextcloud.
 
 ## Image
 
@@ -127,8 +128,7 @@ ncu podman exec -u www-data nextcloud-app php occ rueckschau:users
 ```
 
 A run takes up to 3,000 new photos of each user, the newest first. The
-other photos follow in the next nights. A deleted store or a deleted folder
-in the app data heals itself in the same way.
+other photos follow in the next nights.
 
 ## Faces for Recognize
 
@@ -139,7 +139,15 @@ not match groups of the old model. Each user who wants faces must turn
 Rückschau on first. Photos of other users get no faces.
 
 ```sh
-ncu podman exec -u www-data nextcloud-app php occ config:app:set recognize taskprocessing.enabled --value=true --type=boolean
+ncu podman exec -u www-data nextcloud-app php occ config:app:set recognize taskprocessing.enabled --value=true --type=string
+```
+
+The type must be `string`: Recognize ignores the value of a boolean.
+Then restart each long worker of the Recognize jobs, because it keeps the old
+setting:
+
+```sh
+ncu systemctl --user restart nextcloud-recognize.service
 ```
 
 ## Trash

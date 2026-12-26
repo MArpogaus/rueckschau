@@ -15,12 +15,12 @@ use OCP\IAppConfig;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Node;
 use OCP\ITagManager;
 use OCP\IUserManager;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
 use OCP\Share\IManager;
-use OCP\Share\IShare;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -33,6 +33,7 @@ class FileActions {
 		'protected' => 'in a protected folder',
 		'album' => 'in an album',
 		'shared' => 'shared',
+		'kept' => 'you keep it',
 		'trash_small' => 'larger than the trash takes',
 		'keeper_gone' => 'the better photo is gone',
 		'keeper_goes' => 'the better photo would go too',
@@ -41,8 +42,6 @@ class FileActions {
 		'not_member' => 'no longer in this list',
 		'trash_failed' => 'the trash did not take the file',
 	];
-
-	private const SHARES = [IShare::TYPE_LINK, IShare::TYPE_USER, IShare::TYPE_GROUP, IShare::TYPE_EMAIL, IShare::TYPE_REMOTE, IShare::TYPE_CIRCLE, IShare::TYPE_ROOM];
 
 	public function __construct(
 		private IRootFolder $root,
@@ -62,8 +61,8 @@ class FileActions {
 	/**
 	 * Check each file that shall go to the trash. A null value means that it
 	 * may go now; a key of WHY says why it may not. A favorite of any user
-	 * stays, and so does a file in an album of any user or with a share. A
-	 * file that the trash refuses for its size stays, because Nextcloud then deletes it for
+	 * stays, and so does a file in an album of any user or with a share that
+	 * ends with it. A file that the trash refuses for its size stays, because Nextcloud then deletes it for
 	 * good. The keeper must exist and be no candidate of the same
 	 * call, and the etags of both files must be those of the run.
 	 *
@@ -86,6 +85,7 @@ class FileActions {
 			$albums = null;
 		}
 		$keepers = [];
+		$open = [];
 		$verdicts = [];
 		foreach ($candidates as $id => $candidate) {
 			$node = $this->file($home, $userId, $id);
@@ -97,10 +97,10 @@ class FileActions {
 				array_diff($this->tagManager->getUsersFavoritingObject('files', $id), in_array($id, $liked, true) ? [$userId] : []) !== [] => 'favorite',
 				Folders::covers($home->getRelativePath($node->getPath()), $folders) => 'protected',
 				$albums->getForFile($id) !== [] => 'album',
-				$this->shared($userId, $node) => 'shared',
 				$limit >= 0 && $node->getSize() >= $limit => 'trash_small',
 				$keeper === null => 'keeper_gone',
 				isset($candidates[$candidate['keeper']]) => 'keeper_goes',
+				$this->shared($home, $node, $keeper, $open) => 'shared',
 				$node->getEtag() !== $candidate['etag'] || $keeper->getEtag() !== $candidate['keeper_etag'] => 'changed',
 				$candidate['identical'] && !self::same($node, $keeper) => 'differs',
 				default => null,
@@ -109,13 +109,29 @@ class FileActions {
 		return $verdicts;
 	}
 
-	private function shared(string $userId, File $file): bool {
-		foreach (self::SHARES as $type) {
-			if ($this->shares->shareProviderExists($type) && $this->shares->getSharesBy($userId, $type, $file, false, 1) !== []) {
-				return true;
-			}
+	/**
+	 * Whether a share ends with the file: its own one, or one of its folder
+	 * for somebody who cannot open the keeper.
+	 *
+	 * @param array<int, list<string>> $open who can open a folder, by its id
+	 */
+	private function shared(Folder $home, File $file, File $keeper, array &$open): bool {
+		$folders = array_map(static fn (File $one): Folder => $one->getParent(), [$file, $keeper]);
+		foreach ($folders as $folder) {
+			$open[$folder->getId()] ??= $folder->getId() === $home->getId() ? [] : $this->readers($folder, true);
 		}
-		return false;
+		return count($this->readers($file, false)) > 1 || array_diff($open[$folders[0]->getId()], $open[$folders[1]->getId()]) !== [];
+	}
+
+	/**
+	 * @param bool $parents with the shares of the folders above
+	 * @return list<string> the users, the owner too, and the kinds of open links
+	 */
+	private function readers(Node $node, bool $parents): array {
+		$access = $this->shares->getAccessList($node, $parents);
+		$users = $access['users'] ?? [];
+		unset($access['users']);
+		return [...$users, ...array_map(static fn (string $kind): string => "link:$kind", array_keys(array_filter($access)))];
 	}
 
 	private static function same(File $a, File $b): bool {

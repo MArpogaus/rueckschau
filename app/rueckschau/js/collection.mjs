@@ -1,5 +1,5 @@
 const version = new URL(import.meta.url).search
-const { button, count, day, get, h, icon, iconButton, image, post, range, say, time } = await import(`./ui.mjs${version}`)
+const { button, count, day, get, guard, h, icon, iconButton, image, post, range, say, time } = await import(`./ui.mjs${version}`)
 const { compare } = await import(`./compare.mjs${version}`)
 const { forget } = await import(`./home.mjs${version}`)
 const { view } = await import(`./viewer.mjs${version}`)
@@ -332,11 +332,11 @@ export const collection = async (id) => {
 		result = `${count(added, 'photo')} added to the album “${album}”.`
 	}, () => result))
 
-	const hide = button('.quiet', null, state.data.hidden ? 'Show in Rückschau' : 'Hide', async () => {
+	const hide = button('.quiet', null, state.data.hidden ? 'Show in Rückschau' : 'Hide', guard(async () => {
 		await post(`collections/${state.data.id}/hidden`, { on: !state.data.hidden })
 		forget()
 		window.location.hash = '#/'
-	})
+	}))
 	hide.hidden = state.data.growing && !state.data.hidden
 
 	const bar = h('div.bar')

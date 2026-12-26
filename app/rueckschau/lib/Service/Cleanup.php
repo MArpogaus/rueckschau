@@ -68,12 +68,13 @@ class Cleanup {
 	public function shots(string $userId, int $skip): array {
 		$photos = $this->photos($userId);
 		$scenes = $this->scenes($userId, $photos);
+		$kept = $this->kept($userId);
 		$page = array_slice($scenes, $skip, self::SCENES_PER_PAGE, true);
 		$found = [];
 		foreach ($page as $best => $shots) {
 			$flawed = array_filter(array_map(static fn (int $id): array => Selection::flaws($photos[$id], $photos[$best]), array_combine($shots, $shots)));
 			$others = array_fill_keys(array_diff($shots, [$best]), ['keeper' => $best]);
-			$verdicts = $this->actions->deleteVerdicts($userId, $this->candidates($others, $photos));
+			$verdicts = array_fill_keys(array_intersect($shots, $kept), 'kept') + $this->actions->deleteVerdicts($userId, $this->candidates($others, $photos));
 			$found[] = ['best' => $best, 'shots' => array_map(static fn (int $id): array => [
 				...array_intersect_key($photos[$id], array_flip(Library::SHOWN)),
 				'flaws' => $flawed[$id] ?? [],
@@ -95,7 +96,7 @@ class Cleanup {
 	 */
 	public function trash(string $userId, string $what, array $ids): array {
 		$photos = $this->photos($userId);
-		$chosen = array_intersect_key($what === self::COPIES ? $this->copies($userId, $photos) : $this->keepers($photos), array_flip($ids));
+		$chosen = array_intersect_key($what === self::COPIES ? $this->copies($userId, $photos) : $this->shotsToGo($userId, $photos), array_flip($ids));
 		$favorites = $what === self::COPIES ? $this->liked($userId) : [];
 		$done = $this->actions->trash($userId, $this->candidates($chosen, $photos, true), $favorites);
 		$gone = [...$done['trashed'], ...$done['deleted']];
@@ -170,14 +171,14 @@ class Cleanup {
 	 * @return array<int, list<int>> the shots of each scene with a flawed shot, by the best shot, the largest first
 	 */
 	private function scenes(string $userId, array $photos): array {
-		$kept = $this->decisions->of($userId, Decisions::KEPT_SHOT);
+		$free = $this->shotsToGo($userId, $photos);
 		$scenes = [];
 		foreach ($this->keepers($photos) as $id => ['keeper' => $best]) {
 			$scenes[$best][] = $id;
 		}
-		$found = array_filter($scenes, static function (array $shots, int $best) use ($photos, $kept): bool {
+		$found = array_filter($scenes, static function (array $shots, int $best) use ($photos, $free): bool {
 			foreach ($shots as $id) {
-				if (!$photos[$id]['liked'] && !$photos[$id]['mine'] && !array_key_exists("delete:$id", $kept) && Selection::flaws($photos[$id], $photos[$best]) !== []) {
+				if (isset($free[$id]) && !$photos[$id]['liked'] && Selection::flaws($photos[$id], $photos[$best]) !== []) {
 					return true;
 				}
 			}
@@ -194,6 +195,28 @@ class Cleanup {
 	 */
 	private function keepers(array $photos): array {
 		return array_map(static fn (int $best): array => ['keeper' => $best], Selection::better($photos));
+	}
+
+	/**
+	 * @param array<int, array<string, mixed>> $photos
+	 * @return array<int, array{keeper: int}> the shots that the user neither picked nor kept
+	 */
+	private function shotsToGo(string $userId, array $photos): array {
+		$free = array_filter($this->keepers($photos), static fn (int $id): bool => !$photos[$id]['mine'], ARRAY_FILTER_USE_KEY);
+		return array_diff_key($free, array_flip($this->kept($userId)));
+	}
+
+	/**
+	 * @return list<int> the shots of the scenes that the user keeps
+	 */
+	private function kept(string $userId): array {
+		$found = [];
+		foreach (array_keys($this->decisions->of($userId, Decisions::KEPT_SHOT)) as $object) {
+			if (str_starts_with($object, 'delete:')) {
+				$found[] = (int)substr($object, 7);
+			}
+		}
+		return $found;
 	}
 
 	/**

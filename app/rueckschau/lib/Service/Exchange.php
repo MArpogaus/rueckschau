@@ -48,7 +48,7 @@ class Exchange {
 
 	/**
 	 * Write the photos of the user, the newest first, and the faces with a
-	 * name. A photo without grades gets a preview, up to a limit per run. The
+	 * name. A new or changed photo gets a preview, up to a limit per run. The
 	 * others have an empty path, so photosieve takes what it stored before.
 	 *
 	 * @return array{photos: int, previews: int, faces: int}

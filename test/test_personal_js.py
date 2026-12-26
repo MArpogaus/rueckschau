@@ -37,6 +37,8 @@ VARS = {
     "rows": DEFAULT_ROWS,
     "bys": ["year", "trip", "place", "people"],
     "max_name": 32,
+    "taste": True,
+    "uncertain": False,
     "action": "/apps/rueckschau/settings",
     "page": "/page",
     "requesttoken": "token-123",

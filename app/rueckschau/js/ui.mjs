@@ -135,10 +135,26 @@ export const say = (text, undo = null) => {
 	const close = () => place.replaceChildren()
 	place.replaceChildren(h('div.toast', {},
 		h('span', {}, text),
-		undo && button('', null, 'Undo', () => { close(); undo() }),
+		undo && button('', null, 'Undo', () => { close(); Promise.resolve(undo()).catch((error) => say(error.message)) }),
 		iconButton('.quiet', 'close', 'Close', close),
 	))
 	hide = setTimeout(close, undo ? 12000 : 6000)
+}
+
+/**
+ * Do the work of a button once: it is off until the work ends, and a failure
+ * shows as a message.
+ */
+export const guard = (work) => async (event) => {
+	const node = event.currentTarget
+	node.disabled = true
+	try {
+		await work()
+	} catch (error) {
+		say(error.message)
+	} finally {
+		node.disabled = false
+	}
 }
 
 const call = async (method, path, body) => {

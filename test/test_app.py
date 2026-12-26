@@ -11,6 +11,7 @@ a test waits after it changes one.
 """
 
 import base64
+import datetime as dt
 import json
 import os
 import secrets
@@ -219,7 +220,11 @@ def test_my_picks_stand_side_by_side(account, photos):
 
 
 def test_opened_picks_are_not_new(account, photos):
-    account.api("seen", {"id": "years:1999"})
+    before = account.api("collections")[0]["new"]
+    first, *rest = _shown(account.api("collections/years:1999"))
+    account.api("seen", {"ids": [first]})
+    assert account.api("collections")[0]["new"] == before - 1 == len(rest)
+    account.api("seen/all", {})
     assert account.api("collections")[0]["new"] == 0
 
 
@@ -236,6 +241,26 @@ def test_a_hidden_collection_comes_back(account, photos):
     for on in (True, False):
         account.api("collections/years:1999/hidden", {"on": on})
         assert account.api("collections")[0]["hidden"] is on
+
+
+def test_a_growing_collection_cannot_be_hidden(account, photos):
+    today = dt.datetime.now(tz=dt.UTC).date()
+    rows = [
+        {"fileid": i, "motif": i, "day": f"{today}", "taken": f"{today} 12:00:00"}
+        for i in photos.values()
+    ]
+    account.stage(*rows)
+    path = f"collections/years:{today.year}/hidden"
+    assert "still grows" in account.api(path, {"on": True})["error"]
+
+
+def test_an_import_without_grades_changes_nothing(account, photos):
+    rows = f"SELECT count(*) FROM oc_rueckschau_photos WHERE user_id = '{USER}';"
+    before = psql(rows)
+    _occ("rueckschau:export", USER)
+    with pytest.raises(subprocess.CalledProcessError):
+        _occ("rueckschau:import", USER)
+    assert psql(rows) == before != "0"
 
 
 def test_an_unknown_collection_is_an_error(account, photos):
@@ -301,6 +326,21 @@ def test_only_a_flawed_shot_of_a_scene_is_offered(account, photos):
     assert account.trash(best, flawed, what="shots")["trashed"] == [flawed]
 
 
+def test_a_picked_or_kept_shot_never_goes(account, photos):
+    """The page can be older than the choice, so the server checks again."""
+    best, mine, kept = (account.file(f"m{n}.jpg") for n in range(3))
+    flawed = {"motif": 1, "scene": 1, "sharpness": 20}
+    account.stage(
+        {"fileid": best, "best": 90, "shot": 90, "motif": 1, "scene": 1},
+        {"fileid": mine} | flawed,
+        {"fileid": kept} | flawed,
+    )
+    account.api("decide", {"what": "mine", "ids": [mine]})
+    account.api("cleanup/keep", {"ids": [kept]})
+    assert account.trash(mine, kept, what="shots")["trashed"] == []
+    assert account.api("cleanup")["shots"] == 0
+
+
 def _stays(account, photo, path, **more):
     done = account.trash(photo, **more)
     assert (done["trashed"], done["deleted"]) == ([], [])
@@ -333,6 +373,23 @@ def test_a_photo_with_a_link_stays(account, pair):
     )
     assert status == 200, text[:300]
     assert _stays(account, copy, path) == "shared"
+
+
+def test_a_photo_in_a_shared_folder_stays(account, photos):
+    """The other person cannot open the file that stays."""
+    for name in ("open", "shut"):
+        account.folder(name)
+    keeper, copy = account.file("shut/s.jpg", "s"), account.file("open/s.jpg", "s")
+    beside = account.file("open/t.jpg", "s")
+    status, text = account.http(
+        "/ocs/v2.php/apps/files_sharing/api/v1/shares",
+        {"path": "/zz/open", "shareType": 3},
+    )
+    assert status == 200, text[:300]
+    account.copies(keeper, copy)
+    assert _stays(account, copy, "files/zz/open/s.jpg") == "shared"
+    account.copies(copy, beside)
+    assert account.trash(beside)["trashed"] == [beside]
 
 
 def test_a_photo_in_an_album_of_another_user_stays(account, pair):

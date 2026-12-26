@@ -51,7 +51,7 @@ export const view = async (state, ids, start, actions, closed) => {
 		const shots = state.shots(photo.fileid).length
 		const unsure = state.unsure.has(photo.fileid)
 		const tools = [
-			['close', photo.rejected ? 'Take back' : 'Reject', photo.rejected ? 'bad' : '', run(actions.reject, true)],
+			['close', photo.rejected ? 'Take back (X)' : 'Reject (X)', photo.rejected ? 'bad' : '', run(actions.reject, true)],
 			shots > 1 && ['flag', photo.mine ? 'Not my pick' : 'My pick', photo.mine ? 'own' : '', run(actions.mine)],
 			shots > 1 && ['stack', `Compare ${shots} shots`, '', () => { pswp.close(); actions.compare(photo) }],
 			unsure && !photo.rejected && ['check', `Belongs to this ${actions.noun}`, '', run(() => actions.belongs([photo.fileid], true))],
@@ -64,17 +64,18 @@ export const view = async (state, ids, start, actions, closed) => {
 		top.replaceChildren(
 			iconButton('', 'back', 'Close full screen', () => pswp.close(), { 'data-tool': 'back' }),
 			h('div.when', {}, time(photo), h('small', {}, place)),
-			iconButton(photo.liked ? '.liked' : '', photo.liked ? 'star' : 'starOutline', photo.liked ? 'Remove from favorites' : 'Favorite', run(actions.like), { 'data-tool': 'star' }),
+			iconButton(photo.liked ? '.liked' : '', photo.liked ? 'star' : 'starOutline', photo.liked ? 'Remove from favorites (F)' : 'Favorite (F)', run(actions.like), { 'data-tool': 'star' }),
 			...tools.map(([name, title, state, click]) => iconButton('.wide', name, title, click, { class: state, 'data-tool': name })),
 			h('details.more', {}, h('summary', { title: 'More actions', 'aria-label': 'More actions' }, icon('dots')), h('div', {}, links(photo))),
 		)
-		bottom.replaceChildren(...tools.map(([name, title, state, click]) => button('', name, title.replace(/ to this .*| from this .*| \d+ shots/, ''), click, { class: state, 'aria-label': title })))
+		bottom.replaceChildren(...tools.map(([name, title, state, click]) => button('', name, title.replace(/ to this .*| from this .*| \d+ shots| \(X\)/, ''), click, { class: state, 'aria-label': title, 'data-tool': name })))
 		caption.replaceChildren(...[
 			kind && h(`span.tag.${kind}`, {}, icon(symbol), text),
 			h('span.when', {}, time(photo), h('small', {}, ` · ${place}`)),
 			unsure && h('small', {}, actions.why(photo)),
 		].filter(Boolean))
-		top.querySelector(`[data-tool="${focus}"]`)?.focus()
+		const same = [...pswp.element.querySelectorAll(`[data-tool="${focus}"]`)]
+		same.find((node) => node.checkVisibility())?.focus()
 	}
 
 	pswp.on('uiRegister', () => {

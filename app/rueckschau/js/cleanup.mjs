@@ -1,5 +1,5 @@
 const version = new URL(import.meta.url).search
-const { button, count, get, h, icon, image, post, say, time } = await import(`./ui.mjs${version}`)
+const { button, count, get, guard, h, icon, image, post, say, time } = await import(`./ui.mjs${version}`)
 const { compare, FLAWS } = await import(`./compare.mjs${version}`)
 
 const KINDS = [['', 'All'], ['identical', 'Identical files'], ['smaller', 'Smaller versions']]
@@ -21,18 +21,6 @@ const trash = async (what, ids, noun, after) => {
 	after()
 }
 
-const guard = (work) => async (event) => {
-	const node = event.currentTarget
-	node.disabled = true
-	try {
-		await work()
-	} catch (error) {
-		say(error.message)
-	} finally {
-		node.disabled = false
-	}
-}
-
 const pair = (one, change) => {
 	const mark = h('span.tag', {}, icon(one.why ? 'lock' : 'trash'), one.why ? 'Stays' : 'To trash')
 	const node = h('li.pair', { class: one.why ? 'kept' : '' },
@@ -49,14 +37,22 @@ const pair = (one, change) => {
 	return node
 }
 
-const copies = async (body, refresh, kind = '') => {
-	const show = (value) => copies(body, refresh, value).catch((error) => say(error.message))
-	const { groups, left } = await get(`cleanup/copies?kind=${kind}`)
+const wait = (body) => body.replaceChildren(h('p.empty', { role: 'status' }, 'Loading …'))
+
+const next = (left, text, click) => left ? h('p.hint', {}, `${left.toLocaleString('en')} more ${text}. `, button('', null, 'Show the next ones', click)) : ''
+
+const copies = async (body, refresh, kind = '', skip = 0) => {
+	const show = (value, from = 0) => { wait(body); return copies(body, refresh, value, from).catch((error) => say(error.message)) }
+	const { groups, left } = await get(`cleanup/copies?kind=${kind}&skip=${skip}`)
+	if (skip && !groups.length) {
+		return show(kind)
+	}
+	const shown = groups.reduce((sum, { pairs }) => sum + pairs.length, 0)
 	body.replaceChildren(
 		h('div.tabs', { role: 'group', 'aria-label': 'Kind' }, KINDS.map(([value, text]) => button('', null, text, () => show(value), { 'aria-pressed': String(value === kind) }))),
 		...groups.map(({ title, pairs }) => {
 			const chosen = new Map(pairs.filter((one) => !one.why).map((one) => [one.id, one.size]))
-			const go = button('.error', 'trash', '', guard(() => trash('copies', [...chosen.keys()], 'file', () => { show(kind); refresh() })))
+			const go = button('.error', 'trash', '', guard(() => trash('copies', [...chosen.keys()], 'file', () => { show(kind, skip); refresh() })))
 			const update = () => {
 				go.lastChild.textContent = `Trash ${count(chosen.size, 'file')} · ${size([...chosen.values()].reduce((a, b) => a + b, 0))}`
 				go.disabled = !chosen.size
@@ -67,7 +63,7 @@ const copies = async (body, refresh, kind = '') => {
 				h('ul.pairs', {}, pairs.map((one) => pair(one, (id, on) => { on ? chosen.set(id, sizes.get(id)) : chosen.delete(id); update() }))))
 		}),
 		groups.length ? '' : h('p.empty', {}, 'No duplicates left.'),
-		left ? h('p.hint', {}, `${left.toLocaleString('en')} more come when these are done.`) : '',
+		next(left, left === 1 ? 'copy' : 'copies', () => show(kind, skip + shown)),
 	)
 }
 
@@ -110,14 +106,18 @@ const scene = ({ best, shots }, done) => {
 		})), panel)
 }
 
-const similar = async (body, refresh) => {
-	const { scenes, left } = await get('cleanup/shots')
-	const again = () => { similar(body, refresh).catch((error) => say(error.message)); refresh() }
+const similar = async (body, refresh, skip = 0) => {
+	const show = (from) => { wait(body); return similar(body, refresh, from).catch((error) => say(error.message)) }
+	const { scenes, left } = await get(`cleanup/shots?skip=${skip}`)
+	if (skip && !scenes.length) {
+		return show(0)
+	}
+	const again = () => { show(skip); refresh() }
 	body.replaceChildren(
 		h('p.hint', {}, 'Optional. Only shots with a clear flaw are marked for the trash. Shots that are about as good stay.'),
 		...scenes.map((one) => scene(one, again)),
 		scenes.length ? '' : h('p.empty', {}, 'No flawed shots left.'),
-		left ? h('p.hint', {}, `${left.toLocaleString('en')} more scenes come when these are done.`) : '',
+		next(left, left === 1 ? 'scene' : 'scenes', () => show(skip + scenes.length)),
 	)
 }
 

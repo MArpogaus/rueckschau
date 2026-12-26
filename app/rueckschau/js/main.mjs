@@ -1,5 +1,5 @@
 const version = new URL(import.meta.url).search
-const { h } = await import(`./ui.mjs${version}`)
+const { button, h } = await import(`./ui.mjs${version}`)
 const { home } = await import(`./home.mjs${version}`)
 const { collection } = await import(`./collection.mjs${version}`)
 const { cleanup } = await import(`./cleanup.mjs${version}`)
@@ -37,7 +37,7 @@ const show = async () => {
 		}
 	} catch (error) {
 		if (mine === turn) {
-			root.replaceChildren(h('div.empty', { role: 'alert' }, h('p', {}, error.message), h('a.button', { href: '#/' }, 'Back to Rückschau')))
+			root.replaceChildren(h('div.empty', { role: 'alert' }, h('p', {}, error.message), page ? h('a.button', { href: '#/' }, 'Back to Rückschau') : button('', null, 'Try again', show)))
 		}
 	}
 }

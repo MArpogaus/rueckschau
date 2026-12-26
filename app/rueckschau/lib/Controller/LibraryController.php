@@ -46,14 +46,19 @@ class LibraryController extends Api {
 	}
 
 	/**
-	 * Mark photos as seen, or without ids the picks of all collections.
-	 *
 	 * @param int[] $ids
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/api/seen')]
 	#[NoAdminRequired]
 	public function seen(array $ids = []): JSONResponse {
-		$ids === [] ? $this->library->seeAll($this->userId()) : $this->judgement->see($this->userId(), self::whole($ids));
+		$this->judgement->see($this->userId(), self::whole($ids));
+		return new JSONResponse([]);
+	}
+
+	#[FrontpageRoute(verb: 'POST', url: '/api/seen/all')]
+	#[NoAdminRequired]
+	public function seenAll(): JSONResponse {
+		$this->library->seeAll($this->userId());
 		return new JSONResponse([]);
 	}
 

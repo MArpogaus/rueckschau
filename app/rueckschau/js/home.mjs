@@ -1,5 +1,5 @@
 const version = new URL(import.meta.url).search
-const { button, count, get, h, image, post, range, say } = await import(`./ui.mjs${version}`)
+const { button, count, get, guard, h, image, post, range, say } = await import(`./ui.mjs${version}`)
 
 const NOUNS = { people: 'People', place: 'Place' }
 
@@ -22,10 +22,12 @@ const empty = () => document.querySelector('#rueckschau').dataset.on
 	? 'Your first collections come tonight. With many photos it can take several nights.'
 	: 'Rückschau is off. Turn it on in the settings to get your best photos each night.'
 
+let copies = null
+
 const clean = () => {
 	const node = h('a.clean', { href: '#/cleanup' }, h('div', {}, h('h3', {}, 'Clean up'), h('small', {}, 'Copies and flawed shots. The best file always stays.')), h('span.button', {}, 'Open'))
-	get('cleanup').then(({ copies }) => {
-		node.querySelector('h3').textContent = copies ? `${count(copies, 'duplicate')} to clean up` : 'No duplicates left'
+	copies.then((found) => {
+		node.querySelector('h3').textContent = found.copies ? `${count(found.copies, 'duplicate')} to clean up` : 'No duplicates left'
 	}).catch(() => {})
 	return node
 }
@@ -42,13 +44,13 @@ const draw = (all, only) => {
 	const years = Map.groupBy(list.filter((one) => one.by !== 'people'), (one) => one.year)
 	const node = h('div')
 	const settings = window.OC.generateUrl('/settings/user/rueckschau')
-	const seen = button('.quiet', 'check', 'Mark all as seen', async () => {
-		await post('seen', {})
+	const seen = button('.quiet', 'check', 'Mark all as seen', guard(async () => {
+		await post('seen/all', {})
 		known = null
 		node.querySelectorAll('.new').forEach((mark) => mark.remove())
 		seen.remove()
 		say('All picks are marked as seen.')
-	})
+	}))
 	node.append(
 		h('header.top', {}, h('h1', {}, only === 'hidden' ? 'Hidden collections' : 'Rückschau'),
 			list.some((one) => one.new > 0) && seen,
@@ -68,6 +70,7 @@ const draw = (all, only) => {
  * replaces them when the answer of the server differs.
  */
 export const home = async (only) => {
+	copies = get('cleanup')
 	const load = async () => { known = await get('collections') }
 	const old = known
 	if (old === null) {

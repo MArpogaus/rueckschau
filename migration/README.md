@@ -24,8 +24,16 @@ the host.
    ```sh
    run0 install -d -o nextcloud "$NCHOME/move" "$NCHOME/move/<user>"
    run0 install -o nextcloud -m 0755 "$SRC"/migration/{move.sh,faces.py} "$NCHOME/move/<user>/"
-   run0 install -o nextcloud -m 0644 "$SRC"/migration/{switch,back}.sql "$NCHOME/move/<user>/"
+   run0 install -o nextcloud -m 0644 "$SRC"/migration/{switch.sql,back.sql,names.py} "$NCHOME/move/<user>/"
    ncu podman unshare sh -c "cp $NCHOME/data/data/appdata_*/rueckschau/<user>/faces.tsv $NCHOME/move/<user>/"
+   ```
+
+4. Take back the new names that also fit another person. Recognize then
+   groups these faces, or the user names them. `IMAGE` is the engine image.
+   The command prints how many names it took back.
+
+   ```sh
+   ncu sh -c "cd $NCHOME/move/<user> && podman run --rm -i --network=none --security-opt label=disable -v .:/move:ro --entrypoint python $IMAGE /move/names.py < faces.tsv > clear.tsv && mv clear.tsv faces.tsv"
    ```
 
 ## Move

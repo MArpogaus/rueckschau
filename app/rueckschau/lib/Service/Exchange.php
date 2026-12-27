@@ -50,13 +50,14 @@ class Exchange {
 	 * Write the photos of the user, the newest first, and the faces with a
 	 * name. A new or changed photo gets a preview, up to a limit per run. The
 	 * others have an empty path, so photosieve takes what it stored before.
+	 * Without a store each photo counts as new.
 	 *
 	 * @return array{photos: int, previews: int, faces: int}
 	 */
 	public function export(IUser $user, int $limit): array {
 		$dir = $this->dir($user);
 		$this->clear("$dir/previews");
-		$graded = $this->photos->versions($user->getUID());
+		$graded = is_file("$dir/store.sqlite") ? $this->photos->versions($user->getUID()) : [];
 		$favorites = array_flip($this->tags->load('files', [], false, $user->getUID())?->getFavorites() ?: []);
 		$trashed = array_keys($this->decisions->of($user->getUID(), Decisions::TRASHED_PHOTO));
 		$photos = iterator_to_array($this->memories->photos($user));

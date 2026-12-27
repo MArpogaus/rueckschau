@@ -266,6 +266,18 @@ def test_an_import_without_grades_changes_nothing(account, photos):
     assert psql(rows) == before != "0"
 
 
+def test_each_photo_is_new_when_the_store_is_missing(account):
+    sample = psql(
+        "SELECT min(f.fileid) FROM oc_filecache f JOIN oc_storages s ON s.numeric_id = "
+        f"f.storage WHERE s.id = 'home::{USER}' AND f.path LIKE 'files/Photos/%.jpg';"
+    )
+    account.stage()
+    before = _occ("rueckschau:export", USER)
+    account.stage({"fileid": int(sample)})
+    assert _occ("rueckschau:export", USER) == before
+    assert ", 0 new previews" not in before
+
+
 def test_an_unknown_collection_is_an_error(account, photos):
     assert "error" in account.api("collections/years:1800")
 

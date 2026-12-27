@@ -5,9 +5,10 @@ usage: names.py < faces.tsv > clear.tsv
 It reads and writes the ``faces.tsv`` of photosieve and needs numpy and pandas,
 so it runs in the image of the engine. A new name stays only when the face is
 closer to its person than to each other person by ``LEAD``. The likeness to a
-person is the mean of the ``BEST`` most similar named faces. The other shots of
-the same scene do not count. A person with fewer than ``BEST`` named faces is no
-rival. The command prints only counts.
+person is the mean of the ``BEST`` most similar named faces. The named faces of
+the same track count as -1. So a person with fewer than ``BEST`` named faces
+outside the track gets no new name, also when the name is right. A person with
+fewer than ``BEST`` named faces is no rival. The command prints only counts.
 """
 
 import base64

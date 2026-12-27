@@ -1,5 +1,5 @@
 [Unit]
-Description=Nightly Rückschau feed of each user
+Description=Nightly Rückschau run for each user
 
 [Timer]
 OnCalendar=*-*-* 03:30:00

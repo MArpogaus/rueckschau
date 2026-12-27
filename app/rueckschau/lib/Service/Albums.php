@@ -31,40 +31,20 @@ class Albums {
 				$names[$album->getId()] = $album->getTitle();
 			}
 			return $names;
-		} catch (FeedException) {
+		} catch (Refusal) {
 			return [];
 		}
 	}
 
 	/**
-	 * @throws FeedException when the name is empty
+	 * @throws Refusal when the name is empty
 	 */
 	public static function name(string $text): string {
 		$name = trim(mb_substr(trim(preg_replace('/[\x00-\x1f\x7f\/\s]+/u', ' ', $text) ?? ''), 0, self::MAX));
 		if ($name === '') {
-			throw new FeedException('album_name');
+			throw new Refusal('album_name');
 		}
 		return $name;
-	}
-
-	/**
-	 * @param array<string, mixed> $result
-	 */
-	public static function title(array $result): string {
-		$title = FeedFiles::title($result);
-		if ($result['by'] !== 'trip') {
-			return $title;
-		}
-		$dates = $result['open'] ? ' ' . $result['year'] : ', ' . FeedFiles::dates($result);
-		return mb_substr($title, 0, self::MAX - mb_strlen($dates)) . $dates;
-	}
-
-	/**
-	 * @return bool whether the user has the Memories app, which shows albums
-	 */
-	public function memories(string $userId): bool {
-		$user = $this->users->get($userId);
-		return $user !== null && $this->apps->isEnabledForUser('memories', $user);
 	}
 
 	/**
@@ -72,7 +52,7 @@ class Albums {
 	 *
 	 * @param int[] $own
 	 * @return int the number of added files
-	 * @throws FeedException
+	 * @throws Refusal
 	 */
 	public function addNamed(string $userId, string $name, array $own): int {
 		$mapper = $this->mapper($userId);
@@ -86,7 +66,7 @@ class Albums {
 	 *
 	 * @param int[] $own
 	 * @return int the id of the album
-	 * @throws FeedException
+	 * @throws Refusal
 	 */
 	public function create(string $userId, string $title, array $own): int {
 		$mapper = $this->mapper($userId);
@@ -101,8 +81,8 @@ class Albums {
 	}
 
 	/**
-	 * The picks that the user owns, that are not in the album and that no
-	 * click offered to it. So a photo that the user took out is not new.
+	 * The picks that are not in the album and that no click offered to it. So
+	 * a photo that the user took out is not new.
 	 *
 	 * @param int[] $picks
 	 * @return int[]
@@ -110,7 +90,7 @@ class Albums {
 	public function newPicks(string $userId, int $albumId, array $picks): array {
 		$offered = $this->decisions->of($userId, Decisions::OFFERED_PICK);
 		$new = array_filter($picks, static fn (int $fileId): bool => !array_key_exists("$albumId:$fileId", $offered));
-		return $this->actions->ownFiles($userId, array_diff($new, $this->actions->albumFiles($userId, $albumId)));
+		return array_values(array_diff($new, $this->actions->albumFiles($userId, $albumId)));
 	}
 
 	/**
@@ -123,7 +103,7 @@ class Albums {
 	private function mapper(string $userId): AlbumMapper {
 		$user = $this->users->get($userId);
 		if ($user === null || !$this->apps->isEnabledForUser('photos', $user)) {
-			throw new FeedException('photos_off');
+			throw new Refusal('photos_off');
 		}
 		return $this->container->get(AlbumMapper::class);
 	}

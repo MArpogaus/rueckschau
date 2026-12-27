@@ -1,3 +1,35 @@
+## v0.6.0 (2026-12-27)
+
+### Feat
+
+- add the move of the faces to the new model
+- share a folder between the app and the engine
+- compute the collections in the app
+
+### Fix
+
+- count each photo as new when the store is missing
+- stay on the photo when taking back a rejection fails
+- use a folder of its own for each user in the move
+- take one decision at a time in the full screen
+- show the picks of the server after each decision
+- save the groups of the faces for the way back
+- count no pick of the user as new
+- remove the old faces with each import
+- answer face tasks only after a complete step for the faces
+- ignore the taste everywhere when the user turned it off
+- import the grades before the step for the faces
+- apply the findings of the third review
+- move the faces in one transaction
+- find the taste of a user in the folder of the web server
+- apply the findings of the second review
+- apply the findings of the first review
+- give the engine the files of the app read only
+
+### Refactor
+
+- ask the server for the collection after each decision
+
 ## v0.5.0 (2026-12-26)
 
 ### BREAKING CHANGE

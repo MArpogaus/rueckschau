@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace OCA\Rueckschau\Controller;
 
-use OCA\Rueckschau\Service\FeedSettings;
+use OCA\Rueckschau\Service\UserSettings;
 use OCA\Rueckschau\Service\Folders;
 use OCA\Rueckschau\Service\ScopeRules;
 use OCP\AppFramework\Controller;
-use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -21,7 +20,7 @@ class SettingsController extends Controller {
 	public function __construct(
 		string $appName,
 		IRequest $request,
-		private FeedSettings $settings,
+		private UserSettings $settings,
 		private IUserSession $session,
 		private IURLGenerator $urls,
 		private Folders $folders,
@@ -31,14 +30,18 @@ class SettingsController extends Controller {
 
 	#[FrontpageRoute(verb: 'POST', url: '/settings')]
 	#[NoAdminRequired]
-	public function save(string $on = ''): JSONResponse {
+	public function save(string $on = '', string $taste = '', string $uncertain = ''): JSONResponse {
 		$content = ScopeRules::fromForm($this->request->getParams());
-		$errors = $this->settings->save($this->session->getUser()->getUID(), $on === '1', $content);
-		return new JSONResponse(['errors' => $errors], $errors === [] ? Http::STATUS_OK : Http::STATUS_UNPROCESSABLE_ENTITY);
+		$userId = $this->session->getUser()->getUID();
+		$errors = $this->settings->save($userId, $on === '1', $content);
+		if ($errors === []) {
+			$this->settings->setViews($userId, $taste === '1', $uncertain === '1');
+		}
+		return new JSONResponse(['errors' => (object)$errors]);
 	}
 
 	/**
-	 * Choose the folders of the views of the library.
+	 * Choose the folders of the page Clean up.
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/folders')]
 	#[NoAdminRequired]

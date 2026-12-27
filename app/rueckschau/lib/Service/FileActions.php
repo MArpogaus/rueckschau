@@ -15,10 +15,12 @@ use OCP\IAppConfig;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Node;
 use OCP\ITagManager;
 use OCP\IUserManager;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
+use OCP\Share\IManager;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -30,10 +32,13 @@ class FileActions {
 		'favorite' => 'favorite',
 		'protected' => 'in a protected folder',
 		'album' => 'in an album',
+		'shared' => 'shared',
+		'kept' => 'you keep it',
 		'trash_small' => 'larger than the trash takes',
 		'keeper_gone' => 'the better photo is gone',
 		'keeper_goes' => 'the better photo would go too',
 		'changed' => 'changed since last night',
+		'differs' => 'not the same content',
 		'not_member' => 'no longer in this list',
 		'trash_failed' => 'the trash did not take the file',
 	];
@@ -49,21 +54,23 @@ class FileActions {
 		private ITagManager $tagManager,
 		private ILockingProvider $locks,
 		private Folders $folders,
+		private IManager $shares,
 	) {
 	}
 
 	/**
-	 * Check each delete candidate of a feed view. A null value means that
-	 * the file may go to the trash now; a key of WHY says why it may not. A
-	 * favorite of any user stays, and so does a file in an album of any user. A file that the trash refuses for
-	 * its size stays, because a delete that the trash refuses deletes the
-	 * file for good. The keeper must exist and be no candidate of the same
+	 * Check each file that shall go to the trash. A null value means that it
+	 * may go now; a key of WHY says why it may not. A favorite of any user
+	 * stays, and so does a file in an album of any user or with a share that
+	 * ends with it. A file that the trash refuses for its size stays, because Nextcloud then deletes it for
+	 * good. The keeper must exist and be no candidate of the same
 	 * call, and the etags of both files must be those of the run.
 	 *
-	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
+	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string, identical: bool}> $candidates by file id
+	 * @param int[] $liked favorites of the user whose mark moves to the keeper
 	 * @return array<int, ?string> by file id
 	 */
-	public function deleteVerdicts(string $userId, array $candidates): array {
+	public function deleteVerdicts(string $userId, array $candidates, array $liked = []): array {
 		if ($candidates === []) {
 			return [];
 		}
@@ -78,6 +85,7 @@ class FileActions {
 			$albums = null;
 		}
 		$keepers = [];
+		$open = [];
 		$verdicts = [];
 		foreach ($candidates as $id => $candidate) {
 			$node = $this->file($home, $userId, $id);
@@ -86,17 +94,49 @@ class FileActions {
 				!$trash => 'trash_off',
 				$albums === null => 'albums_unreadable',
 				$node === null => 'not_file',
-				$this->tagManager->getUsersFavoritingObject('files', $id) !== [] => 'favorite',
+				array_diff($this->tagManager->getUsersFavoritingObject('files', $id), in_array($id, $liked, true) ? [$userId] : []) !== [] => 'favorite',
 				Folders::covers($home->getRelativePath($node->getPath()), $folders) => 'protected',
 				$albums->getForFile($id) !== [] => 'album',
 				$limit >= 0 && $node->getSize() >= $limit => 'trash_small',
 				$keeper === null => 'keeper_gone',
 				isset($candidates[$candidate['keeper']]) => 'keeper_goes',
+				$this->shared($home, $node, $keeper, $open) => 'shared',
 				$node->getEtag() !== $candidate['etag'] || $keeper->getEtag() !== $candidate['keeper_etag'] => 'changed',
+				$candidate['identical'] && !self::same($node, $keeper) => 'differs',
 				default => null,
 			};
 		}
 		return $verdicts;
+	}
+
+	/**
+	 * Whether a share ends with the file: its own one, or one of its folder
+	 * for somebody who cannot open the keeper.
+	 *
+	 * @param array<int, list<string>> $open who can open a folder, by its id
+	 */
+	private function shared(Folder $home, File $file, File $keeper, array &$open): bool {
+		$open[$home->getId()] = [$home->getOwner()->getUID()];
+		$folders = array_map(static fn (File $one): Folder => $one->getParent(), [$file, $keeper]);
+		foreach ($folders as $folder) {
+			$open[$folder->getId()] ??= $this->readers($folder, true);
+		}
+		return count($this->readers($file, false)) > 1 || array_diff($open[$folders[0]->getId()], $open[$folders[1]->getId()]) !== [];
+	}
+
+	/**
+	 * @param bool $parents with the shares of the folders above
+	 * @return list<string> the users, the owner too, and the kinds of open links
+	 */
+	private function readers(Node $node, bool $parents): array {
+		$access = $this->shares->getAccessList($node, $parents);
+		$users = $access['users'] ?? [];
+		unset($access['users']);
+		return [...$users, ...array_map(static fn (string $kind): string => "link:$kind", array_keys(array_filter($access)))];
+	}
+
+	private static function same(File $a, File $b): bool {
+		return $a->getSize() === $b->getSize() && $a->hash('sha256') === $b->hash('sha256');
 	}
 
 	/**
@@ -161,17 +201,18 @@ class FileActions {
 	 * Nextcloud still holds it (in the trash), deleted when it is gone. Only
 	 * one call per user runs at a time, so that awaitTrashNames holds.
 	 *
-	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string}> $candidates by file id
+	 * @param array<int, array{keeper: int, etag: string, keeper_etag: string, identical: bool}> $candidates by file id
+	 * @param int[] $liked favorites of the user that may go
 	 * @return array{trashed: int[], deleted: int[], refused: array<int, string>} refused by file id, with a key of WHY
-	 * @throws FeedException when another call of the user runs
+	 * @throws Refusal when another call of the user runs
 	 */
-	public function trash(string $userId, array $candidates): array {
-		return $this->alone($userId, function () use ($userId, $candidates): array {
+	public function trash(string $userId, array $candidates, array $liked = []): array {
+		return $this->alone($userId, function () use ($userId, $candidates, $liked): array {
 			$trashed = [];
 			$deleted = [];
 			$refused = [];
 			$home = $this->root->getUserFolder($userId);
-			foreach ($this->deleteVerdicts($userId, $candidates) as $id => $why) {
+			foreach ($this->deleteVerdicts($userId, $candidates, $liked) as $id => $why) {
 				$why ??= $this->delete($home, $userId, $id);
 				match ($why) {
 					'trashed' => $trashed[] = $id,
@@ -190,7 +231,7 @@ class FileActions {
 	 *
 	 * @param int[] $ids
 	 * @return int[] the files that are back
-	 * @throws FeedException when another call of the user runs
+	 * @throws Refusal when another call of the user runs
 	 */
 	public function restore(string $userId, array $ids): array {
 		return $this->alone($userId, function () use ($userId, $ids): array {
@@ -212,14 +253,14 @@ class FileActions {
 
 	/**
 	 * @param \Closure(): array $work
-	 * @throws FeedException when another call of the user runs
+	 * @throws Refusal when another call of the user runs
 	 */
 	private function alone(string $userId, \Closure $work): array {
 		$lock = 'rueckschau/' . md5($userId);
 		try {
 			$this->locks->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
 		} catch (LockedException) {
-			throw new FeedException('trash_runs');
+			throw new Refusal('trash_runs');
 		}
 		try {
 			return $work();

@@ -31,9 +31,10 @@ the host.
 4. Take back the new names that also fit another person. Recognize then
    groups these faces, or the user names them. `IMAGE` is the engine image.
    The command prints how many names it took back.
+   Keep `--log-driver=none`: without it, podman writes the table to the journal.
 
    ```sh
-   ncu sh -c "cd $NCHOME/move/<user> && podman run --rm -i --network=none --security-opt label=disable -v .:/move:ro --entrypoint python $IMAGE /move/names.py < faces.tsv > clear.tsv && mv clear.tsv faces.tsv"
+   ncu sh -c "cd $NCHOME/move/<user> && podman run --rm -i --log-driver=none --network=none --security-opt label=disable -v .:/move:ro --entrypoint python $IMAGE /move/names.py < faces.tsv > clear.tsv && mv clear.tsv faces.tsv"
    ```
 
 ## Move

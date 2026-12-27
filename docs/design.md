@@ -35,7 +35,8 @@ Nextcloud container.
 The export makes previews only for new and changed photos, at most
 3,000 per night. Previews come from the public preview interface of Nextcloud.
 The import deletes them, and it deletes the old `faces.tsv`. A large library
-needs several nights, the newest photos first.
+needs several nights, the newest photos first. When the store is missing, all
+photos count as new, and the older ones have no grades until their night.
 
 ## 2. The app
 
